@@ -773,9 +773,33 @@
       const small = document.createElement("span"); small.textContent = label;
       card.append(strong, small); box.append(card);
     });
+    const scope = report.evaluation_scope || {};
+    const groupCount = Number.isInteger(scope.independent_group_count) ? scope.independent_group_count : null;
+    const sourceCount = Number.isInteger(scope.source_count) ? scope.source_count : null;
+    const writerCount = Number.isInteger(scope.writer_count) ? scope.writer_count : null;
     const note = document.createElement("p"); note.className = "metrics-note";
-    note.textContent = `${metrics.sample_count ?? "—"} held-out samples · ${report.model || "OCR model"} · transcription only`;
+    const scopeText = groupCount === null
+      ? "independent group count unavailable"
+      : groupCount + " independent group" + (groupCount === 1 ? "" : "s");
+    const sourcesText = sourceCount === null ? "source count unavailable" : sourceCount + " drawing" + (sourceCount === 1 ? "" : "s");
+    const writersText = writerCount === null
+      ? "writer count unavailable"
+      : writerCount ? writerCount + " writer" + (writerCount === 1 ? "" : "s") : "no writer IDs";
+    note.textContent = `${metrics.sample_count ?? "—"} held-out samples · ${scopeText} · ${sourcesText} · ${writersText} · ${report.model || "OCR model"} · transcription only`;
     box.append(note);
+    if (report.split === "test" && groupCount !== null && groupCount < 3) {
+      const warning = document.createElement("p");
+      warning.className = "metrics-warning";
+      warning.textContent = "Small held-out sample: only " + groupCount +
+        " independent group(s). Treat this as a workflow check, not evidence of generalisation.";
+      box.append(warning);
+    }
+    if (report.split === "test" && writerCount !== null && writerCount < 2) {
+      const warning = document.createElement("p");
+      warning.className = "metrics-warning";
+      warning.textContent = "This test split does not represent multiple writers, so it cannot measure performance on unseen handwriting authors.";
+      box.append(warning);
+    }
   }
 
   async function runBenchmark(trained) {
