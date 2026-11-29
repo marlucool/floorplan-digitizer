@@ -1441,6 +1441,8 @@ internal sealed class SetupForm : Form
         object outputLock = new();
         string? activeDownload = null;
         long? activeDownloadSize = null;
+        long? pendingRawDone = null;
+        long? pendingRawTotal = null;
 
         void Capture(string? line, bool isError)
         {
@@ -1475,17 +1477,34 @@ internal sealed class SetupForm : Form
                 }
                 UpdateAsset(activeDownload, 0, activeDownloadSize, "Downloading");
                 SetProgressDetail($"Downloading package: {activeDownload}");
+                // stdout raw-progress events and stderr download logs use separate
+                // readers; apply a byte event that arrived before its asset label.
+                if (pendingRawDone.HasValue && pendingRawTotal.HasValue)
+                {
+                    long done = pendingRawDone.Value;
+                    long total = pendingRawTotal.Value;
+                    activeDownloadSize = total > 0 ? total : null;
+                    UpdateAsset(activeDownload, done, activeDownloadSize, "Downloading");
+                    if (total > 0 && done >= total)
+                    {
+                        UpdateAsset(activeDownload, total, total, "Downloaded");
+                        activeDownload = null;
+                        activeDownloadSize = null;
+                    }
+                    pendingRawDone = null;
+                    pendingRawTotal = null;
+                }
             }
 
-            if (activeDownload is not null)
+            // pip raw progress format: "Progress CURRENT of TOTAL" (bytes).
+            Match progress = Regex.Match(trimmed, @"^Progress\s+(?<done>\d+)\s+of\s+(?<total>\d+)$",
+                RegexOptions.IgnoreCase);
+            if (progress.Success)
             {
-                // pip raw progress format: "Progress CURRENT of TOTAL" (bytes).
-                Match progress = Regex.Match(trimmed, @"^Progress\s+(?<done>\d+)\s+of\s+(?<total>\d+)$",
-                    RegexOptions.IgnoreCase);
-                if (progress.Success)
+                long done = long.Parse(progress.Groups["done"].Value, System.Globalization.CultureInfo.InvariantCulture);
+                long total = long.Parse(progress.Groups["total"].Value, System.Globalization.CultureInfo.InvariantCulture);
+                if (activeDownload is not null)
                 {
-                    long done = long.Parse(progress.Groups["done"].Value, System.Globalization.CultureInfo.InvariantCulture);
-                    long total = long.Parse(progress.Groups["total"].Value, System.Globalization.CultureInfo.InvariantCulture);
                     activeDownloadSize = total > 0 ? total : null;
                     UpdateAsset(activeDownload, done, activeDownloadSize, "Downloading");
                     SetProgressDetail(total > 0
@@ -1498,13 +1517,20 @@ internal sealed class SetupForm : Form
                         activeDownloadSize = null;
                     }
                 }
-                else if (trimmed.Contains("Installing collected packages", StringComparison.OrdinalIgnoreCase) ||
-                    trimmed.Contains("Successfully installed", StringComparison.OrdinalIgnoreCase))
+                else
                 {
-                    UpdateAsset(activeDownload, activeDownloadSize ?? 0, activeDownloadSize, "Downloaded");
-                    activeDownload = null;
-                    activeDownloadSize = null;
+                    pendingRawDone = done;
+                    pendingRawTotal = total;
                 }
+            }
+
+            if (activeDownload is not null &&
+                (trimmed.Contains("Installing collected packages", StringComparison.OrdinalIgnoreCase) ||
+                 trimmed.Contains("Successfully installed", StringComparison.OrdinalIgnoreCase)))
+            {
+                UpdateAsset(activeDownload, activeDownloadSize ?? 0, activeDownloadSize, "Downloaded");
+                activeDownload = null;
+                activeDownloadSize = null;
             }
 
             string compact = trimmed.Length > 105 ? trimmed[^105..] : trimmed;
