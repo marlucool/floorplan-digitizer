@@ -90,6 +90,9 @@
     else if (!state.paddleReady) readiness.textContent = "PaddlePaddle runtime not installed";
     else if (!assetsReady) readiness.textContent = "Prepare official training files";
     else if (!summary || !summary.samples) readiness.textContent = "Add verified crops to begin";
+    else if (summary.valid === false) readiness.textContent =
+      `${summary.samples} crops · dataset needs attention` +
+      (summary.validation_error ? ` · ${summary.validation_error}` : "");
     else if (summary.independent_groups < 3) readiness.textContent = `${summary.samples} crops · need 3 independent groups`;
     else if (!splitReady) readiness.textContent = `${summary.samples} crops · build splits before training`;
     else readiness.textContent = `${summary.samples} crops · split plan ready`;
