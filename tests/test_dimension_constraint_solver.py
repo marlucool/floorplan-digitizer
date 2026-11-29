@@ -213,3 +213,25 @@ def test_does_not_propose_missing_span_from_a_contradictory_graph():
     assert proposal["available"] is False
     assert proposal["candidate_value_mm"] is None
     assert "contradiction" in proposal["reason"]
+
+def test_imported_wall_face_endpoints_remain_axis_specific_without_shared_node_leakage():
+    request = DimensionConstraintGraphRequest(
+        constraints=[
+            constraint("x-span", "wall-left:x+", "wall-right:x-", "3000", axis="x"),
+            constraint("y-span", "wall-top:y+", "wall-bottom:y-", "4200", axis="y"),
+        ]
+    )
+
+    result = solve_dimension_constraints(request)
+
+    assert result["status"] == "consistent"
+    assert result["axes"]["x"]["coordinates_mm_relative"] == {
+        "wall-left:x+": "0",
+        "wall-right:x-": "3000",
+    }
+    assert result["axes"]["y"]["coordinates_mm_relative"] == {
+        "wall-top:y+": "0",
+        "wall-bottom:y-": "4200",
+    }
+    assert result["axes"]["x"]["underconstrained"] is False
+    assert result["axes"]["y"]["underconstrained"] is False
