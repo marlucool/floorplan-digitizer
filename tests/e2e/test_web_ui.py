@@ -421,7 +421,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
                                 "status": "consistent",
                                 "coordinates_mm_relative": {
                                     "det-001:x+": "0",
-                                    "det-002:x-": "5000"
+                                    "det-002:x-": "4000"
                                 },
                                 "components": [{
                                     "id": "x-001",
@@ -437,7 +437,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
                                 "status": "consistent",
                                 "coordinates_mm_relative": {
                                     "det-005:y+": "0",
-                                    "det-006:y-": "3500"
+                                    "det-006:y-": "3000"
                                 },
                                 "components": [{
                                     "id": "y-001",
@@ -1607,7 +1607,7 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             graph_rows.nth(0).locator(".constraint-start").fill("det-001:x+")
             graph_rows.nth(0).locator(".constraint-end").fill("det-002:x-")
             graph_rows.nth(0).locator(".constraint-axis").select_option("x")
-            graph_rows.nth(0).locator(".constraint-value").fill("5000")
+            graph_rows.nth(0).locator(".constraint-value").fill("4000")
             graph_rows.nth(0).locator(".constraint-verified").check()
             page.locator("#addDimensionConstraint").click()
             graph_rows = page.locator(".dimension-constraint-row")
@@ -1615,13 +1615,19 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             graph_rows.nth(1).locator(".constraint-start").fill("det-005:y+")
             graph_rows.nth(1).locator(".constraint-end").fill("det-006:y-")
             graph_rows.nth(1).locator(".constraint-axis").select_option("y")
-            graph_rows.nth(1).locator(".constraint-value").fill("3500")
+            graph_rows.nth(1).locator(".constraint-value").fill("3000")
             graph_rows.nth(1).locator(".constraint-verified").check()
             page.locator("#solveDimensionNetwork").click()
             page.wait_for_selector('#dimensionNetworkResult[data-status="consistent"]')
             apply_dimension_network = page.locator("#applyDimensionNetwork")
             assert apply_dimension_network.is_enabled()
             assert "Ready to translate 4 referenced wall region(s)" in page.locator("#dimensionNetworkGeometryStatus").inner_text()
+            # A changed graph must invalidate the previously solved placement until solved again.
+            page.locator("#dimensionGraphTolerance").fill("0.6")
+            assert apply_dimension_network.is_disabled()
+            assert "changed since it was solved" in page.locator("#dimensionNetworkGeometryStatus").inner_text()
+            page.locator("#dimensionGraphTolerance").fill("0.5")
+            assert apply_dimension_network.is_enabled()
 
             apply_dimension_network.click()
             assert page.locator("#undoDimensionNetwork").is_visible()
@@ -1642,9 +1648,9 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
                 })
 
             assert wall_face_coordinates(baseline_project, "det-002", "x") == [220.0, 230.0]
-            assert wall_face_coordinates(adjusted_project, "det-002", "x") == [260.0, 270.0]
+            assert wall_face_coordinates(adjusted_project, "det-002", "x") == [220.0, 230.0]
             assert wall_face_coordinates(baseline_project, "det-006", "y") == [250.0, 260.0]
-            assert wall_face_coordinates(adjusted_project, "det-006", "y") == [260.0, 270.0]
+            assert wall_face_coordinates(adjusted_project, "det-006", "y") == [230.0, 240.0]
             assert adjusted_project["reconstruction"]["junction_candidates"] == []
             assert adjusted_project["reconstruction"]["opening_candidates"] == []
             assert any("reviewer applied a fully verified" in warning
