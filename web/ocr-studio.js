@@ -854,6 +854,11 @@
     if (event.key === "Escape" && state.editingId) $("#cancelEditButton").click();
   });
 
+  // The workflow step opens the optional section before navigating to it.
+  document.querySelector('.studio-workflow a[href="#modelTraining"]')?.addEventListener("click", () => {
+    $("#modelTraining").open = true;
+  });
+
   // This page is a dedicated local OCR workbench; drawing review remains a separate route.
   setView();
   setBusy(false);
