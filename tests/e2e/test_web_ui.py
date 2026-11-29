@@ -1739,8 +1739,20 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             assert any("reviewer applied a fully verified" in warning
                        for warning in adjusted_project["reconstruction"]["warnings"])
 
-            # Reopen the adjusted project and verify that its saved undo snapshot
-            # restores the prior wall faces and review candidates.
+            # Reject a modified undo signature rather than allowing a stale
+            # snapshot to overwrite the current wall geometry.
+            tampered_project = json.loads(json.dumps(adjusted_project))
+            tampered_project["dimension_network_adjustment"]["applied_signature"] = "tampered"
+            page.locator("#projectInput").set_input_files({
+                "name": "tampered.planline",
+                "mimeType": "application/vnd.planline.project+json",
+                "buffer": json.dumps(tampered_project).encode("utf-8")
+            })
+            page.wait_for_function("document.querySelector('#notice b')?.textContent === 'Could not open project'")
+            assert "invalid dimension-network adjustment snapshot" in page.locator("#notice span").inner_text()
+
+            # Reopen the valid adjusted project and verify that its saved undo
+            # snapshot restores the prior wall faces and review candidates.
             page.locator("#projectInput").set_input_files({
                 "name": "adjusted.planline",
                 "mimeType": "application/vnd.planline.project+json",
