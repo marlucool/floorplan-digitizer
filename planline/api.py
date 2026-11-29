@@ -33,6 +33,7 @@ from .association import associate_dimensions
 from .constraints import DimensionChainRequest, validate_dimension_chain
 from .dxf_export import ManualGeometryDXFRequest, export_manual_geometry_dxf
 from .dimensions import interpret_dimension_text
+from .detection import detect_regions
 from .dimension_constraints import WallDimensionCheckRequest, compare_wall_dimension
 from .architecture import render_architecture_page
 from .documentation import (
@@ -522,8 +523,11 @@ async def analyze_drawing(
         # execute the wrapped loader more than once.
         with _model_lock:
             detector = get_detector()
-            predictions = detector.predict(
-                source=processed_image, conf=confidence_threshold, imgsz=640, verbose=False
+            detections, inference_info = detect_regions(
+                detector,
+                processed_image,
+                confidence_threshold,
+                serialise_detections,
             )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -535,8 +539,6 @@ async def analyze_drawing(
             detail="The detector failed. Check the local server log.",
         ) from exc
 
-    result = predictions[0] if predictions else None
-    detections = serialise_detections(result, processed_image.shape) if result is not None else []
     counts: dict[str, int] = {}
     for detection in detections:
         label = detection["class_name"]
@@ -571,6 +573,16 @@ async def analyze_drawing(
         "DXF export is disabled until dimensions and geometry are verified.",
         "The bundled detector was trained on a small dataset of simplified plans; review all detections.",
     ]
+    if inference_info["strategy"] == "overlapping_tiles":
+        notes.append(
+            f"Large drawing analysed in {inference_info['tile_count']} overlapping high-resolution tiles. "
+            "Tile overlap duplicates were merged and all boxes were mapped back to original source pixels."
+        )
+    elif inference_info.get("fallback_reason") == "tile_limit_exceeded":
+        notes.append(
+            f"High-resolution tiling was skipped because {inference_info['estimated_tile_count']} tiles "
+            "would exceed the configured safety limit; full-page detection was used instead."
+        )
     if len(dimension_candidates) > MAX_DIMENSION_CROPS:
         notes.append(
             f"Only the first {MAX_DIMENSION_CROPS} dimension-value candidates include review crops."
@@ -586,6 +598,7 @@ async def analyze_drawing(
         "preview_data_url": make_preview_data_url(processed_image),
         "counts": counts,
         "confidence_threshold": confidence_threshold,
+        "inference": inference_info,
         "detections": detections,
         "dimension_regions": dimension_regions,
         "association_candidates": association_candidates,
