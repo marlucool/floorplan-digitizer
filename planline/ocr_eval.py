@@ -200,6 +200,7 @@ def evaluate_dataset(
         if split == "all" or assignments.get(item.get("crop_id")) == split
     ]
     samples: list[dict[str, Any]] = []
+    scored_entries: list[dict[str, Any]] = []
     for item in selected_entries:
         if item.get("verified") is not True:
             continue
@@ -207,6 +208,7 @@ def evaluate_dataset(
         crop_id = item.get("crop_id")
         if not isinstance(reference, str) or not reference.strip() or not isinstance(crop_id, str):
             continue
+        scored_entries.append(item)
         reference = reference.strip()
         prediction_item = prediction_map.get(crop_id)
         prediction = prediction_item.get("text", "").strip() if prediction_item else ""
@@ -234,15 +236,15 @@ def evaluate_dataset(
 
     # Report the actual independent units behind the percentage. A hundred
     # crops from one drawing are not a hundred independent test cases.
-    independent_groups = _connected_group_ids(selected_entries, dataset_dir=dataset_dir)
+    independent_groups = _connected_group_ids(scored_entries, dataset_dir=dataset_dir)
     source_count = len({
         str(item.get("source_id")).strip()
-        for item in selected_entries
+        for item in scored_entries
         if isinstance(item.get("source_id"), str) and item["source_id"].strip()
     })
     writer_count = len({
         str(item.get("writer_id")).strip()
-        for item in selected_entries
+        for item in scored_entries
         if isinstance(item.get("writer_id"), str) and item["writer_id"].strip()
     })
     evaluation_scope = {
