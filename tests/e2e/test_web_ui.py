@@ -689,6 +689,19 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert "0.067039" in page.locator("#calibrationResult").inner_text()
             assert page.locator("#calibrationState").inner_text() == "Applied"
 
+            with page.expect_download() as reviewed_dxf_info:
+                page.locator("#exportDxf").click()
+            reviewed_dxf = reviewed_dxf_info.value
+            assert reviewed_dxf.suggested_filename.endswith(".dxf")
+            assert len(dxf_submitted["dimensions"]) == 1
+            annotation = dxf_submitted["dimensions"][0]
+            assert annotation["label"] == "2685 mm"
+            assert annotation["value_mm"] == 2685
+            assert annotation["axis"] == "x"
+            assert annotation["start_px"] == {"x": 110, "y": 52}
+            assert annotation["end_px"] == {"x": 290, "y": 52}
+            assert annotation["label_px"] == {"x": 200, "y": 35}
+
             with page.expect_download() as download_info:
                 page.locator("#exportReview").click()
             download = download_info.value
