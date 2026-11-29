@@ -79,9 +79,9 @@ def test_small_images_keep_the_original_single_pass_path():
 def test_large_images_map_tile_boxes_back_and_merge_overlap_duplicates():
     image = np.zeros((1200, 2200, 3), dtype=np.uint8)
     detector = TileDetector([
-        Result([[1000, 100, 1150, 200]], [0], [0.76]),
-        # The second tile starts at x=920. This is the same full-page box.
-        Result([[80, 100, 230, 200]], [0], [0.91]),
+        Result([[1100, 100, 1200, 200]], [0], [0.76]),
+        # The second tile starts at x=1024. This is the same full-page box.
+        Result([[76, 100, 176, 200]], [0], [0.91]),
     ])
 
     rows, metadata = detection.detect_regions(detector, image, 0.3, serialize)
@@ -96,10 +96,10 @@ def test_large_images_map_tile_boxes_back_and_merge_overlap_duplicates():
     assert rows[0]["class_name"] == "wall"
     assert rows[0]["confidence"] == pytest.approx(0.91)
     assert rows[0]["bbox"] == {
-        "x1": 1000.0, "y1": 100.0, "x2": 1150.0, "y2": 200.0,
-        "width": 150.0, "height": 100.0,
+        "x1": 1100.0, "y1": 100.0, "x2": 1200.0, "y2": 200.0,
+        "width": 100.0, "height": 100.0,
     }
-    assert rows[0]["centre"] == {"x": 1075.0, "y": 150.0}
+    assert rows[0]["centre"] == {"x": 1150.0, "y": 150.0}
 
 
 def test_overlap_suppression_does_not_merge_different_classes():
@@ -126,11 +126,17 @@ def test_overlap_suppression_does_not_merge_different_classes():
 def test_tile_positions_cover_axis_and_overlap_without_out_of_bounds_windows():
     starts = detection._axis_starts(2200)
 
-    assert starts == [0, 920]
+    assert starts == [0, 1024]
     assert starts[0] == 0
-    assert starts[-1] + detection.TILE_EDGE_PX == 2200
     assert starts[1] < starts[0] + detection.TILE_EDGE_PX
     assert detection._axis_starts(1000) == [0]
+
+    # The terminal tile is allowed to be partial, avoiding a redundant
+    # full-size tile with a very large overlap.
+    wider = detection._axis_starts(2560)
+    assert wider == [0, 1024, 1920]
+    assert wider[-1] < 2560
+    assert 2560 - wider[-1] == detection.TILE_EDGE_PX // 2
 
 
 def test_tile_limit_falls_back_to_bounded_full_page_inference(monkeypatch):
