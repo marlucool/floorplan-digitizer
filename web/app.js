@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const PREVIEW_MODE = window.PLANLINE_PREVIEW === true;
-const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, dimensionGraphAdjustmentUndo: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressNextClick: false, lastSnap: null } };
+const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, dimensionGraphSolvedGeometrySignature: null, dimensionGraphAdjustmentUndo: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressNextClick: false, lastSnap: null } };
 
 function updateWorkflow(stage) {
   const order = ["upload", "analyse", "review", "draw"];
@@ -56,6 +56,7 @@ function resetWorkspace() {
   state.geometry = { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1 };
   state.dimensionGraph = { nodes: [], constraints: [] };
   state.dimensionGraphResult = null;
+  state.dimensionGraphSolvedGeometrySignature = null;
   state.dimensionGraphAdjustmentUndo = null;
   restoreDimensionGraphForm(state.dimensionGraph);
   const networkResult = $("#dimensionNetworkResult");
@@ -3215,6 +3216,17 @@ async function saveProject() {
     openings: state.geometry.openings,
     opening_next_id: state.geometry.nextOpeningId,
     dimension_constraint_graph: collectDimensionGraphForm(),
+    dimension_network_adjustment:
+      state.dimensionGraphAdjustmentUndo &&
+      state.dimensionGraphAdjustmentUndo.appliedSignature === dimensionGeometrySignature()
+        ? {
+            geometry_before: state.dimensionGraphAdjustmentUndo.geometryBefore,
+            previous_junction_candidates: state.dimensionGraphAdjustmentUndo.previousJunctionCandidates,
+            previous_opening_candidates: state.dimensionGraphAdjustmentUndo.previousOpeningCandidates,
+            previous_warnings: state.dimensionGraphAdjustmentUndo.previousWarnings,
+            applied_signature: state.dimensionGraphAdjustmentUndo.appliedSignature
+          }
+        : null,
     review
   };
   const safeStem = (state.file.name || "drawing")
@@ -3470,6 +3482,7 @@ async function openProjectFile(file) {
     if (!project.review || !Array.isArray(project.review.manual_dimension_text_review)) validationFailures.push("invalid review data");
     if (project.analysis_result?.image && !isValidProjectGeometry(project)) validationFailures.push("invalid editable geometry");
     if (project.dimension_constraint_graph !== undefined && !isValidDimensionGraph(project.dimension_constraint_graph)) validationFailures.push("invalid dimension constraint graph");
+    if (!isValidDimensionNetworkAdjustment(project.dimension_network_adjustment, project)) validationFailures.push("invalid dimension-network adjustment snapshot");
     if (project.analysis_result?.image &&
         !isValidReconstructionState(project.reconstruction, project.geometry, project.analysis_result)) validationFailures.push("invalid reconstruction metadata");
     if (!/\.(png|jpe?g|webp|tiff?|pdf)$/i.test(project.source?.filename || "")) validationFailures.push("unsupported source filename");
@@ -3505,6 +3518,16 @@ async function openProjectFile(file) {
     state.geometry.openings = Array.isArray(project.openings) ? project.openings : [];
     state.geometry.nextOpeningId = Number.isInteger(project.opening_next_id) ? project.opening_next_id : state.geometry.openings.length + 1;
     restoreDimensionGraphForm(project.dimension_constraint_graph || { nodes: [], constraints: [] });
+    if (project.dimension_network_adjustment) {
+      const adjustment = project.dimension_network_adjustment;
+      state.dimensionGraphAdjustmentUndo = {
+        geometryBefore: adjustment.geometry_before,
+        previousJunctionCandidates: adjustment.previous_junction_candidates,
+        previousOpeningCandidates: adjustment.previous_opening_candidates,
+        previousWarnings: adjustment.previous_warnings,
+        appliedSignature: adjustment.applied_signature
+      };
+    }
     state.geometry.selectedId = null;
     state.geometry.pendingPoint = null;
     state.previewUrl = project.analysis_result.preview_data_url;
@@ -3514,6 +3537,7 @@ async function openProjectFile(file) {
     $("#geometryDetails").open = true;
     renderGeometryControls();
     restoreProjectReview(project.review);
+    if (state.dimensionGraphAdjustmentUndo) renderSavedDimensionNetworkAdjustmentUndo();
     $("#saveProject").disabled = false;
     showNotice("Project opened", "The source drawing, previous analysis, manual transcriptions, wall and room geometry, opening markers, associations and calibration were restored locally.");
   } catch (error) {
@@ -3796,20 +3820,71 @@ function restoreDimensionGraphForm(graph) {
   output.replaceChildren();
 }
 
-function dimensionGeometrySignature() {
+function dimensionGeometrySignature(
+  geometry = state.geometry,
+  reconstruction = state.reconstruction
+) {
   return JSON.stringify({
-    segments: (state.geometry.segments || []).map((segment) => ({
+    segments: (geometry?.segments || []).map((segment) => ({
       id: segment.id,
+      source_detection_id: segment.source_detection_id || null,
+      created_by_reconstruction: segment.created_by_reconstruction === true,
+      wall_orientation: segment.wall_orientation || null,
+      wall_face_index: segment.wall_face_index || null,
       start_px: segment.start_px,
       end_px: segment.end_px
     })),
-    rooms: state.geometry.rooms || [],
-    openings: state.geometry.openings || [],
-    pendingPoint: state.geometry.pendingPoint || null,
-    pendingRoom: state.geometry.pendingRoom || [],
-    junctionCandidates: state.reconstruction?.junction_candidates || [],
-    openingCandidates: state.reconstruction?.opening_candidates || []
+    rooms: geometry?.rooms || [],
+    openings: geometry?.openings || [],
+    pendingPoint: geometry?.pendingPoint || null,
+    pendingRoom: geometry?.pendingRoom || [],
+    junctionCandidates: reconstruction?.junction_candidates || [],
+    openingCandidates: reconstruction?.opening_candidates || []
   });
+}
+
+function isValidDimensionNetworkAdjustment(snapshot, project) {
+  if (snapshot === undefined || snapshot === null) return true;
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot) ||
+      !Array.isArray(snapshot.geometry_before) ||
+      !Array.isArray(snapshot.previous_junction_candidates) ||
+      !Array.isArray(snapshot.previous_opening_candidates) ||
+      !Array.isArray(snapshot.previous_warnings) ||
+      typeof snapshot.applied_signature !== "string" ||
+      snapshot.applied_signature.length < 1 ||
+      snapshot.applied_signature.length > 1_000_000) return false;
+
+  const geometry = Array.isArray(project.geometry) ? project.geometry : [];
+  if (!geometry.length || snapshot.geometry_before.length !== geometry.length ||
+      snapshot.geometry_before.length > 2000 ||
+      snapshot.previous_junction_candidates.length > 4000 ||
+      snapshot.previous_opening_candidates.length > 4000 ||
+      snapshot.previous_warnings.length > 200) return false;
+
+  const currentIds = new Set(geometry.map((segment) => segment?.id));
+  const previousIds = new Set();
+  const width = Number(project.analysis_result?.image?.width);
+  const height = Number(project.analysis_result?.image?.height);
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return false;
+  for (const segment of snapshot.geometry_before) {
+    if (!segment || typeof segment !== "object" || Array.isArray(segment) ||
+        typeof segment.id !== "string" || !currentIds.has(segment.id) || previousIds.has(segment.id)) return false;
+    previousIds.add(segment.id);
+    for (const point of [segment.start_px, segment.end_px]) {
+      if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y) ||
+          point.x < 0 || point.x > width || point.y < 0 || point.y > height) return false;
+    }
+  }
+  if (previousIds.size !== currentIds.size ||
+      !snapshot.previous_warnings.every((warning) => typeof warning === "string" && warning.length <= 2000) ||
+      !snapshot.previous_junction_candidates.every((item) => item && typeof item === "object" && !Array.isArray(item)) ||
+      !snapshot.previous_opening_candidates.every((item) => item && typeof item === "object" && !Array.isArray(item))) return false;
+
+  return snapshot.applied_signature === dimensionGeometrySignature({
+    segments: geometry,
+    rooms: project.rooms || [],
+    openings: project.openings || []
+  }, project.reconstruction);
 }
 
 function buildDimensionNetworkGeometryPlan() {
@@ -3817,6 +3892,10 @@ function buildDimensionNetworkGeometryPlan() {
   const result = state.dimensionGraphResult;
   if (PREVIEW_MODE) return reject("Geometry adjustments are disabled in the static preview.");
   if (!state.result || !state.reconstruction) return reject("Generate a measured wall-face draft first.");
+  if (!state.dimensionGraphSolvedGeometrySignature ||
+      state.dimensionGraphSolvedGeometrySignature !== dimensionGeometrySignature()) {
+    return reject("The wall draft has changed since the network was solved. Solve it again before applying coordinates.");
+  }
   if (!result || result.status !== "consistent") {
     return reject("Both X and Y dimension networks must solve consistently before applying coordinates.");
   }
@@ -3883,7 +3962,7 @@ function buildDimensionNetworkGeometryPlan() {
   }
   if ((state.geometry.rooms || []).length || (state.geometry.openings || []).length ||
       state.geometry.pendingPoint || (state.geometry.pendingRoom || []).length) {
-    return reject("Remove room outlines and opening markers before adjusting the measured wall draft.");
+    return reject("Finish or cancel any in-progress drawing, and remove room outlines and opening markers before adjusting the measured wall draft.");
   }
   if ((state.reconstruction.junction_candidates || []).some((item) => item.review_status === "joined")) {
     return reject("Undo existing endpoint joins before applying a dimension-network adjustment.");
@@ -4128,6 +4207,38 @@ function applyDimensionNetworkToWallDraft() {
   renderDimensionNetworkResult(state.dimensionGraphResult);
 }
 
+function renderSavedDimensionNetworkAdjustmentUndo() {
+  const box = $("#dimensionNetworkResult");
+  box.replaceChildren();
+  box.classList.remove("hidden");
+  box.dataset.status = "applied";
+  const heading = document.createElement("strong");
+  heading.textContent = "Saved dimension-network adjustment";
+  const detail = document.createElement("p");
+  detail.textContent = "This project contains a reversible wall-position adjustment. Its previous wall-face coordinates and review candidates were saved with the project.";
+  const panel = document.createElement("div");
+  panel.id = "dimensionNetworkGeometryActions";
+  panel.className = "dimension-network-geometry-actions";
+  const status = document.createElement("p");
+  status.id = "dimensionNetworkGeometryStatus";
+  status.textContent = "Checking whether the saved adjustment can be undone…";
+  const applyButton = document.createElement("button");
+  applyButton.id = "applyDimensionNetwork";
+  applyButton.type = "button";
+  applyButton.className = "toolbar-button";
+  applyButton.textContent = "Apply solved coordinates to wall draft";
+  applyButton.disabled = true;
+  const undoButton = document.createElement("button");
+  undoButton.id = "undoDimensionNetwork";
+  undoButton.type = "button";
+  undoButton.className = "toolbar-button";
+  undoButton.textContent = "Undo dimension-network adjustment";
+  undoButton.addEventListener("click", undoDimensionNetworkAdjustment);
+  panel.append(status, applyButton, undoButton);
+  box.append(heading, detail, panel);
+  updateDimensionNetworkGeometryActions();
+}
+
 function undoDimensionNetworkAdjustment() {
   const snapshot = state.dimensionGraphAdjustmentUndo;
   if (!snapshot) return;
@@ -4159,7 +4270,14 @@ function undoDimensionNetworkAdjustment() {
   renderOpeningReview();
   if (state.previewUrl) drawDetections(state.previewUrl, state.detections, state.result.image);
   showNotice("Dimension adjustment undone", "The previous wall-face positions and review candidates were restored.");
-  renderDimensionNetworkResult(state.dimensionGraphResult);
+  if (state.dimensionGraphResult) {
+    renderDimensionNetworkResult(state.dimensionGraphResult);
+  } else {
+    const box = $("#dimensionNetworkResult");
+    box.replaceChildren();
+    box.classList.add("hidden");
+    box.removeAttribute("data-status");
+  }
 }
 
 function renderDimensionNetworkResult(result) {
@@ -4357,6 +4475,7 @@ async function solveDimensionNetwork() {
       throw new Error(detail);
     }
     state.dimensionGraphResult = result;
+    state.dimensionGraphSolvedGeometrySignature = dimensionGeometrySignature();
     renderDimensionNetworkResult(result);
   } catch (error) {
     box.dataset.status = "unresolved";
