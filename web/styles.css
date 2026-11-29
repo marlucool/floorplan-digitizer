@@ -2612,3 +2612,5 @@ html[data-theme="dark"] .primary-button{color:#101910}
 }
 
 #previewImage{user-select:none;-webkit-user-drag:none;touch-action:none;cursor:default}
+
+#previewImage{pointer-events:auto;position:relative;z-index:1}#overlay{pointer-events:none}
