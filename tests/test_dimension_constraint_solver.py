@@ -229,9 +229,11 @@ def test_imported_wall_face_endpoints_remain_axis_specific_without_shared_node_l
         "wall-left:x+": "0",
         "wall-right:x-": "3000",
     }
+    # Coordinates are relative to the lexicographically first node in
+    # each connected component; the lower wall endpoint is the Y-axis origin.
     assert result["axes"]["y"]["coordinates_mm_relative"] == {
-        "wall-top:y+": "0",
-        "wall-bottom:y-": "4200",
+        "wall-bottom:y-": "0",
+        "wall-top:y+": "-4200",
     }
     assert result["axes"]["x"]["underconstrained"] is False
     assert result["axes"]["y"]["underconstrained"] is False
