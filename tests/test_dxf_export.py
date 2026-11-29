@@ -322,3 +322,54 @@ def test_dxf_requires_metric_scale_for_reviewed_dimension_annotations() -> None:
                 "source_detection_id": "det-004",
             }],
         )
+
+
+def test_dwg_capability_reports_missing_optional_converter(monkeypatch) -> None:
+    from planline import api
+
+    monkeypatch.setattr(api.odafc, "is_installed", lambda: False)
+    response = TestClient(app).get("/api/dwg-capability")
+    assert response.status_code == 200
+    assert response.json()["available"] is False
+    assert response.json()["converter"] == "ODA File Converter"
+
+
+def test_dwg_export_uses_oda_converter_and_returns_download(monkeypatch) -> None:
+    from planline import api
+
+    conversion: dict[str, object] = {}
+    monkeypatch.setattr(api.odafc, "is_installed", lambda: True)
+
+    def fake_convert(source, target, *, version, audit, replace):
+        conversion["source"] = source.read_bytes()
+        conversion["version"] = version
+        conversion["audit"] = audit
+        conversion["replace"] = replace
+        target.write_bytes(b"AC1032\\nFAKE-DWG-CONTENT")
+
+    monkeypatch.setattr(api.odafc, "convert", fake_convert)
+    response = TestClient(app).post(
+        "/api/export-dwg",
+        json=sample_request().model_dump(mode="json"),
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/acad")
+    assert "planline-reviewed-drawing.dwg" in response.headers["content-disposition"]
+    assert response.content == b"AC1032\\nFAKE-DWG-CONTENT"
+    assert b"WALLS" in conversion["source"]
+    assert conversion["version"] == "R2018"
+    assert conversion["audit"] is True
+    assert conversion["replace"] is True
+
+
+def test_dwg_export_returns_clear_message_when_converter_is_missing(monkeypatch) -> None:
+    from planline import api
+
+    monkeypatch.setattr(api.odafc, "is_installed", lambda: False)
+    response = TestClient(app).post(
+        "/api/export-dwg",
+        json=sample_request().model_dump(mode="json"),
+    )
+    assert response.status_code == 503
+    assert "ODA File Converter is not installed" in response.json()["detail"]
