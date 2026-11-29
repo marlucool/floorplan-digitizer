@@ -240,3 +240,65 @@ def test_dxf_rejects_zero_length_opening_marker() -> None:
                 "source_detection_ids": ["det-001", "det-002"],
             }],
         )
+
+
+def test_dxf_exports_reviewed_dimension_lines_and_text_on_dimensions_layer() -> None:
+    request = sample_request(
+        segments=[],
+        rooms=[],
+        dimensions=[{
+            "id": "dimension-det-004",
+            "label": "Ø 2685 mm",
+            "value_mm": 2685,
+            "axis": "x",
+            "start_px": {"x": 110, "y": 15},
+            "end_px": {"x": 290, "y": 15},
+            "label_px": {"x": 200, "y": 30},
+            "source_detection_id": "det-004",
+        }],
+    )
+    text = export_manual_geometry_dxf(request).decode("ascii")
+    pairs = list(zip(text.splitlines()[0::2], text.splitlines()[1::2]))
+
+    assert ("2", "DIMENSIONS") in pairs
+    assert pairs.count(("0", "LINE")) == 1
+    assert pairs.count(("0", "TEXT")) == 1
+    line = pairs.index(("0", "LINE"))
+    assert pairs[line + 1] == ("8", "DIMENSIONS")
+    text_entity = pairs.index(("0", "TEXT"))
+    assert pairs[text_entity + 1] == ("8", "DIMENSIONS")
+    assert ("1", "\\U+00D8 2685 mm") in pairs
+    assert ("40", "2.5") in pairs
+
+
+def test_dxf_rejects_invalid_reviewed_dimension_annotation() -> None:
+    with pytest.raises(ValidationError, match="inside the source image"):
+        sample_request(
+            segments=[],
+            rooms=[],
+            dimensions=[{
+                "id": "dimension-det-004",
+                "label": "2685 mm",
+                "value_mm": 2685,
+                "axis": "x",
+                "start_px": {"x": 110, "y": 15},
+                "end_px": {"x": 201, "y": 15},
+                "label_px": {"x": 220, "y": 30},
+                "source_detection_id": "det-004",
+            }],
+        )
+    with pytest.raises(ValidationError, match="zero length"):
+        sample_request(
+            segments=[],
+            rooms=[],
+            dimensions=[{
+                "id": "dimension-det-004",
+                "label": "2685 mm",
+                "value_mm": 2685,
+                "axis": "x",
+                "start_px": {"x": 110, "y": 15},
+                "end_px": {"x": 110, "y": 15},
+                "label_px": {"x": 120, "y": 30},
+                "source_detection_id": "det-004",
+            }],
+        )
