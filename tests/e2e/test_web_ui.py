@@ -1224,6 +1224,8 @@ def test_ocr_dataset_creation_wins_over_older_dataset_list_response() -> None:
 
 
 def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None:
+    from jsonschema import Draft202012Validator, FormatChecker
+
     web_dir = Path(__file__).resolve().parents[2] / "web"
     handler = partial(QuietHandler, directory=str(web_dir))
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -1709,6 +1711,16 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             with page.expect_download() as adjusted_download_info:
                 page.locator("#saveProject").click()
             adjusted_project = json.loads(Path(adjusted_download_info.value.path()).read_text())
+            project_schema = json.loads(
+                (Path(__file__).resolve().parents[2] / "schemas" / "planline-project-v1.schema.json").read_text()
+            )
+            Draft202012Validator(project_schema, format_checker=FormatChecker()).validate(adjusted_project)
+            adjustment_snapshot = adjusted_project["dimension_network_adjustment"]
+            assert adjustment_snapshot is not None
+            assert len(adjustment_snapshot["geometry_before"]) == 8
+            assert len(adjustment_snapshot["previous_junction_candidates"]) == 4
+            assert len(adjustment_snapshot["previous_opening_candidates"]) == 1
+            assert adjustment_snapshot["applied_signature"]
 
             def wall_face_coordinates(project, detection_id, axis):
                 return sorted({
@@ -1727,12 +1739,35 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             assert any("reviewer applied a fully verified" in warning
                        for warning in adjusted_project["reconstruction"]["warnings"])
 
-            # Undo must restore all eight wall edges and the review candidates.
+            # Reject a modified undo signature rather than allowing a stale
+            # snapshot to overwrite the current wall geometry.
+            tampered_project = json.loads(json.dumps(adjusted_project))
+            tampered_project["dimension_network_adjustment"]["applied_signature"] = "tampered"
+            page.locator("#projectInput").set_input_files({
+                "name": "tampered.planline",
+                "mimeType": "application/vnd.planline.project+json",
+                "buffer": json.dumps(tampered_project).encode("utf-8")
+            })
+            page.wait_for_function("document.querySelector('#notice b')?.textContent === 'Could not open project'")
+            assert "invalid dimension-network adjustment snapshot" in page.locator("#notice span").inner_text()
+
+            # Reopen the valid adjusted project and verify that its saved undo
+            # snapshot restores the prior wall faces and review candidates.
+            page.locator("#projectInput").set_input_files({
+                "name": "adjusted.planline",
+                "mimeType": "application/vnd.planline.project+json",
+                "buffer": json.dumps(adjusted_project).encode("utf-8")
+            })
+            page.wait_for_function("document.querySelector('#notice b')?.textContent === 'Project opened'")
+            assert page.locator("#undoDimensionNetwork").is_visible()
+            assert page.locator("#undoDimensionNetwork").is_enabled()
+            assert wall_face_coordinates(adjusted_project, "det-006", "y") == [230.0, 240.0]
             page.locator("#undoDimensionNetwork").click()
             with page.expect_download() as undone_download_info:
                 page.locator("#saveProject").click()
             undone_project = json.loads(Path(undone_download_info.value.path()).read_text())
             assert undone_project["geometry"] == baseline_project["geometry"]
+            assert undone_project["dimension_network_adjustment"] is None
             assert len(undone_project["reconstruction"]["junction_candidates"]) == 4
             assert len(undone_project["reconstruction"]["opening_candidates"]) == 1
             assert page.locator("#junctionCandidateList article").count() == 4
