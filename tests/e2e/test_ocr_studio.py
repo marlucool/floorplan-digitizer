@@ -105,3 +105,169 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
         server.shutdown()
         server.server_close()
         thread.join(timeout=3)
+
+
+def test_ocr_benchmark_shows_style_scores_and_limited_test_scope() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    handler = partial(QuietHandler, directory=str(web_dir))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    benchmark_report = {
+        "engine": "PaddleOCR",
+        "model": "PP-OCRv5_mobile_rec",
+        "split": "test",
+        "metrics": {
+            "sample_count": 5,
+            "predicted_count": 5,
+            "exact_matches": 4,
+            "exact_match_rate": 0.8,
+            "prediction_coverage_rate": 1.0,
+            "character_error_rate": 0.04,
+        },
+        "evaluation_scope": {
+            "sample_count": 5,
+            "independent_group_count": 1,
+            "source_count": 1,
+            "writer_count": 1,
+        },
+        "by_text_style": {
+            "handwritten": {
+                "sample_count": 3,
+                "predicted_count": 3,
+                "exact_matches": 2,
+                "exact_match_rate": 2 / 3,
+                "prediction_coverage_rate": 1.0,
+                "character_error_rate": 0.1,
+            },
+            "printed": {
+                "sample_count": 2,
+                "predicted_count": 2,
+                "exact_matches": 2,
+                "exact_match_rate": 1.0,
+                "prediction_coverage_rate": 1.0,
+                "character_error_rate": 0.0,
+            },
+        },
+        "notes": [
+            "Only manually verified dataset labels are scored.",
+            "The test split contains only one independent group.",
+        ],
+    }
+
+    handler_partial = partial(QuietHandler, directory=str(web_dir))
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 1440, "height": 1000})
+
+            def api_mock(route) -> None:
+                request = route.request
+                path = request.url.split("?", 1)[0]
+                if path == "/api/ocr/status":
+                    route.fulfill(json={
+                        "python_compatible_for_paddle": True,
+                        "training_runtime_ready": True,
+                        "inference_runtime_ready": True,
+                        "paddle_installed": True,
+                        "paddleocr_installed": True,
+                        "paddle_cuda_available": False,
+                        "training_note": "CPU OCR runtime ready.",
+                    })
+                elif path == "/api/ocr/training-assets":
+                    route.fulfill(json={
+                        "ready": True,
+                        "source_version": "3.3.1",
+                        "model_variant": "mobile",
+                        "paddleocr_dir": "local/paddleocr",
+                        "pretrained_model": "local/mobile.pdparams",
+                    })
+                elif path == "/api/ocr/datasets" and request.method == "GET":
+                    route.fulfill(json={"datasets": [{
+                        "dataset_id": "handwriting",
+                        "summary": {
+                            "samples": 50,
+                            "sources": 12,
+                            "writers": 3,
+                            "by_text_style": {"handwritten": 35, "printed": 15},
+                            "splits_present": True,
+                            "independent_groups": 12,
+                            "verified_samples": 50,
+                            "valid": True,
+                            "split_counts": {"train": 40, "validation": 5, "test": 5},
+                            "split_group_counts": {"train": 8, "validation": 2, "test": 2},
+                        },
+                    }]})
+                elif path == "/api/ocr/datasets/handwriting":
+                    route.fulfill(json={
+                        "dataset_id": "handwriting",
+                        "dataset_dir": "local",
+                        "summary": {
+                            "samples": 50,
+                            "sources": 12,
+                            "writers": 3,
+                            "by_text_style": {"handwritten": 35, "printed": 15},
+                            "splits_present": True,
+                            "independent_groups": 12,
+                            "verified_samples": 50,
+                            "valid": True,
+                            "split_counts": {"train": 40, "validation": 5, "test": 5},
+                            "split_group_counts": {"train": 8, "validation": 2, "test": 2},
+                        },
+                        "samples": [],
+                        "available_models": [],
+                    })
+                elif path == "/api/ocr/jobs" and request.method == "GET":
+                    route.fulfill(json={"jobs": []})
+                elif path == "/api/ocr/datasets/handwriting/benchmark" and request.method == "POST":
+                    route.fulfill(json={
+                        "job_id": "benchmark-001",
+                        "kind": "benchmark",
+                        "status": "queued",
+                        "logs": "Starting held-out benchmark.",
+                    })
+                elif path == "/api/ocr/jobs/benchmark-001" and request.method == "GET":
+                    route.fulfill(json={
+                        "job_id": "benchmark-001",
+                        "kind": "benchmark",
+                        "status": "completed",
+                        "model": "PP-OCRv5_mobile_rec",
+                        "logs": "Held-out evaluation complete.",
+                        "metrics": benchmark_report,
+                    })
+                else:
+                    route.fulfill(status=404, json={"detail": f"Unexpected route: {path}"})
+
+            page.route("**/api/ocr/**", api_mock)
+            page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html")
+            page.wait_for_function(
+                "!document.querySelector('#benchmarkBaseButton').disabled"
+            )
+            page.locator("#benchmarkBaseButton").click()
+            page.wait_for_function(
+                "!document.querySelector('#benchmarkMetrics').classList.contains('hidden')"
+            )
+            page.wait_for_function(
+                "document.querySelectorAll('.benchmark-style-row').length === 2"
+            )
+
+            style_rows = page.locator(".benchmark-style-row")
+            assert "Handwritten" in style_rows.nth(0).inner_text()
+            assert "66.7% exact" in style_rows.nth(0).inner_text()
+            assert "Printed" in style_rows.nth(1).inner_text()
+            assert "100.0% exact" in style_rows.nth(1).inner_text()
+            scope_note = page.locator(".metrics-note").inner_text()
+            assert "5 held-out samples" in scope_note
+            assert "1 independent group" in scope_note
+            assert "1 drawing" in scope_note
+            assert "1 writer" in scope_note
+            warnings = page.locator(".metrics-warning")
+            assert warnings.count() == 2
+            assert "not evidence of generalisation" in warnings.first.inner_text()
+            assert "unseen handwriting authors" in warnings.nth(1).inner_text()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
