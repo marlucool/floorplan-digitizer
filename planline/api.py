@@ -509,10 +509,14 @@ def export_manual_geometry_dwg_endpoint(
     request: ManualGeometryDXFRequest,
 ) -> Response:
     """Convert the same reviewed, layered DXF output to an R2018 DWG when ODA is installed."""
-    if odafc is None or not odafc.is_installed():
+    try:
+        converter_available = bool(odafc and odafc.is_installed())
+    except Exception:
+        converter_available = False
+    if not converter_available:
         raise HTTPException(
             status_code=503,
-            detail="ODA File Converter is not installed. Export DXF instead or install the optional converter.",
+            detail="ODA File Converter is not installed or could not be located. Export DXF instead or install the optional converter.",
         )
     try:
         dxf_content = export_manual_geometry_dxf(request)
