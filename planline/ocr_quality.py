@@ -12,7 +12,7 @@ from collections import Counter, defaultdict
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from .dataset import SPLITS_NAME, _read_manifest, _sha256_file, validate_dataset
+from .dataset import SPLITS_NAME, _connected_group_ids, _read_manifest, _sha256_file, validate_dataset
 
 
 def audit_dataset(dataset_dir: Path) -> dict[str, Any]:
@@ -129,6 +129,20 @@ def audit_dataset(dataset_dir: Path) -> dict[str, Any]:
         }
         if set(assignments) != {str(item.get("crop_id")) for item in entries}:
             warn("stale_splits", "Split assignments do not cover exactly the current dataset samples.")
+        test_entries = [
+            item for item in entries
+            if assignments.get(item.get("crop_id")) == "test"
+        ]
+        test_group_count = len(
+            _connected_group_ids(test_entries, dataset_dir=dataset_dir)
+        ) if test_entries else 0
+        split_summary["test_independent_groups"] = test_group_count
+        if test_entries and test_group_count < 3:
+            warn(
+                "few_test_groups",
+                f"The held-out test split contains only {test_group_count} independent group(s); "
+                "use this as a small-sample check, not evidence of generalisation.",
+            )
         for key, label in (
             ("source_id", "source drawing"),
             ("writer_id", "writer"),
