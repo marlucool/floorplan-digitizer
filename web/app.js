@@ -1726,7 +1726,7 @@ async function exportManualGeometryDwg() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = ((state.file?.name || "drawing").replace(/\\.[^.]+$/, "") || "drawing") + ".dwg";
+    link.download = ((state.file?.name || "drawing").replace(/\.[^.]+$/, "") || "drawing") + ".dwg";
     document.body.append(link);
     link.click();
     link.remove();
