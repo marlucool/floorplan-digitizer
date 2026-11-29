@@ -156,6 +156,7 @@ function setFile(file) {
   state.geometry = { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1 };
   state.dimensionGraph = { nodes: [], constraints: [] };
   state.dimensionGraphResult = null;
+  state.dimensionGraphSolvedGeometrySignature = null;
   state.dimensionGraphAdjustmentUndo = null;
   restoreDimensionGraphForm(state.dimensionGraph);
   const networkResult = $("#dimensionNetworkResult");
@@ -1552,6 +1553,7 @@ async function reconstructWallDraft() {
     state.geometry.selectedId = null;
     state.reconstruction = result;
     state.dimensionGraphResult = null;
+    state.dimensionGraphSolvedGeometrySignature = null;
     state.dimensionGraphAdjustmentUndo = null;
     const networkResult = $("#dimensionNetworkResult");
     networkResult.replaceChildren();
@@ -3805,6 +3807,7 @@ function restoreDimensionGraphForm(graph) {
     constraints: Array.isArray(value.constraints) ? value.constraints : []
   };
   state.dimensionGraphResult = null;
+  state.dimensionGraphSolvedGeometrySignature = null;
   $("#dimensionGraphNodes").value = state.dimensionGraph.nodes.join(", ");
   $("#dimensionGraphTolerance").value = String(Number.isFinite(Number(value.tolerance_mm)) ? value.tolerance_mm : 0.5);
   $("#dimensionConstraintRows").replaceChildren();
