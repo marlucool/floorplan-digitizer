@@ -3367,9 +3367,12 @@ function renderDimensionNetworkResult(result) {
     box.append(proposalHeading);
     proposals.forEach((item) => {
       const line = document.createElement("p");
+      const evidence = (item.supporting_constraint_ids || []).length
+        ? " Supported by verified measurements: " + item.supporting_constraint_ids.join(", ") + "."
+        : "";
       line.textContent = item.constraint_id + ": " + item.start_node + " → " +
-        item.end_node + " = " + item.candidate_value_mm + " mm. " +
-        "Check the original drawing before entering and verifying this value.";
+        item.end_node + " = " + item.candidate_value_mm + " mm." + evidence +
+        " Check the original drawing before entering and verifying this value.";
       box.append(line);
     });
   }
