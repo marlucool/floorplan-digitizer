@@ -200,7 +200,12 @@ def _solve_axis(
             "requires_confirmation": True,
             "reason": None,
         }
-        if start_component is None or end_component is None or start_component != end_component:
+        if conflicts_by_key:
+            proposal["reason"] = (
+                "Verified dimensions contain a contradiction; resolve the conflicting measurements "
+                "before calculating missing spans."
+            )
+        elif start_component is None or end_component is None or start_component != end_component:
             proposal["reason"] = "The endpoints are not connected by an independent verified path."
         else:
             signed_value = coordinates[item.end_node] - coordinates[item.start_node]
