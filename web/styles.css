@@ -2577,3 +2577,36 @@ button:disabled{cursor:not-allowed}
 
 html[data-theme="light"] .primary-button{color:#fff}
 html[data-theme="dark"] .primary-button{color:#101910}
+
+
+/* Focus the first-run drawing workflow; keep specialist controls out of the way. */
+.advanced-workflow-tools{
+  margin-top:18px;border:1px solid var(--app-border);border-radius:12px;
+  background:var(--app-panel);overflow:hidden;
+}
+.advanced-workflow-tools>summary{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  min-height:54px;padding:14px 16px;cursor:pointer;list-style:none;
+  color:var(--app-text);font-size:14px;font-weight:750;
+}
+.advanced-workflow-tools>summary::-webkit-details-marker{display:none}
+.advanced-workflow-tools>summary::after{
+  content:"＋";flex:none;color:var(--app-accent);font-size:18px;font-weight:500;
+}
+.advanced-workflow-tools[open]>summary::after{content:"−"}
+.advanced-workflow-tools>summary small{
+  margin-left:auto;color:var(--app-muted);font-size:11px;font-weight:500;text-align:right;
+}
+.advanced-workflow-content{display:grid;gap:14px;padding:0 14px 14px}
+.advanced-workflow-content>.calibration-panel,
+.advanced-workflow-content>.geometry-panel{margin:0;padding:16px;border:1px solid var(--app-border);border-radius:10px;background:var(--app-panel-soft)}
+.advanced-workflow-content .geometry-panel>p,
+.advanced-workflow-content .calibration-panel>p{font-size:13px;line-height:1.6}
+.workflow-guide{margin:24px 0}
+.workflow-step{min-width:0}
+.workflow-step-copy small{max-width:190px}
+@media(max-width:760px){
+  .advanced-workflow-tools>summary{align-items:flex-start;flex-wrap:wrap}
+  .advanced-workflow-tools>summary small{width:100%;margin:0;text-align:left}
+  .advanced-workflow-content{padding:0 10px 10px}
+}
