@@ -375,6 +375,52 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
 
             page.route("**/api/validate-dimension-chain", validate_chain)
 
+            dimension_graph_request: dict[str, object] = {}
+
+            def solve_dimension_graph(route) -> None:
+                dimension_graph_request.update(json.loads(route.request.post_data or "{}"))
+                route.fulfill(json={
+                    "status": "needs_review",
+                    "axes": {
+                        "x": {
+                            "status": "consistent",
+                            "coordinates_mm_relative": {
+                                "det-001:x+": "0",
+                                "det-003:x-": "2685",
+                            },
+                            "components": [{"id": "x-001", "nodes": ["det-001:x+", "det-003:x-"]}],
+                            "underconstrained": False,
+                            "conflicts": [],
+                            "proposals": [],
+                            "unresolved_constraint_ids": [],
+                            "unverified_constraint_ids": [],
+                        },
+                        "y": {
+                            "status": "needs_review",
+                            "coordinates_mm_relative": {},
+                            "components": [{"id": "y-001", "nodes": ["det-001:x+", "det-003:x-"]}],
+                            "underconstrained": True,
+                            "conflicts": [],
+                            "proposals": [],
+                            "unresolved_constraint_ids": [],
+                            "unverified_constraint_ids": [],
+                        },
+                    },
+                    "conflicts": [],
+                    "unresolved_constraint_ids": [],
+                    "unverified_constraint_ids": [],
+                    "underconstrained_axes": ["y"],
+                    "proposals": [],
+                    "available_proposal_count": 0,
+                    "tolerance_mm": "0.5",
+                    "geometry_modified": False,
+                    "all_proposals_require_confirmation": True,
+                    "coordinate_reference": "relative",
+                    "notes": [],
+                })
+
+            page.route("**/api/solve-dimension-constraints", solve_dimension_graph)
+
             def export_dxf(route) -> None:
                 dxf_submitted.update(json.loads(route.request.post_data or "{}"))
                 route.fulfill(
@@ -616,6 +662,9 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert "det-001:x+ = 0 mm" in page.locator("#dimensionNetworkResult").inner_text()
             assert "det-003:x- = 2685 mm" in page.locator("#dimensionNetworkResult").inner_text()
             assert "Y axis" in page.locator("#dimensionNetworkResult").inner_text()
+            assert dimension_graph_request["nodes"] == ["det-001:x+", "det-003:x-"]
+            assert dimension_graph_request["constraints"][0]["value_mm"] == 2685
+            assert dimension_graph_request["constraints"][0]["verified"] is True
 
             page.locator("#chainChecker > summary").click()
             page.locator(".segment-value").nth(0).fill("3000")
