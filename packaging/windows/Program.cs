@@ -1095,6 +1095,26 @@ internal sealed class SetupForm : Form
         catch { return null; }
     }
 
+    private static bool HasTorchForRequestedMode(string marker, bool useGpu)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(File.ReadAllText(marker));
+            if (!document.RootElement.TryGetProperty("accelerator", out JsonElement value))
+                return false;
+            string accelerator = value.GetString() ?? "";
+            // A GPU request can reuse a CPU fallback only when the caller's
+            // requested mode is CPU; GPU requests must validate CUDA separately.
+            return useGpu
+                ? accelerator.StartsWith("cuda", StringComparison.OrdinalIgnoreCase)
+                : accelerator.StartsWith("cpu", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private async Task<bool> HasHealthyDependenciesAsync(string python, string appDirectory, bool requireCuda)
     {
         try
