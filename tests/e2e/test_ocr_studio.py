@@ -81,6 +81,8 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
             page.route("**/api/ocr/**", api_mock)
             page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html")
             page.wait_for_function("document.querySelector('#datasetSelect option[value=handwriting]') !== null")
+            assert page.get_by_text("Optional advanced workspace").is_visible()
+            assert page.get_by_role("link", name="Go to Drawing workspace").is_visible()
             page.locator("#auditDatasetButton").click()
             page.wait_for_function("!document.querySelector('#qualityPanel').classList.contains('hidden')")
             assert "small dataset" in page.locator("#qualityWarnings").inner_text().lower()
