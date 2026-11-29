@@ -3173,7 +3173,10 @@ function isValidDimensionGraph(graph) {
   const ids = new Set();
   return graph.constraints.every((item) => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return false;
-    if (typeof item.id !== "string" || item.id.length > 80) return false;
+    if (typeof item.id !== "string" || item.id.length > 80 || item.id.trim() !== item.id ||
+        typeof item.start_node !== "string" || item.start_node.length > 80 || item.start_node.trim() !== item.start_node ||
+        typeof item.end_node !== "string" || item.end_node.length > 80 || item.end_node.trim() !== item.end_node ||
+        !("value_mm" in item)) return false;
     if (item.id && ids.has(item.id)) return false;
     if (item.id) ids.add(item.id);
     if (typeof item.start_node !== "string" || item.start_node.length > 80 ||
