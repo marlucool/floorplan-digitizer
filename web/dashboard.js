@@ -94,6 +94,14 @@ recentInput?.addEventListener("change", async () => {
   const file = recentInput.files?.[0];
   if (!file) return;
   const status = $("#recentProjectStatus");
+  if (!/\\.(planline|json)$/i.test(file.name)) {
+    if (status) status.textContent = "Choose a Planline .planline project file or its JSON export.";
+    return;
+  }
+  if (file.size > 100 * 1024 * 1024) {
+    if (status) status.textContent = "That project exceeds Planline’s 100 MB project-file limit.";
+    return;
+  }
   try {
     await window.PlanlineRecentProjects.queueFile(file);
     window.location.href = "/drawing";
