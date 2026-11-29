@@ -135,6 +135,27 @@ def _write_entries(dataset_dir: Path, new_entries: list[tuple[dict[str, Any], by
     if len(existing_by_id) != len(existing):
         raise ValueError("Existing manifest contains duplicate crop_id values; fix it before importing more crops.")
 
+    # Identical pixels cannot legitimately carry two different transcriptions.
+    # Check the complete import batch before writing any image files so a
+    # contradictory label cannot partially modify the dataset.
+    labels_by_image: dict[str, str] = {}
+    for item in existing:
+        digest = item.get("crop_sha256")
+        if isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest):
+            labels_by_image.setdefault(digest, str(item.get("text", "")).strip())
+    for entry, _image_bytes in new_entries:
+        digest = entry.get("crop_sha256")
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            continue
+        label = str(entry.get("text", "")).strip()
+        previous_label = labels_by_image.get(digest)
+        if previous_label is not None and previous_label != label:
+            raise ValueError(
+                "Identical crop image already has a different transcription. "
+                "Correct the existing label or inspect the crop before importing it again."
+            )
+        labels_by_image[digest] = label
+
     added = 0
     skipped = 0
     for entry, image_bytes in new_entries:
@@ -375,6 +396,7 @@ def validate_dataset(dataset_dir: Path, *, validate_splits: bool = True) -> dict
     styles: Counter[str] = Counter()
     groups: set[str] = set()
     writers: set[str] = set()
+    labels_by_image_hash: dict[str, tuple[str, str]] = {}
 
     for index, item in enumerate(entries, start=1):
         crop_id = item.get("crop_id")
@@ -421,8 +443,16 @@ def validate_dataset(dataset_dir: Path, *, validate_splits: bool = True) -> dict
             raise ValueError(f"Image file is missing for sample {crop_id}: {image_rel}")
         image = _decode_raster(image_path)
         actual_hash = _sha256_file(image_path)
-        if item.get("crop_sha256") and actual_hash != item["crop_sha256"]:
+        stored_hash = item.get("crop_sha256")
+        if stored_hash and actual_hash != stored_hash:
             raise ValueError(f"Image checksum mismatch for sample {crop_id}.")
+        previous_image = labels_by_image_hash.get(actual_hash)
+        if previous_image is not None and previous_image[0] != label.strip():
+            raise ValueError(
+                f"Identical crop image is stored with conflicting transcriptions in "
+                f"samples {previous_image[1]} and {crop_id}."
+            )
+        labels_by_image_hash[actual_hash] = (label.strip(), crop_id)
         if image.shape[0] < 1 or image.shape[1] < 1:
             raise ValueError(f"Image dimensions are invalid for sample {crop_id}.")
         styles[style] += 1
@@ -453,11 +483,12 @@ def validate_dataset(dataset_dir: Path, *, validate_splits: bool = True) -> dict
             raise ValueError(
                 "splits.json must assign at least one sample to train, validation and test."
             )
-        for component in _connected_group_ids(entries):
+        for component in _connected_group_ids(entries, dataset_dir=dataset_dir):
             component_splits = {assignments[crop_id] for crop_id in component}
             if len(component_splits) != 1:
                 raise ValueError(
-                    "Data leakage: samples sharing a source drawing or writer appear in multiple splits."
+                    "Data leakage: samples sharing a source drawing, writer or identical crop image "
+                    "appear in multiple splits."
                 )
 
     return {
@@ -470,8 +501,12 @@ def validate_dataset(dataset_dir: Path, *, validate_splits: bool = True) -> dict
     }
 
 
-def _connected_group_ids(entries: list[dict[str, Any]]) -> list[list[str]]:
-    """Join samples sharing a source drawing OR writer to prevent cross-split leakage."""
+def _connected_group_ids(
+    entries: list[dict[str, Any]],
+    *,
+    dataset_dir: Path | None = None,
+) -> list[list[str]]:
+    """Keep shared sources, writers and byte-identical crops in one split."""
     parent: dict[str, str] = {}
 
     def find(key: str) -> str:
@@ -486,15 +521,38 @@ def _connected_group_ids(entries: list[dict[str, Any]]) -> list[list[str]]:
         if root_left != root_right:
             parent[root_right] = root_left
 
+    root = dataset_dir.resolve() if dataset_dir is not None else None
     sample_keys: list[tuple[str, str]] = []
     for item in entries:
-        source_key = f"source:{item['source_id']}"
-        writer = _normalise_writer(item.get("writer_id"))
+        source_id = item.get("source_id")
+        crop_id = item.get("crop_id")
+        if not isinstance(source_id, str) or not isinstance(crop_id, str):
+            continue
+        source_key = f"source:{source_id}"
         find(source_key)
+        writer = _normalise_writer(item.get("writer_id"))
         if writer:
-            writer_key = f"writer:{writer}"
-            union(source_key, writer_key)
-        sample_keys.append((item["crop_id"], source_key))
+            union(source_key, f"writer:{writer}")
+
+        # Current dataset samples store this canonical PNG digest. For older
+        # valid v1 manifests without it, compute the digest from the image file
+        # when a dataset directory is available.
+        crop_digest = item.get("crop_sha256")
+        if not isinstance(crop_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", crop_digest):
+            crop_digest = None
+            image_rel = item.get("image_path")
+            if root is not None and isinstance(image_rel, str):
+                pure = PurePosixPath(image_rel)
+                if not pure.is_absolute() and ".." not in pure.parts:
+                    image_path = (root / Path(*pure.parts)).resolve()
+                    if image_path.is_relative_to(root) and image_path.is_file():
+                        try:
+                            crop_digest = _sha256_file(image_path)
+                        except OSError:
+                            crop_digest = None
+        if crop_digest:
+            union(source_key, f"crop:{crop_digest}")
+        sample_keys.append((crop_id, source_key))
 
     components: dict[str, list[str]] = {}
     for crop_id, key in sample_keys:
@@ -511,11 +569,11 @@ def create_grouped_splits(dataset_dir: Path, *, seed: int = 42, force: bool = Fa
     if existing_path.exists() and not force:
         raise ValueError(f"{SPLITS_NAME} already exists. Use --force to deliberately rebuild it.")
     entries = _read_manifest(dataset_dir)
-    components = _connected_group_ids(entries)
+    components = _connected_group_ids(entries, dataset_dir=dataset_dir)
     if len(components) < 3:
         raise ValueError(
-            f"Need at least 3 independent source/writer groups for train, validation and test; "
-            f"found {len(components)}. Keep collecting distinct drawings/writers rather than splitting crops from one plan."
+            f"Need at least 3 independent source/writer/image groups for train, validation and test; "
+            f"found {len(components)}. Keep collecting distinct drawings, writers and crop images rather than splitting related samples."
         )
 
     rng = random.Random(seed)
