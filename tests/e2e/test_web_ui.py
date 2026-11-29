@@ -861,6 +861,9 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
                 page.locator("#saveProject").click()
             project_download = project_download_info.value
             assert project_download.suggested_filename == "plan.planline"
+            recent_after_save = page.evaluate("JSON.parse(localStorage.getItem('planline-recent-projects-v1') || '[]')")
+            assert recent_after_save[0]["fileName"] == "plan.planline"
+            assert recent_after_save[0]["sourceName"] == "plan.png"
             project_payload = json.loads(Path(project_download.path()).read_text())
             assert project_payload["format"] == "planline-project"
             assert project_payload["format_version"] == 1
@@ -912,6 +915,9 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert page.locator(".dimension-text-style").input_value() == "handwritten"
             assert page.locator(".dimension-text-verified-input").is_checked()
             assert page.locator(".dimension-association-verified-input").is_checked()
+            recent_after_open = page.evaluate("JSON.parse(localStorage.getItem('planline-recent-projects-v1') || '[]')")
+            assert recent_after_open[0]["fileName"] == "restored.planline"
+            assert recent_after_open[0]["sourceName"] == "plan.png"
             assert page.locator(".use-dimension-scale").is_enabled()
             assert page.locator("#calibrationState").inner_text() == "Applied"
             assert page.locator("#fileName").inner_text() == "plan.png"
