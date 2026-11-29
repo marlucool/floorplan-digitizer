@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import struct
 import threading
 import time
@@ -402,7 +403,67 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             def solve_dimension_graph(route) -> None:
                 request = json.loads(route.request.post_data or "{}")
                 dimension_graph_request.update(request)
-                has_missing_span = len(request.get("constraints", [])) > 1
+                constraints = request.get("constraints", [])
+                axes = {item.get("axis") for item in constraints}
+                mapped_wall_face_pair = (
+                    len(constraints) == 2 and
+                    axes == {"x", "y"} and
+                    all(item.get("verified") is True for item in constraints) and
+                    all(re.fullmatch(r"det-\d{3}:[xy][+-]", node)
+                        for item in constraints
+                        for node in (item.get("start_node", ""), item.get("end_node", "")))
+                )
+                if mapped_wall_face_pair:
+                    route.fulfill(json={
+                        "status": "consistent",
+                        "axes": {
+                            "x": {
+                                "status": "consistent",
+                                "coordinates_mm_relative": {
+                                    "det-001:x+": "0",
+                                    "det-002:x-": "4000"
+                                },
+                                "components": [{
+                                    "id": "x-001",
+                                    "nodes": ["det-001:x+", "det-002:x-"]
+                                }],
+                                "underconstrained": False,
+                                "conflicts": [],
+                                "proposals": [],
+                                "unresolved_constraint_ids": [],
+                                "unverified_constraint_ids": []
+                            },
+                            "y": {
+                                "status": "consistent",
+                                "coordinates_mm_relative": {
+                                    "det-005:y+": "0",
+                                    "det-006:y-": "3000"
+                                },
+                                "components": [{
+                                    "id": "y-001",
+                                    "nodes": ["det-005:y+", "det-006:y-"]
+                                }],
+                                "underconstrained": False,
+                                "conflicts": [],
+                                "proposals": [],
+                                "unresolved_constraint_ids": [],
+                                "unverified_constraint_ids": []
+                            }
+                        },
+                        "conflicts": [],
+                        "unresolved_constraint_ids": [],
+                        "unverified_constraint_ids": [],
+                        "underconstrained_axes": [],
+                        "proposals": [],
+                        "available_proposal_count": 0,
+                        "tolerance_mm": "0.5",
+                        "geometry_modified": False,
+                        "all_proposals_require_confirmation": True,
+                        "coordinate_reference": "relative",
+                        "notes": []
+                    })
+                    return
+                has_missing_span = len(constraints) > 1
                 route.fulfill(json={
                     "status": "needs_review" if has_missing_span else "consistent",
                     "axes": {
@@ -1393,55 +1454,115 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
                     requests["reconstruction"]=json.loads(request.post_data or "{}")
                     route.fulfill(json=reconstruction_payload)
                 elif path=="/api/solve-dimension-constraints":
-                    requests["dimension_graph"]=json.loads(request.post_data or "{}")
-                    route.fulfill(json={
-                        "status":"needs_review",
-                        "axes":{
-                            "x":{
-                                "status":"needs_review",
-                                "coordinates_mm_relative":{"A":"0","B":"4000","C":"7000"},
-                                "components":[{"id":"x-001","nodes":["A","B","C"]}],
-                                "underconstrained":False,
-                                "unresolved_constraint_ids":["dim-2"],
-                                "unverified_constraint_ids":["dim-2"],
-                                "conflicts":[],
-                                "proposals":[{
-                                    "constraint_id":"dim-2","axis":"x","start_node":"B","end_node":"C",
-                                    "candidate_value_mm":"3000","available":True,
-                                    "requires_confirmation":True,
-                                    "reason":"Calculated from verified dimensions."
-                                }]
+                    graph_request=json.loads(request.post_data or "{}")
+                    requests["dimension_graph"]=graph_request
+                    constraints=graph_request.get("constraints", [])
+                    axes={item.get("axis") for item in constraints}
+                    is_verified_wall_face_pair=(
+                        len(constraints)==2 and axes=={"x","y"} and
+                        all(item.get("verified") is True for item in constraints) and
+                        all(re.fullmatch(r"det-\d{3}:[xy][+-]", node)
+                            for item in constraints
+                            for node in (item.get("start_node", ""), item.get("end_node", "")))
+                    )
+                    if is_verified_wall_face_pair:
+                        route.fulfill(json={
+                            "status":"consistent",
+                            "axes":{
+                                "x":{
+                                    "status":"consistent",
+                                    "coordinates_mm_relative":{
+                                        "det-001:x+":"0",
+                                        "det-002:x-":"4000"
+                                    },
+                                    "components":[{
+                                        "id":"x-001",
+                                        "nodes":["det-001:x+","det-002:x-"]
+                                    }],
+                                    "underconstrained":False,
+                                    "unresolved_constraint_ids":[],
+                                    "unverified_constraint_ids":[],
+                                    "conflicts":[],
+                                    "proposals":[]
+                                },
+                                "y":{
+                                    "status":"consistent",
+                                    "coordinates_mm_relative":{
+                                        "det-005:y+":"0",
+                                        "det-006:y-":"3000"
+                                    },
+                                    "components":[{
+                                        "id":"y-001",
+                                        "nodes":["det-005:y+","det-006:y-"]
+                                    }],
+                                    "underconstrained":False,
+                                    "unresolved_constraint_ids":[],
+                                    "unverified_constraint_ids":[],
+                                    "conflicts":[],
+                                    "proposals":[]
+                                }
                             },
-                            "y":{
-                                "status":"needs_review",
-                                "coordinates_mm_relative":{},
-                                "components":[
-                                    {"id":"y-001","nodes":["A"]},
-                                    {"id":"y-002","nodes":["B"]},
-                                    {"id":"y-003","nodes":["C"]}
-                                ],
-                                "underconstrained":True,
-                                "unresolved_constraint_ids":[],
-                                "unverified_constraint_ids":[],
-                                "conflicts":[],
-                                "proposals":[]
-                            }
-                        },
-                        "conflicts":[],
-                        "unresolved_constraint_ids":["dim-2"],
-                        "unverified_constraint_ids":["dim-2"],
-                        "underconstrained_axes":["y"],
-                        "proposals":[{
-                            "constraint_id":"dim-2","axis":"x","start_node":"B","end_node":"C",
-                            "candidate_value_mm":"3000","available":True,
-                            "requires_confirmation":True,
-                            "reason":"Calculated from verified dimensions."
-                        }],
-                        "available_proposal_count":1,
-                        "tolerance_mm":"0.5",
-                        "geometry_modified":False,
-                        "all_proposals_require_confirmation":True
-                    })
+                            "conflicts":[],
+                            "unresolved_constraint_ids":[],
+                            "unverified_constraint_ids":[],
+                            "underconstrained_axes":[],
+                            "proposals":[],
+                            "available_proposal_count":0,
+                            "tolerance_mm":"0.5",
+                            "geometry_modified":False,
+                            "all_proposals_require_confirmation":True,
+                            "coordinate_reference":"relative",
+                            "notes":[]
+                        })
+                    else:
+                        route.fulfill(json={
+                            "status":"needs_review",
+                            "axes":{
+                                "x":{
+                                    "status":"needs_review",
+                                    "coordinates_mm_relative":{"A":"0","B":"4000","C":"7000"},
+                                    "components":[{"id":"x-001","nodes":["A","B","C"]}],
+                                    "underconstrained":False,
+                                    "unresolved_constraint_ids":["dim-2"],
+                                    "unverified_constraint_ids":["dim-2"],
+                                    "conflicts":[],
+                                    "proposals":[{
+                                        "constraint_id":"dim-2","axis":"x","start_node":"B","end_node":"C",
+                                        "candidate_value_mm":"3000","available":True,
+                                        "requires_confirmation":True,
+                                        "reason":"Calculated from verified dimensions."
+                                    }]
+                                },
+                                "y":{
+                                    "status":"needs_review",
+                                    "coordinates_mm_relative":{},
+                                    "components":[
+                                        {"id":"y-001","nodes":["A"]},
+                                        {"id":"y-002","nodes":["B"]},
+                                        {"id":"y-003","nodes":["C"]}
+                                    ],
+                                    "underconstrained":True,
+                                    "unresolved_constraint_ids":[],
+                                    "unverified_constraint_ids":[],
+                                    "conflicts":[],
+                                    "proposals":[]
+                                }
+                            },
+                            "conflicts":[],
+                            "unresolved_constraint_ids":["dim-2"],
+                            "unverified_constraint_ids":["dim-2"],
+                            "underconstrained_axes":["y"],
+                            "proposals":[{
+                                "constraint_id":"dim-2","axis":"x","start_node":"B","end_node":"C",
+                                "candidate_value_mm":"3000","available":True,
+                                "requires_confirmation":True,
+                                "reason":"Calculated from verified dimensions."
+                            }],
+                            "available_proposal_count":1,
+                            "tolerance_mm":"0.5",
+                            "geometry_modified":False,
+                            "all_proposals_require_confirmation":True
+                        })
                 elif path=="/api/dwg-capability":
                     route.fulfill(json={
                         "available":True,
@@ -1533,6 +1654,88 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             assert requests["reconstruction"]["dimensions"][1]["raw_text"] == "3000"
             assert page.locator("#geometryCount").inner_text().endswith("8 detected draft")
             assert page.locator("#undoWall").is_disabled()
+
+            # Save the unadjusted draft as a baseline, then solve a fully
+            # verified X/Y wall-face network and apply it to the detected edges.
+            with page.expect_download() as baseline_download_info:
+                page.locator("#saveProject").click()
+            baseline_download = baseline_download_info.value
+            baseline_project = json.loads(Path(baseline_download.path()).read_text())
+            page.locator("#dimensionNetworkDetails > summary").click()
+            graph_rows = page.locator(".dimension-constraint-row")
+            graph_rows.nth(0).locator(".constraint-id").fill("x-span")
+            graph_rows.nth(0).locator(".constraint-start").fill("det-001:x+")
+            graph_rows.nth(0).locator(".constraint-end").fill("det-002:x-")
+            graph_rows.nth(0).locator(".constraint-axis").select_option("x")
+            graph_rows.nth(0).locator(".constraint-value").fill("4000")
+            graph_rows.nth(0).locator(".constraint-verified").check()
+            page.locator("#addDimensionConstraint").click()
+            graph_rows = page.locator(".dimension-constraint-row")
+            graph_rows.nth(1).locator(".constraint-id").fill("y-span")
+            graph_rows.nth(1).locator(".constraint-start").fill("det-005:y+")
+            graph_rows.nth(1).locator(".constraint-end").fill("det-006:y-")
+            graph_rows.nth(1).locator(".constraint-axis").select_option("y")
+            graph_rows.nth(1).locator(".constraint-value").fill("3000")
+            graph_rows.nth(1).locator(".constraint-verified").check()
+            page.locator("#solveDimensionNetwork").click()
+            page.wait_for_selector('#dimensionNetworkResult[data-status="consistent"]')
+            apply_dimension_network = page.locator("#applyDimensionNetwork")
+            assert apply_dimension_network.is_enabled()
+            assert "Ready to translate 4 referenced wall region(s)" in page.locator("#dimensionNetworkGeometryStatus").inner_text()
+            # A changed graph must invalidate the previously solved placement until solved again.
+            page.locator("#dimensionGraphTolerance").fill("0.6")
+            assert apply_dimension_network.is_disabled()
+            assert "changed since it was solved" in page.locator("#dimensionNetworkGeometryStatus").inner_text()
+            page.locator("#dimensionGraphTolerance").fill("0.5")
+            assert apply_dimension_network.is_enabled()
+
+            # A graph can be internally consistent and still contradict a
+            # confirmed drawing dimension used to establish the pixel scale.
+            graph_rows.nth(0).locator(".constraint-value").fill("4500")
+            page.locator("#solveDimensionNetwork").click()
+            page.wait_for_selector('#dimensionNetworkResult[data-status="consistent"]')
+            assert apply_dimension_network.is_disabled()
+            assert "conflicts with confirmed drawing dimension det-004" in page.locator("#dimensionNetworkGeometryStatus").inner_text()
+            graph_rows.nth(0).locator(".constraint-value").fill("4000")
+            page.locator("#solveDimensionNetwork").click()
+            page.wait_for_function("document.querySelector('#applyDimensionNetwork')?.disabled === false")
+
+            apply_dimension_network.click()
+            assert page.locator("#undoDimensionNetwork").is_visible()
+            assert "Dimension network applied" in page.locator("#notice").inner_text()
+            assert page.locator("#junctionCandidateList article").count() == 0
+            assert page.locator("#openingCandidateList article").count() == 0
+
+            with page.expect_download() as adjusted_download_info:
+                page.locator("#saveProject").click()
+            adjusted_project = json.loads(Path(adjusted_download_info.value.path()).read_text())
+
+            def wall_face_coordinates(project, detection_id, axis):
+                return sorted({
+                    round(float(segment[key][axis]), 3)
+                    for segment in project["geometry"]
+                    if segment.get("source_detection_id") == detection_id
+                    for key in ("start_px", "end_px")
+                })
+
+            assert wall_face_coordinates(baseline_project, "det-002", "x") == [220.0, 230.0]
+            assert wall_face_coordinates(adjusted_project, "det-002", "x") == [220.0, 230.0]
+            assert wall_face_coordinates(baseline_project, "det-006", "y") == [250.0, 260.0]
+            assert wall_face_coordinates(adjusted_project, "det-006", "y") == [230.0, 240.0]
+            assert adjusted_project["reconstruction"]["junction_candidates"] == []
+            assert adjusted_project["reconstruction"]["opening_candidates"] == []
+            assert any("reviewer applied a fully verified" in warning
+                       for warning in adjusted_project["reconstruction"]["warnings"])
+
+            # Undo must restore all eight wall edges and the review candidates.
+            page.locator("#undoDimensionNetwork").click()
+            with page.expect_download() as undone_download_info:
+                page.locator("#saveProject").click()
+            undone_project = json.loads(Path(undone_download_info.value.path()).read_text())
+            assert undone_project["geometry"] == baseline_project["geometry"]
+            assert len(undone_project["reconstruction"]["junction_candidates"]) == 4
+            assert len(undone_project["reconstruction"]["opening_candidates"]) == 1
+            assert page.locator("#junctionCandidateList article").count() == 4
             junction_buttons = page.locator("#junctionCandidateList button")
             assert junction_buttons.count() == 4
             junction_button = junction_buttons.nth(0)
@@ -1556,7 +1759,8 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             assert page.locator("#openingReviewSummary").inner_text() == "1 added · 0 to review"
 
             # Exercise the shared dimension graph using reviewer-named points.
-            page.locator("#dimensionNetworkDetails > summary").click()
+            if not page.locator("#dimensionNetworkDetails").evaluate("(element) => element.open"):
+                page.locator("#dimensionNetworkDetails > summary").click()
             page.locator("#dimensionGraphNodes").fill("A, B, C")
             graph_rows = page.locator(".dimension-constraint-row")
             graph_rows.nth(0).locator(".constraint-id").fill("dim-1")
@@ -1569,6 +1773,9 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             graph_rows.nth(1).locator(".constraint-id").fill("dim-2")
             graph_rows.nth(1).locator(".constraint-start").fill("B")
             graph_rows.nth(1).locator(".constraint-end").fill("C")
+            graph_rows.nth(1).locator(".constraint-axis").select_option("x")
+            graph_rows.nth(1).locator(".constraint-value").fill("")
+            graph_rows.nth(1).locator(".constraint-verified").uncheck()
             page.locator("#addDimensionConstraint").click()
             graph_rows = page.locator(".dimension-constraint-row")
             graph_rows.nth(2).locator(".constraint-id").fill("dim-3")

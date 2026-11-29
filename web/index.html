@@ -293,7 +293,7 @@
         <strong>Solve linked measurements <span class="summary-hint">Advanced · named drawing points · millimetres</span></strong>
       </summary>
       <div class="chain-content">
-        <p class="chain-explainer">Use this when several verified dimensions refer to shared points on the drawing. Give each point a consistent name (for example A, B, C), then enter the measured span between two points. Only checked, verified dimensions are used to solve coordinates. A missing value may be proposed only when another verified route already connects its endpoints. Planline does not automatically know which detected wall corners are the same point yet.</p>
+        <p class="chain-explainer">Use this when several verified dimensions refer to shared points on the drawing. Give each point a consistent name (for example A, B, C), then enter the measured span between two points. Only checked, verified dimensions are used to solve coordinates. A missing value may be proposed only when another verified route already connects its endpoints. Planline does not automatically know which detected wall corners are the same point yet. For imported detected wall-face references, a fully verified and consistent X/Y network can be applied to the draft. This moves each referenced wall region as a whole, preserves its thickness, and can be undone. Manual points and incomplete networks remain calculation-only.</p>
         <div class="dimension-network-settings">
           <label class="dimension-network-nodes">Known point IDs (optional, comma-separated)
             <input id="dimensionGraphNodes" type="text" maxlength="8000" placeholder="A, B, C, D">

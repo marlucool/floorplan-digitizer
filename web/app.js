@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const PREVIEW_MODE = window.PLANLINE_PREVIEW === true;
-const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressNextClick: false, lastSnap: null } };
+const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, dimensionGraphAdjustmentUndo: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressNextClick: false, lastSnap: null } };
 
 function updateWorkflow(stage) {
   const order = ["upload", "analyse", "review", "draw"];
@@ -56,7 +56,12 @@ function resetWorkspace() {
   state.geometry = { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1 };
   state.dimensionGraph = { nodes: [], constraints: [] };
   state.dimensionGraphResult = null;
+  state.dimensionGraphAdjustmentUndo = null;
   restoreDimensionGraphForm(state.dimensionGraph);
+  const networkResult = $("#dimensionNetworkResult");
+  networkResult.replaceChildren();
+  networkResult.classList.add("hidden");
+  networkResult.removeAttribute("data-status");
   clearCalibration();
   renderGeometryControls();
   if ($("#detectionSearch")) $("#detectionSearch").value = "";
@@ -148,6 +153,14 @@ function setFile(file) {
   updateOcrControls();
   clearCalibration();
   state.geometry = { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1 };
+  state.dimensionGraph = { nodes: [], constraints: [] };
+  state.dimensionGraphResult = null;
+  state.dimensionGraphAdjustmentUndo = null;
+  restoreDimensionGraphForm(state.dimensionGraph);
+  const networkResult = $("#dimensionNetworkResult");
+  networkResult.replaceChildren();
+  networkResult.classList.add("hidden");
+  networkResult.removeAttribute("data-status");
   renderGeometryControls();
   state.selectedId = null;
   state.detections = [];
@@ -1223,6 +1236,7 @@ function renderGeometryControls() {
   renderJunctionReview();
   renderRoomLoopReview();
   renderOpeningReview();
+  updateDimensionNetworkGeometryActions();
 }
 
 function setGeometryMode(mode) {
@@ -1536,6 +1550,12 @@ async function reconstructWallDraft() {
     state.geometry.segments = [...manualSegments, ...(result.segments || [])];
     state.geometry.selectedId = null;
     state.reconstruction = result;
+    state.dimensionGraphResult = null;
+    state.dimensionGraphAdjustmentUndo = null;
+    const networkResult = $("#dimensionNetworkResult");
+    networkResult.replaceChildren();
+    networkResult.classList.add("hidden");
+    networkResult.removeAttribute("data-status");
     state.calibration = { points: [], picking: false, applied: null };
     renderCalibrationStatus();
     renderGeometryControls();
@@ -3776,6 +3796,372 @@ function restoreDimensionGraphForm(graph) {
   output.replaceChildren();
 }
 
+function dimensionGeometrySignature() {
+  return JSON.stringify({
+    segments: (state.geometry.segments || []).map((segment) => ({
+      id: segment.id,
+      start_px: segment.start_px,
+      end_px: segment.end_px
+    })),
+    rooms: state.geometry.rooms || [],
+    openings: state.geometry.openings || [],
+    pendingPoint: state.geometry.pendingPoint || null,
+    pendingRoom: state.geometry.pendingRoom || [],
+    junctionCandidates: state.reconstruction?.junction_candidates || [],
+    openingCandidates: state.reconstruction?.opening_candidates || []
+  });
+}
+
+function buildDimensionNetworkGeometryPlan() {
+  const reject = (reason) => ({ available: false, reason });
+  const result = state.dimensionGraphResult;
+  if (PREVIEW_MODE) return reject("Geometry adjustments are disabled in the static preview.");
+  if (!state.result || !state.reconstruction) return reject("Generate a measured wall-face draft first.");
+  if (!result || result.status !== "consistent") {
+    return reject("Both X and Y dimension networks must solve consistently before applying coordinates.");
+  }
+  if (state.dimensionGraphAdjustmentUndo) {
+    return reject("Undo the previous dimension-network adjustment before applying another one.");
+  }
+
+  const currentGraph = collectDimensionGraphForm();
+  if (!state.dimensionGraph || JSON.stringify(currentGraph) !== JSON.stringify(state.dimensionGraph)) {
+    return reject("The dimension network has changed since it was solved. Solve it again before applying coordinates.");
+  }
+  if ((result.conflicts || []).length ||
+      (result.unresolved_constraint_ids || []).length ||
+      (result.unverified_constraint_ids || []).length ||
+      (result.underconstrained_axes || []).length) {
+    return reject("The solved graph still contains conflicts, unverified constraints or under-constrained axes.");
+  }
+  if (!currentGraph.constraints.length ||
+      currentGraph.constraints.some((item) => !item.verified ||
+        !Number.isFinite(Number(item.value_mm)) || Number(item.value_mm) <= 0)) {
+    return reject("Every dimension constraint must contain a positive, verified measurement.");
+  }
+  const scaleConsistencyTolerance = 0.5;
+  for (const measurement of (state.reconstruction.measurements || [])) {
+    const axis = measurement.axis;
+    const wallIds = measurement.wall_ids || [];
+    if (!["x", "y"].includes(axis) || wallIds.length !== 2) continue;
+    const possibleNodePairs = axis === "x"
+      ? [
+          new Set([wallIds[0] + ":x+", wallIds[1] + ":x-"]),
+          new Set([wallIds[1] + ":x+", wallIds[0] + ":x-"])
+        ]
+      : [
+          new Set([wallIds[0] + ":y+", wallIds[1] + ":y-"]),
+          new Set([wallIds[1] + ":y+", wallIds[0] + ":y-"])
+        ];
+    const linkedConstraint = currentGraph.constraints.find((constraint) => {
+      if (constraint.axis !== axis) return false;
+      const nodes = new Set([constraint.start_node, constraint.end_node]);
+      return nodes.size === 2 && possibleNodePairs.some((expectedNodes) =>
+        nodes.size === expectedNodes.size &&
+        [...nodes].every((node) => expectedNodes.has(node))
+      );
+    });
+    if (linkedConstraint) {
+      const confirmedValue = Number(measurement.value_mm);
+      if (!Number.isFinite(confirmedValue) || confirmedValue <= 0) {
+        return reject(
+          "Confirmed drawing dimension " + measurement.detection_id +
+          " has no valid millimetre value for a placement consistency check."
+        );
+      }
+      if (Math.abs(Number(linkedConstraint.value_mm) - confirmedValue) > scaleConsistencyTolerance) {
+        return reject(
+          "Constraint " + linkedConstraint.id + " conflicts with confirmed drawing dimension " +
+          measurement.detection_id + " (" + measurement.value_mm + " mm). Resolve the discrepancy before moving the wall draft."
+        );
+      }
+    }
+  }
+  if (state.geometry.segments.length === 0 ||
+      state.geometry.segments.some((segment) => segment.created_by_reconstruction !== true)) {
+    return reject("Apply is available only to a draft containing detected wall-face geometry and no manually drawn wall segments.");
+  }
+  if ((state.geometry.rooms || []).length || (state.geometry.openings || []).length ||
+      state.geometry.pendingPoint || (state.geometry.pendingRoom || []).length) {
+    return reject("Remove room outlines and opening markers before adjusting the measured wall draft.");
+  }
+  if ((state.reconstruction.junction_candidates || []).some((item) => item.review_status === "joined")) {
+    return reject("Undo existing endpoint joins before applying a dimension-network adjustment.");
+  }
+
+  const imageWidth = Number(state.result.image?.width);
+  const imageHeight = Number(state.result.image?.height);
+  const scale = state.reconstruction.scale || {};
+  const scales = { x: Number(scale.pixels_per_mm_x), y: Number(scale.pixels_per_mm_y) };
+  if (!Number.isFinite(imageWidth) || !Number.isFinite(imageHeight) ||
+      imageWidth <= 0 || imageHeight <= 0 ||
+      !Number.isFinite(scales.x) || scales.x <= 0 ||
+      !Number.isFinite(scales.y) || scales.y <= 0) {
+    return reject("A valid drawing size and confirmed X/Y pixel scales are required.");
+  }
+
+  const axisNodes = new Map();
+  const parseNode = (node) => {
+    if (typeof node !== "string") return null;
+    const separator = node.lastIndexOf(":");
+    if (separator <= 0) return null;
+    const sourceDetectionId = node.slice(0, separator);
+    const suffix = node.slice(separator + 1);
+    if (!["x+", "x-", "y+", "y-"].includes(suffix)) return null;
+    return {
+      sourceDetectionId,
+      axis: suffix[0],
+      faceIndex: suffix[1] === "+" ? 2 : 1,
+      suffix
+    };
+  };
+
+  for (const axis of ["x", "y"]) {
+    const axisResult = result.axes?.[axis];
+    if (!axisResult || axisResult.status !== "consistent" ||
+        axisResult.underconstrained !== false ||
+        (axisResult.conflicts || []).length ||
+        (axisResult.unresolved_constraint_ids || []).length ||
+        (axisResult.unverified_constraint_ids || []).length) {
+      return reject("The " + axis.toUpperCase() + " axis is not a fully verified, consistent network.");
+    }
+    if (!Array.isArray(axisResult.components) || axisResult.components.length !== 1 ||
+        !Array.isArray(axisResult.components[0].nodes) || axisResult.components[0].nodes.length < 2) {
+      return reject("The " + axis.toUpperCase() + " axis must contain one connected component with at least two wall-face points.");
+    }
+    const coordinates = axisResult.coordinates_mm_relative || {};
+    const componentNodes = axisResult.components[0].nodes;
+    const anchorNode = componentNodes[0];
+    const anchorCoordinate = Number(coordinates[anchorNode]);
+    if (!Number.isFinite(anchorCoordinate)) {
+      return reject("The " + axis.toUpperCase() + " axis has no valid coordinate origin.");
+    }
+
+    const mapped = [];
+    for (const node of componentNodes) {
+      const parsed = parseNode(node);
+      const coordinateMm = Number(coordinates[node]);
+      if (!parsed || parsed.axis !== axis || !Number.isFinite(coordinateMm)) {
+        return reject("Point " + node + " is not an imported wall-face reference on the " + axis.toUpperCase() + " axis.");
+      }
+      const expectedOrientation = axis === "x" ? "vertical" : "horizontal";
+      const coordinateKey = axis;
+      const otherKey = axis === "x" ? "y" : "x";
+      const wallSegments = state.geometry.segments.filter(
+        (segment) => segment.source_detection_id === parsed.sourceDetectionId
+      );
+      if (wallSegments.length !== 2 ||
+          wallSegments.some((segment) => segment.wall_orientation !== expectedOrientation ||
+            segment.created_by_reconstruction !== true) ||
+          new Set(wallSegments.map((segment) => segment.wall_face_index)).size !== 2 ||
+          !wallSegments.some((segment) => segment.wall_face_index === 1) ||
+          !wallSegments.some((segment) => segment.wall_face_index === 2)) {
+        return reject("Detected wall " + parsed.sourceDetectionId + " no longer has its two original parallel face lines.");
+      }
+      const faceSegment = wallSegments.find((segment) => segment.wall_face_index === parsed.faceIndex);
+      const startValue = Number(faceSegment?.start_px?.[coordinateKey]);
+      const endValue = Number(faceSegment?.end_px?.[coordinateKey]);
+      if (!Number.isFinite(startValue) || !Number.isFinite(endValue) ||
+          Math.abs(startValue - endValue) > 0.25 ||
+          !Number.isFinite(Number(faceSegment.start_px?.[otherKey])) ||
+          !Number.isFinite(Number(faceSegment.end_px?.[otherKey]))) {
+        return reject("Wall-face reference " + node + " is no longer an axis-aligned detected edge.");
+      }
+      const currentPixel = (startValue + endValue) / 2;
+      mapped.push({
+        node,
+        sourceDetectionId: parsed.sourceDetectionId,
+        axis,
+        faceIndex: parsed.faceIndex,
+        currentPixel,
+        coordinateMm,
+        wallSegments
+      });
+      axisNodes.set(node, mapped[mapped.length - 1]);
+    }
+
+    const anchorPixel = mapped.find((item) => item.node === anchorNode)?.currentPixel;
+    for (const item of mapped) {
+      item.targetPixel = anchorPixel + (item.coordinateMm - anchorCoordinate) * scales[axis];
+      if (!Number.isFinite(item.targetPixel)) {
+        return reject("The solved " + axis.toUpperCase() + " coordinate for " + item.node + " is not finite.");
+      }
+    }
+
+    for (const constraint of currentGraph.constraints.filter((item) => item.axis === axis)) {
+      if (!axisNodes.has(constraint.start_node) || !axisNodes.has(constraint.end_node)) {
+        return reject("Constraint " + constraint.id + " contains a point that is not mapped to detected wall geometry.");
+      }
+    }
+  }
+
+  const translationBySource = new Map();
+  for (const item of axisNodes.values()) {
+    const delta = item.targetPixel - item.currentPixel;
+    const previous = translationBySource.get(item.sourceDetectionId);
+    if (previous && (previous.axis !== item.axis || Math.abs(previous.delta - delta) > 0.5)) {
+      return reject("The solved positions would change the thickness of detected wall " +
+        item.sourceDetectionId + ". Review its two face measurements before applying.");
+    }
+    if (!previous) {
+      translationBySource.set(item.sourceDetectionId, {
+        axis: item.axis,
+        delta,
+        wallSegments: item.wallSegments
+      });
+    }
+  }
+
+  const updates = [];
+  for (const [sourceDetectionId, translation] of translationBySource) {
+    const axis = translation.axis;
+    const key = axis;
+    for (const segment of translation.wallSegments) {
+      const nextStart = { ...segment.start_px, [key]: Number((segment.start_px[key] + translation.delta).toFixed(6)) };
+      const nextEnd = { ...segment.end_px, [key]: Number((segment.end_px[key] + translation.delta).toFixed(6)) };
+      for (const point of [nextStart, nextEnd]) {
+        if (point.x < 0 || point.x > imageWidth || point.y < 0 || point.y > imageHeight) {
+          return reject("Applying the network would move wall " + sourceDetectionId + " outside the drawing bounds.");
+        }
+      }
+      updates.push({ segmentId: segment.id, start_px: nextStart, end_px: nextEnd });
+    }
+  }
+
+  const allWallIds = new Set((state.result.detections || [])
+    .filter((item) => item.class_name === "wall")
+    .map((item) => item.id));
+  const referencedWallCount = translationBySource.size;
+  return {
+    available: true,
+    reason: "Ready to translate " + referencedWallCount + " referenced wall region(s), preserving both parallel faces. " +
+      Math.max(0, allWallIds.size - referencedWallCount) +
+      " unreferenced wall region(s) will remain where they were detected.",
+    updates,
+    referencedWallCount,
+    unreferencedWallCount: Math.max(0, allWallIds.size - referencedWallCount)
+  };
+}
+
+function updateDimensionNetworkGeometryActions() {
+  const panel = $("#dimensionNetworkGeometryActions");
+  if (!panel) return;
+  const applyButton = $("#applyDimensionNetwork");
+  const undoButton = $("#undoDimensionNetwork");
+  const status = $("#dimensionNetworkGeometryStatus");
+  if (!applyButton || !undoButton || !status) return;
+
+  const undo = state.dimensionGraphAdjustmentUndo;
+  const hasUndo = Boolean(undo);
+  const currentSignature = dimensionGeometrySignature();
+  const undoStillValid = hasUndo && undo.appliedSignature === currentSignature;
+  undoButton.classList.toggle("hidden", !hasUndo);
+  undoButton.disabled = !undoStillValid || PREVIEW_MODE;
+  if (hasUndo && !undoStillValid) {
+    applyButton.disabled = true;
+    status.textContent = "The draft has changed since the adjustment, so its previous state can no longer be restored safely.";
+    return;
+  }
+  if (hasUndo) {
+    applyButton.disabled = true;
+    status.textContent = "A dimension-network adjustment is active. Undo it before applying another solution.";
+    return;
+  }
+
+  const plan = buildDimensionNetworkGeometryPlan();
+  applyButton.disabled = !plan.available || PREVIEW_MODE;
+  status.textContent = plan.reason;
+}
+
+function applyDimensionNetworkToWallDraft() {
+  const plan = buildDimensionNetworkGeometryPlan();
+  if (!plan.available) {
+    showNotice("Dimension network not applied", plan.reason);
+    updateDimensionNetworkGeometryActions();
+    return;
+  }
+
+  const geometryBefore = state.geometry.segments.map((segment) => ({
+    id: segment.id,
+    start_px: { ...segment.start_px },
+    end_px: { ...segment.end_px }
+  }));
+  const previousJunctionCandidates = JSON.parse(JSON.stringify(state.reconstruction.junction_candidates || []));
+  const previousOpeningCandidates = JSON.parse(JSON.stringify(state.reconstruction.opening_candidates || []));
+  const previousWarnings = [...(state.reconstruction.warnings || [])];
+
+  const updates = new Map(plan.updates.map((item) => [item.segmentId, item]));
+  state.geometry.segments = state.geometry.segments.map((segment) => {
+    const update = updates.get(segment.id);
+    return update ? {
+      ...segment,
+      start_px: { ...update.start_px },
+      end_px: { ...update.end_px }
+    } : segment;
+  });
+  syncReconstructionSegmentCopies();
+
+  state.reconstruction.junction_candidates = [];
+  state.reconstruction.opening_candidates = [];
+  state.reconstruction.warnings = [
+    ...previousWarnings,
+    "The reviewer applied a fully verified, consistent X/Y dimension network to the referenced detected wall regions. Both parallel wall faces were translated together to preserve detected wall thickness. Unreferenced wall regions remain at their original detected positions. Re-check every affected edge and re-review junction/opening candidates before export."
+  ];
+  state.dimensionGraphAdjustmentUndo = {
+    geometryBefore,
+    previousJunctionCandidates,
+    previousOpeningCandidates,
+    previousWarnings,
+    appliedSignature: dimensionGeometrySignature()
+  };
+
+  state.geometry.selectedId = null;
+  renderGeometryControls();
+  renderJunctionReview();
+  renderOpeningReview();
+  if (state.previewUrl) drawDetections(state.previewUrl, state.detections, state.result.image);
+  showNotice(
+    "Dimension network applied",
+    "Moved " + plan.referencedWallCount + " referenced wall region(s) to their solved positions while preserving wall thickness. " +
+    plan.unreferencedWallCount + " unreferenced wall region(s) remain at their detected positions. All junction and opening candidates were cleared because the wall geometry changed. Review the draft before exporting."
+  );
+  renderDimensionNetworkResult(state.dimensionGraphResult);
+}
+
+function undoDimensionNetworkAdjustment() {
+  const snapshot = state.dimensionGraphAdjustmentUndo;
+  if (!snapshot) return;
+  if (snapshot.appliedSignature !== dimensionGeometrySignature()) {
+    showNotice(
+      "Undo no longer available",
+      "Wall geometry has changed since the network adjustment. The current work was left untouched; use the saved project or manually restore the prior positions."
+    );
+    updateDimensionNetworkGeometryActions();
+    return;
+  }
+
+  const before = new Map(snapshot.geometryBefore.map((item) => [item.id, item]));
+  state.geometry.segments = state.geometry.segments.map((segment) => {
+    const previous = before.get(segment.id);
+    return previous ? {
+      ...segment,
+      start_px: { ...previous.start_px },
+      end_px: { ...previous.end_px }
+    } : segment;
+  });
+  state.reconstruction.junction_candidates = snapshot.previousJunctionCandidates;
+  state.reconstruction.opening_candidates = snapshot.previousOpeningCandidates;
+  state.reconstruction.warnings = snapshot.previousWarnings;
+  syncReconstructionSegmentCopies();
+  state.dimensionGraphAdjustmentUndo = null;
+  renderGeometryControls();
+  renderJunctionReview();
+  renderOpeningReview();
+  if (state.previewUrl) drawDetections(state.previewUrl, state.detections, state.result.image);
+  showNotice("Dimension adjustment undone", "The previous wall-face positions and review candidates were restored.");
+  renderDimensionNetworkResult(state.dimensionGraphResult);
+}
+
 function renderDimensionNetworkResult(result) {
   const box = $("#dimensionNetworkResult");
   box.replaceChildren();
@@ -3866,7 +4252,35 @@ function renderDimensionNetworkResult(result) {
   warning.textContent = unresolved
     ? unresolved + " constraint(s) are unresolved or not verified. They were not used to position points."
     : "Only the measurements marked Verified were used. Coordinates are relative to each connected group, not placed on the drawing.";
+  warning.textContent = state.dimensionGraphAdjustmentUndo
+    ? "The consistent verified network has been applied to the referenced wall draft. Re-check the translated geometry before export."
+    : unresolved
+      ? unresolved + " constraint(s) are unresolved or not verified. They were not used to position points."
+      : "Only the measurements marked Verified were used. Coordinates are relative to each connected group and have not been placed on the drawing yet.";
   box.append(warning);
+
+  const actionPanel = document.createElement("div");
+  actionPanel.id = "dimensionNetworkGeometryActions";
+  actionPanel.className = "dimension-network-geometry-actions";
+  const actionStatus = document.createElement("p");
+  actionStatus.id = "dimensionNetworkGeometryStatus";
+  actionStatus.textContent = "Checking whether the solved network can be applied to the wall draft…";
+  const applyButton = document.createElement("button");
+  applyButton.id = "applyDimensionNetwork";
+  applyButton.type = "button";
+  applyButton.className = "toolbar-button";
+  applyButton.textContent = "Apply solved coordinates to wall draft";
+  applyButton.disabled = true;
+  applyButton.addEventListener("click", applyDimensionNetworkToWallDraft);
+  const undoButton = document.createElement("button");
+  undoButton.id = "undoDimensionNetwork";
+  undoButton.type = "button";
+  undoButton.className = "toolbar-button hidden";
+  undoButton.textContent = "Undo dimension-network adjustment";
+  undoButton.addEventListener("click", undoDimensionNetworkAdjustment);
+  actionPanel.append(actionStatus, applyButton, undoButton);
+  box.append(actionPanel);
+  updateDimensionNetworkGeometryActions();
 }
 
 async function solveDimensionNetwork() {
@@ -3961,6 +4375,12 @@ $("#dimensionConstraintRows").addEventListener("click", (event) => {
   button.closest(".dimension-constraint-row").remove();
   renumberDimensionConstraintRows();
 });
+$("#dimensionGraphNodes").addEventListener("input", updateDimensionNetworkGeometryActions);
+$("#dimensionGraphTolerance").addEventListener("input", updateDimensionNetworkGeometryActions);
+$("#dimensionConstraintRows").addEventListener("input", updateDimensionNetworkGeometryActions);
+$("#dimensionConstraintRows").addEventListener("change", updateDimensionNetworkGeometryActions);
+$("#dimensionConstraintRows").addEventListener("click", updateDimensionNetworkGeometryActions);
+$("#addDimensionConstraint").addEventListener("click", updateDimensionNetworkGeometryActions);
 $("#importReviewedDimensions").addEventListener("click", importReviewedDimensionsToGraph);
 $("#solveDimensionNetwork").addEventListener("click", solveDimensionNetwork);
 restoreDimensionGraphForm(state.dimensionGraph);

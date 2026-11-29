@@ -2279,6 +2279,10 @@ body{overflow-x:clip}
 .dimension-constraint-row input:not([type=checkbox]),.dimension-constraint-row select{width:100%;min-width:0;height:36px;padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);font:11px 'DM Sans'}
 .dimension-constraint-row .chain-verify-label{white-space:nowrap;align-self:center}
 .dimension-constraint-row .remove-dimension-constraint{width:36px;height:36px;padding:0;display:grid;place-items:center}
+.dimension-network-geometry-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.dimension-network-geometry-actions p{flex:1 1 100%;margin:0;color:var(--muted);font-size:11px;line-height:1.5}
+.dimension-network-geometry-actions button{min-height:36px}
+.dimension-network-geometry-actions button:disabled{opacity:.48;cursor:not-allowed}
 .dimension-network-axis{margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
 .dimension-network-axis h4{margin:0 0 7px;font-size:12px}
 .dimension-network-axis p,.dimension-network-conflict{font-size:11px;line-height:1.55}
