@@ -83,15 +83,15 @@ def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
                 expect(page.get_by_role("button", name="Close navigation")).to_have_attribute("aria-expanded", "true")
                 expect(page.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Drawing workspace")).to_be_visible()
 
-                page.goto(url.rstrip("/") + "/drawing", wait_until="networkidle")
+                page.goto(url.rstrip("/") + "/drawing.html", wait_until="networkidle")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Drawing workspace has horizontal overflow."
                 expect(page.locator("#dropzone")).to_be_visible()
 
-                page.goto(url.rstrip("/") + "/ocr", wait_until="networkidle")
+                page.goto(url.rstrip("/") + "/ocr.html", wait_until="networkidle")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "OCR Studio has horizontal overflow."
                 expect(page.locator("#ocrStudio")).to_be_visible()
 
-                page.goto(url.rstrip("/") + "/settings", wait_until="networkidle")
+                page.goto(url.rstrip("/") + "/settings.html", wait_until="networkidle")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Settings has horizontal overflow."
                 expect(page.get_by_role("heading", name="Settings")).to_be_visible()
                 browser.close()
