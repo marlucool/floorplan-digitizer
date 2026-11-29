@@ -714,6 +714,113 @@ internal sealed class SetupForm : Form
         }
     }
 
+    private static void DeleteDirectoryIfExists(string path)
+    {
+        if (Directory.Exists(path))
+            Directory.Delete(path, recursive: true);
+    }
+
+    private static void RestoreDirectoryBackup(string currentPath, string backupPath, bool hadPrevious)
+    {
+        if (Directory.Exists(backupPath))
+        {
+            DeleteDirectoryIfExists(currentPath);
+            Directory.Move(backupPath, currentPath);
+        }
+        else if (!hadPrevious)
+        {
+            // On a first install there is no prior directory to restore. Remove
+            // a partially promoted directory when rolling back an interrupted swap.
+            DeleteDirectoryIfExists(currentPath);
+        }
+    }
+
+    private static void WriteInstallTransaction(
+        string markerPath,
+        string state,
+        bool hadPreviousPython,
+        bool hadPreviousApp)
+    {
+        string temporaryPath = markerPath + ".tmp";
+        File.WriteAllText(
+            temporaryPath,
+            JsonSerializer.Serialize(new
+            {
+                state,
+                had_previous_python = hadPreviousPython,
+                had_previous_app = hadPreviousApp
+            })
+        );
+        File.Move(temporaryPath, markerPath, overwrite: true);
+    }
+
+    private static void RecoverInterruptedInstall(string installDirectory)
+    {
+        string appDirectory = Path.Combine(installDirectory, "app");
+        string appStagingDirectory = Path.Combine(installDirectory, "app.staging");
+        string appBackupDirectory = Path.Combine(installDirectory, "app.previous");
+        string pythonDirectory = Path.Combine(installDirectory, "python");
+        string pythonStagingDirectory = Path.Combine(installDirectory, "python.staging");
+        string pythonBackupDirectory = Path.Combine(installDirectory, "python.previous");
+        string markerPath = Path.Combine(installDirectory, ".planline-install-transaction");
+
+        bool hasMarker = File.Exists(markerPath);
+        bool committed = false;
+        bool hadPreviousPython = false;
+        bool hadPreviousApp = false;
+
+        if (hasMarker)
+        {
+            try
+            {
+                using JsonDocument marker = JsonDocument.Parse(File.ReadAllText(markerPath));
+                JsonElement root = marker.RootElement;
+                committed = root.TryGetProperty("state", out JsonElement state) &&
+                    string.Equals(state.GetString(), "committed", StringComparison.OrdinalIgnoreCase);
+                hadPreviousPython = root.TryGetProperty("had_previous_python", out JsonElement previousPython) &&
+                    previousPython.ValueKind == JsonValueKind.True;
+                hadPreviousApp = root.TryGetProperty("had_previous_app", out JsonElement previousApp) &&
+                    previousApp.ValueKind == JsonValueKind.True;
+            }
+            catch
+            {
+                // A malformed transaction record is treated as uncommitted.
+                // Existing backups are still preferred over potentially partial files.
+            }
+        }
+
+        if (committed)
+        {
+            DeleteDirectoryIfExists(appBackupDirectory);
+            DeleteDirectoryIfExists(pythonBackupDirectory);
+        }
+        else if (hasMarker)
+        {
+            RestoreDirectoryBackup(appDirectory, appBackupDirectory, hadPreviousApp);
+            RestoreDirectoryBackup(pythonDirectory, pythonBackupDirectory, hadPreviousPython);
+        }
+        else
+        {
+            // Recover backups left by installers predating the transaction journal.
+            if (Directory.Exists(appBackupDirectory))
+            {
+                DeleteDirectoryIfExists(appDirectory);
+                Directory.Move(appBackupDirectory, appDirectory);
+            }
+            if (Directory.Exists(pythonBackupDirectory))
+            {
+                DeleteDirectoryIfExists(pythonDirectory);
+                Directory.Move(pythonBackupDirectory, pythonDirectory);
+            }
+        }
+
+        DeleteDirectoryIfExists(appStagingDirectory);
+        DeleteDirectoryIfExists(pythonStagingDirectory);
+        if (hasMarker)
+            File.Delete(markerPath);
+        File.Delete(markerPath + ".tmp");
+    }
+
     private async Task InstallAsync()
     {
         _installButton.Enabled = false;
@@ -776,6 +883,7 @@ internal sealed class SetupForm : Form
             }
 
             Directory.CreateDirectory(installDirectory);
+            RecoverInterruptedInstall(installDirectory);
             string cacheDirectory = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 Program.DataDirectoryName,
@@ -789,11 +897,19 @@ internal sealed class SetupForm : Form
             string webViewInstaller = Path.Combine(tempDirectory, "MicrosoftEdgeWebView2Setup.exe");
 
             string pythonDirectory = Path.Combine(installDirectory, "python");
+            string pythonStagingDirectory = Path.Combine(installDirectory, "python.staging");
             string python = Path.Combine(pythonDirectory, "python.exe");
             bool reusePythonRuntime = existingInstall && File.Exists(python) &&
                 await IsCompatiblePythonRuntimeAsync(python);
             if (!reusePythonRuntime)
             {
+                // Build a replacement runtime beside the working one. Do not
+                // remove the installed Python until the new app and dependencies
+                // have passed their health checks.
+                DeleteDirectoryIfExists(pythonStagingDirectory);
+                Directory.CreateDirectory(pythonStagingDirectory);
+                python = Path.Combine(pythonStagingDirectory, "python.exe");
+
                 await SetStatusAsync("Downloading the private Python runtime…");
                 await DownloadFileAsync(PythonUrl, pythonInstaller);
                 try
@@ -809,11 +925,7 @@ internal sealed class SetupForm : Form
                     await VerifySha256Async(pythonInstaller, PythonSha256);
                 }
 
-                if (Directory.Exists(pythonDirectory))
-                    Directory.Delete(pythonDirectory, recursive: true);
-
                 await SetStatusAsync("Installing Planline's private Python runtime…");
-                Directory.CreateDirectory(pythonDirectory);
                 await RunProcessAsync(
                     pythonInstaller,
                     new[]
@@ -827,7 +939,7 @@ internal sealed class SetupForm : Form
                         "Include_test=0",
                         "Include_doc=0",
                         "Shortcuts=0",
-                        $"TargetDir={pythonDirectory}",
+                        $"TargetDir={pythonStagingDirectory}",
                     },
                     installDirectory
                 );
@@ -858,13 +970,7 @@ internal sealed class SetupForm : Form
             string stagingAppDirectory = Path.Combine(installDirectory, "app.staging");
             string backupAppDirectory = Path.Combine(installDirectory, "app.previous");
 
-            // Recover the previous app folder if Windows interrupted an earlier
-            // promotion between the two directory renames.
-            if (!Directory.Exists(appDirectory) && Directory.Exists(backupAppDirectory))
-                Directory.Move(backupAppDirectory, appDirectory);
-
-            if (Directory.Exists(stagingAppDirectory))
-                Directory.Delete(stagingAppDirectory, recursive: true);
+            DeleteDirectoryIfExists(stagingAppDirectory);
             Directory.CreateDirectory(stagingAppDirectory);
             appDirectory = stagingAppDirectory;
 
@@ -976,31 +1082,48 @@ internal sealed class SetupForm : Form
                 appDirectory
             );
 
-            // Do not destroy the currently working application until the new
-            // source archive and its dependency checks have completed.
+            // Swap the staged runtime and app as one recoverable transaction.
+            // The journal lets the next installer run roll back both folders if
+            // Windows is interrupted between their directory renames.
             string finalAppDirectory = Path.Combine(installDirectory, "app");
             string backupDirectory = Path.Combine(installDirectory, "app.previous");
-            if (Directory.Exists(backupDirectory))
-                Directory.Delete(backupDirectory, recursive: true);
-
+            string pythonBackupDirectory = Path.Combine(installDirectory, "python.previous");
+            string transactionMarker = Path.Combine(installDirectory, ".planline-install-transaction");
+            bool replacePythonRuntime = !reusePythonRuntime;
+            bool hadPreviousPython = replacePythonRuntime && Directory.Exists(pythonDirectory);
             bool hadPreviousApp = Directory.Exists(finalAppDirectory);
-            if (hadPreviousApp)
-                Directory.Move(finalAppDirectory, backupDirectory);
 
+            WriteInstallTransaction(transactionMarker, "pending", hadPreviousPython, hadPreviousApp);
             try
             {
+                if (replacePythonRuntime)
+                {
+                    if (hadPreviousPython)
+                        Directory.Move(pythonDirectory, pythonBackupDirectory);
+                    Directory.Move(pythonStagingDirectory, pythonDirectory);
+                    python = Path.Combine(pythonDirectory, "python.exe");
+                }
+
+                if (hadPreviousApp)
+                    Directory.Move(finalAppDirectory, backupDirectory);
+
                 Directory.Move(appDirectory, finalAppDirectory);
                 appDirectory = finalAppDirectory;
+
+                WriteInstallTransaction(transactionMarker, "committed", hadPreviousPython, hadPreviousApp);
             }
             catch
             {
-                if (hadPreviousApp && !Directory.Exists(finalAppDirectory) && Directory.Exists(backupDirectory))
-                    Directory.Move(backupDirectory, finalAppDirectory);
+                RecoverInterruptedInstall(installDirectory);
                 throw;
             }
 
-            if (Directory.Exists(backupDirectory))
-                Directory.Delete(backupDirectory, recursive: true);
+            // A committed journal makes interrupted cleanup safe: the next run
+            // keeps the new folders and removes any leftover backups.
+            DeleteDirectoryIfExists(backupDirectory);
+            DeleteDirectoryIfExists(pythonBackupDirectory);
+            File.Delete(transactionMarker);
+            File.Delete(transactionMarker + ".tmp");
 
             await SetStatusAsync("Creating shortcuts and registering Planline…");
             string setupExecutable = Environment.ProcessPath ?? Application.ExecutablePath;
