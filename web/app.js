@@ -3099,7 +3099,7 @@ function addDimensionConstraintRow(values = {}) {
     } else {
       input = document.createElement("input");
       input.type = type;
-      input.maxLength = type === "text" ? 80 : undefined;
+      if (type === "text") input.maxLength = 80;
       if (type === "number") {
         input.min = "0";
         input.step = "any";
