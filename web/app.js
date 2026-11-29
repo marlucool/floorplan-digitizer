@@ -132,7 +132,7 @@ function setFile(file) {
   state.result = null;
   state.previewUrl = null;
   clearCalibration();
-  state.geometry = { segments: [], rooms: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1 };
+  state.geometry = { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1 };
   renderGeometryControls();
   state.selectedId = null;
   state.detections = [];
