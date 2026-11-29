@@ -14,6 +14,19 @@ from planline.dxf_export import (
 )
 
 
+def entity_fields(pairs: list[tuple[str, str]], entity_index: int) -> dict[str, list[str]]:
+    fields: dict[str, list[str]] = {}
+    for code, value in pairs[entity_index + 1:]:
+        if code == "0":
+            break
+        fields.setdefault(code, []).append(value)
+    return fields
+
+
+def entity_indices(pairs: list[tuple[str, str]], entity_type: str) -> list[int]:
+    return [index for index, pair in enumerate(pairs) if pair == ("0", entity_type)]
+
+
 def sample_request(**overrides) -> ManualGeometryDXFRequest:
     values = {
         "source_width": 200,
@@ -53,10 +66,12 @@ def test_dxf_contains_wall_lines_and_closed_room_polylines_in_mm() -> None:
     # Image y=10 in a 100px-high image maps to CAD y=45mm at 2px/mm.
     pairs = list(zip(text.splitlines()[0::2], text.splitlines()[1::2]))
     line_index = pairs.index(("0", "LINE"))
-    assert pairs[line_index + 2] == ("10", "10")
-    assert pairs[line_index + 3] == ("20", "45")
-    assert pairs[line_index + 4] == ("30", "0")
-    assert pairs[line_index + 5] == ("11", "30")
+    line = entity_fields(pairs, line_index)
+    assert line["8"] == ["WALLS"]
+    assert line["10"] == ["10"]
+    assert line["20"] == ["45"]
+    assert line["30"] == ["0"]
+    assert line["11"] == ["30"]
 
 
 def test_dxf_without_calibration_is_explicitly_unitless_and_flips_y() -> None:
@@ -65,8 +80,8 @@ def test_dxf_without_calibration_is_explicitly_unitless_and_flips_y() -> None:
     pairs = list(zip(text.splitlines()[0::2], text.splitlines()[1::2]))
     insunits = pairs.index(("9", "$INSUNITS"))
     assert pairs[insunits + 1] == ("70", "0")
-    line = pairs.index(("0", "LINE"))
-    assert pairs[line + 3] == ("20", "90")
+    line = entity_fields(pairs, pairs.index(("0", "LINE")))
+    assert line["20"] == ["90"]
 
 
 def test_dxf_rejects_geometry_outside_source_bounds() -> None:
@@ -137,11 +152,11 @@ def test_dxf_supports_independent_x_and_y_scales() -> None:
     )
     text = export_manual_geometry_dxf(request).decode("ascii")
     pairs = list(zip(text.splitlines()[0::2], text.splitlines()[1::2]))
-    line = pairs.index(("0", "LINE"))
-    assert pairs[line + 2] == ("10", "10")  # 20 px / 2 px per mm
-    assert pairs[line + 3] == ("20", "22.5")  # (100 - 10) px / 4 px per mm
-    assert pairs[line + 5] == ("11", "30")
-    assert pairs[line + 6] == ("21", "22.5")
+    line = entity_fields(pairs, pairs.index(("0", "LINE")))
+    assert line["10"] == ["10"]  # 20 px / 2 px per mm
+    assert line["20"] == ["22.5"]  # (100 - 10) px / 4 px per mm
+    assert line["11"] == ["30"]
+    assert line["21"] == ["22.5"]
     assert pairs[pairs.index(("9", "$INSUNITS")) + 1] == ("70", "4")
 
 
@@ -165,9 +180,8 @@ def test_dxf_separates_detected_wall_draft_from_manual_geometry() -> None:
     text = export_manual_geometry_dxf(request).decode("ascii")
     pairs = list(zip(text.splitlines()[0::2], text.splitlines()[1::2]))
     line_layers = [
-        pairs[index + 1][1]
-        for index, pair in enumerate(pairs)
-        if pair == ("0", "LINE")
+        entity_fields(pairs, index)["8"][0]
+        for index in entity_indices(pairs, "LINE")
     ]
     assert line_layers == ["WALLS", "DETECTED_WALL_DRAFT"]
     assert "DETECTED_WALL_DRAFT" in text
@@ -224,10 +238,10 @@ def test_dxf_exports_reviewed_openings_on_typed_layers() -> None:
     assert ("2", "DOORS") in pairs
     assert ("2", "WINDOWS") in pairs
     assert pairs.count(("0", "LINE")) == 2
-    door_line = pairs.index(("0", "LINE"))
-    assert pairs[door_line + 1] == ("8", "DOORS")
-    window_line = pairs.index(("0", "LINE"), door_line + 1)
-    assert pairs[window_line + 1] == ("8", "WINDOWS")
+    door_line = entity_fields(pairs, entity_indices(pairs, "LINE")[0])
+    window_line = entity_fields(pairs, entity_indices(pairs, "LINE")[1])
+    assert door_line["8"] == ["DOORS"]
+    assert window_line["8"] == ["WINDOWS"]
 
 
 def test_dxf_rejects_zero_length_opening_marker() -> None:
@@ -267,10 +281,10 @@ def test_dxf_exports_reviewed_dimension_lines_and_text_on_dimensions_layer() -> 
     assert ("2", "DIMENSIONS") in pairs
     assert pairs.count(("0", "LINE")) == 1
     assert pairs.count(("0", "TEXT")) == 1
-    line = pairs.index(("0", "LINE"))
-    assert pairs[line + 1] == ("8", "DIMENSIONS")
-    text_entity = pairs.index(("0", "TEXT"))
-    assert pairs[text_entity + 1] == ("8", "DIMENSIONS")
+    line = entity_fields(pairs, pairs.index(("0", "LINE")))
+    text_entity = entity_fields(pairs, pairs.index(("0", "TEXT")))
+    assert line["8"] == ["DIMENSIONS"]
+    assert text_entity["8"] == ["DIMENSIONS"]
     assert ("1", "\\U+00D8 2685 mm") in pairs
     assert ("40", "2.5") in pairs
 
