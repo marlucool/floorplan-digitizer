@@ -1461,7 +1461,7 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
                     is_verified_wall_face_pair=(
                         len(constraints)==2 and axes=={"x","y"} and
                         all(item.get("verified") is True for item in constraints) and
-                        all(re.fullmatch(r"det-\\d{3}:[xy][+-]", node)
+                        all(re.fullmatch(r"det-\d{3}:[xy][+-]", node)
                             for item in constraints
                             for node in (item.get("start_node", ""), item.get("end_node", "")))
                     )
