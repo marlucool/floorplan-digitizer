@@ -3861,12 +3861,20 @@ function buildDimensionNetworkGeometryPlan() {
         [...nodes].every((node) => expectedNodes.has(node))
       );
     });
-    if (linkedConstraint &&
-        Math.abs(Number(linkedConstraint.value_mm) - Number(measurement.value_mm)) > scaleConsistencyTolerance) {
-      return reject(
-        "Constraint " + linkedConstraint.id + " conflicts with confirmed drawing dimension " +
-        measurement.detection_id + " (" + measurement.value_mm + " mm). Resolve the discrepancy before moving the wall draft."
-      );
+    if (linkedConstraint) {
+      const confirmedValue = Number(measurement.value_mm);
+      if (!Number.isFinite(confirmedValue) || confirmedValue <= 0) {
+        return reject(
+          "Confirmed drawing dimension " + measurement.detection_id +
+          " has no valid millimetre value for a placement consistency check."
+        );
+      }
+      if (Math.abs(Number(linkedConstraint.value_mm) - confirmedValue) > scaleConsistencyTolerance) {
+        return reject(
+          "Constraint " + linkedConstraint.id + " conflicts with confirmed drawing dimension " +
+          measurement.detection_id + " (" + measurement.value_mm + " mm). Resolve the discrepancy before moving the wall draft."
+        );
+      }
     }
   }
   if (state.geometry.segments.length === 0 ||
