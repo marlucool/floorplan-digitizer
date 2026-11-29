@@ -140,17 +140,36 @@ def _write_entries(dataset_dir: Path, new_entries: list[tuple[dict[str, Any], by
     # Check the complete import batch before writing any image files so a
     # contradictory label cannot partially modify the dataset.
     labels_by_image: dict[str, str] = {}
+    dataset_root = dataset_dir.resolve()
     for item in existing:
         digest = item.get("crop_sha256")
+        image_rel = item.get("image_path")
+        if not isinstance(image_rel, str) or not image_rel:
+            raise ValueError("Existing dataset contains a sample without an image path.")
+        pure = PurePosixPath(image_rel)
+        if pure.is_absolute() or ".." in pure.parts:
+            raise ValueError("Existing dataset contains an unsafe crop image path.")
+        image_path = (dataset_root / Path(*pure.parts)).resolve()
+        if not image_path.is_relative_to(dataset_root) or not image_path.is_file():
+            raise ValueError("Existing dataset contains a missing or unsafe crop image.")
+        actual_digest = _sha256_file(image_path)
         if isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest):
-            label = str(item.get("text", "")).strip()
-            previous_label = labels_by_image.get(digest)
-            if previous_label is not None and previous_label != label:
+            if actual_digest != digest:
                 raise ValueError(
-                    "Existing dataset contains identical crop images with conflicting transcriptions. "
-                    "Correct the labels before importing more samples."
+                    f"Image checksum mismatch for existing sample {item.get('crop_id', 'unknown')}."
                 )
-            labels_by_image[digest] = label
+        else:
+            # Backward compatibility for v1 manifests written before crop hashes
+            # were stored: derive the identity from the actual saved image.
+            digest = actual_digest
+        label = str(item.get("text", "")).strip()
+        previous_label = labels_by_image.get(digest)
+        if previous_label is not None and previous_label != label:
+            raise ValueError(
+                "Existing dataset contains identical crop images with conflicting transcriptions. "
+                "Correct the labels before importing more samples."
+            )
+        labels_by_image[digest] = label
     for entry, _image_bytes in new_entries:
         digest = entry.get("crop_sha256")
         if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
