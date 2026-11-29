@@ -830,6 +830,13 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             page.locator("#clearRooms").click()
             assert page.locator("#exportGeometry").is_disabled()
             assert page.locator("#exportDxf").is_enabled()
+            page.locator(".dimension-association-verified-input").uncheck()
+            assert page.locator("#exportDxf").is_disabled()
+            page.locator(".dimension-association-verified-input").check()
+            page.locator(".dimension-text-verified-input").uncheck()
+            assert page.locator("#exportDxf").is_disabled()
+            page.locator(".dimension-text-verified-input").check()
+            assert page.locator("#exportDxf").is_enabled()
             with page.expect_download() as dimensions_only_info:
                 page.locator("#exportDxf").click()
             assert dimensions_only_info.value.suggested_filename.endswith(".dxf")
