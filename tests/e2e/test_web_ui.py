@@ -355,6 +355,28 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             page.route("**/api/ocr/recognize-review", recognise_review)
             submitted: dict[str, object] = {}
             dxf_submitted: dict[str, object] = {}
+            dwg_submitted: dict[str, object] = {}
+
+            def dwg_capability(route) -> None:
+                route.fulfill(json={
+                    "available": True,
+                    "converter": "ODA File Converter",
+                    "target_version": "R2018",
+                    "message": "DWG export ready.",
+                })
+
+            def export_dwg(route) -> None:
+                dwg_submitted.update(json.loads(route.request.post_data or "{}"))
+                route.fulfill(
+                    body=b"AC1032\\nFAKE-DWG-CONTENT",
+                    headers={
+                        "Content-Type": "application/acad",
+                        "Content-Disposition": 'attachment; filename="planline-reviewed-drawing.dwg"',
+                    },
+                )
+
+            page.route("**/api/dwg-capability", dwg_capability)
+            page.route("**/api/export-dwg", export_dwg)
 
             def validate_chain(route) -> None:
                 submitted.update(json.loads(route.request.post_data))
@@ -722,6 +744,13 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert annotation["start_px"] == {"x": 110, "y": 52}
             assert annotation["end_px"] == {"x": 290, "y": 52}
             assert annotation["label_px"] == {"x": 200, "y": 35}
+            page.wait_for_function("document.querySelector('#dwgStatus').textContent === 'DWG export ready.'")
+            assert page.locator("#exportDwg").is_enabled()
+            with page.expect_download() as dwg_download_info:
+                page.locator("#exportDwg").click()
+            assert dwg_download_info.value.suggested_filename.endswith(".dwg")
+            assert dwg_submitted["dimensions"] == dxf_submitted["dimensions"]
+            assert dwg_submitted["segments"] == dxf_submitted["segments"]
 
             with page.expect_download() as download_info:
                 page.locator("#exportReview").click()
