@@ -1227,6 +1227,56 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
                 elif path=="/api/reconstruct-wall-draft":
                     requests["reconstruction"]=json.loads(request.post_data or "{}")
                     route.fulfill(json=reconstruction_payload)
+                elif path=="/api/solve-dimension-constraints":
+                    requests["dimension_graph"]=json.loads(request.post_data or "{}")
+                    route.fulfill(json={
+                        "status":"needs_review",
+                        "axes":{
+                            "x":{
+                                "status":"needs_review",
+                                "coordinates_mm_relative":{"A":"0","B":"4000","C":"7000"},
+                                "components":[{"id":"x-001","nodes":["A","B","C"]}],
+                                "underconstrained":False,
+                                "unresolved_constraint_ids":["dim-2"],
+                                "unverified_constraint_ids":["dim-2"],
+                                "conflicts":[],
+                                "proposals":[{
+                                    "constraint_id":"dim-2","axis":"x","start_node":"B","end_node":"C",
+                                    "candidate_value_mm":"3000","available":True,
+                                    "requires_confirmation":True,
+                                    "reason":"Calculated from verified dimensions."
+                                }]
+                            },
+                            "y":{
+                                "status":"needs_review",
+                                "coordinates_mm_relative":{},
+                                "components":[
+                                    {"id":"y-001","nodes":["A"]},
+                                    {"id":"y-002","nodes":["B"]},
+                                    {"id":"y-003","nodes":["C"]}
+                                ],
+                                "underconstrained":True,
+                                "unresolved_constraint_ids":[],
+                                "unverified_constraint_ids":[],
+                                "conflicts":[],
+                                "proposals":[]
+                            }
+                        },
+                        "conflicts":[],
+                        "unresolved_constraint_ids":["dim-2"],
+                        "unverified_constraint_ids":["dim-2"],
+                        "underconstrained_axes":["y"],
+                        "proposals":[{
+                            "constraint_id":"dim-2","axis":"x","start_node":"B","end_node":"C",
+                            "candidate_value_mm":"3000","available":True,
+                            "requires_confirmation":True,
+                            "reason":"Calculated from verified dimensions."
+                        }],
+                        "available_proposal_count":1,
+                        "tolerance_mm":"0.5",
+                        "geometry_modified":False,
+                        "all_proposals_require_confirmation":True
+                    })
                 elif path=="/api/export-dxf":
                     requests["dxf"]=json.loads(request.post_data or "{}")
                     route.fulfill(
@@ -1295,6 +1345,36 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             page.locator("#openingCandidateList button").first.click()
             assert page.locator("#openingReviewSummary").inner_text() == "1 added · 0 to review"
 
+            # Exercise the shared dimension graph using reviewer-named points.
+            page.locator("#dimensionNetworkDetails > summary").click()
+            page.locator("#dimensionGraphNodes").fill("A, B, C")
+            graph_rows = page.locator(".dimension-constraint-row")
+            graph_rows.nth(0).locator(".constraint-id").fill("dim-1")
+            graph_rows.nth(0).locator(".constraint-start").fill("A")
+            graph_rows.nth(0).locator(".constraint-end").fill("B")
+            graph_rows.nth(0).locator(".constraint-value").fill("4000")
+            graph_rows.nth(0).locator(".constraint-verified").check()
+            page.locator("#addDimensionConstraint").click()
+            graph_rows = page.locator(".dimension-constraint-row")
+            graph_rows.nth(1).locator(".constraint-id").fill("dim-2")
+            graph_rows.nth(1).locator(".constraint-start").fill("B")
+            graph_rows.nth(1).locator(".constraint-end").fill("C")
+            page.locator("#addDimensionConstraint").click()
+            graph_rows = page.locator(".dimension-constraint-row")
+            graph_rows.nth(2).locator(".constraint-id").fill("dim-3")
+            graph_rows.nth(2).locator(".constraint-start").fill("A")
+            graph_rows.nth(2).locator(".constraint-end").fill("C")
+            graph_rows.nth(2).locator(".constraint-value").fill("7000")
+            graph_rows.nth(2).locator(".constraint-verified").check()
+            page.locator("#solveDimensionNetwork").click()
+            page.wait_for_selector("#dimensionNetworkResult[data-status='needs_review']")
+            assert "B → C = 3000 mm" in page.locator("#dimensionNetworkResult").inner_text()
+            assert requests["dimension_graph"]["nodes"] == ["A", "B", "C"]
+            assert requests["dimension_graph"]["tolerance_mm"] == 0.5
+            assert requests["dimension_graph"]["constraints"][1]["value_mm"] is None
+            assert requests["dimension_graph"]["constraints"][1]["verified"] is False
+            assert requests["dimension_graph"]["constraints"][0]["value_mm"] == 4000
+
             with page.expect_download() as dxf_download_info:
                 page.locator("#exportDxf").click()
             dxf_download=dxf_download_info.value
@@ -1337,6 +1417,9 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             assert len(project_payload["rooms"]) == 1
             assert len(project_payload["rooms"][0]["vertices_px"]) == 4
             assert project_payload["openings"][0]["opening_type"] == "door"
+            assert project_payload["dimension_constraint_graph"]["nodes"] == ["A", "B", "C"]
+            assert len(project_payload["dimension_constraint_graph"]["constraints"]) == 3
+            assert project_payload["dimension_constraint_graph"]["constraints"][1]["value_mm"] is None
 
             page.locator("#projectInput").set_input_files({
                 "name":"survey.planline",
@@ -1356,6 +1439,11 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             assert page.locator("#roomCount").inner_text() == "1 room"
             assert page.locator("#openingReviewSummary").inner_text() == "1 added · 0 to review"
             assert page.locator("#openingCandidateList button").first.inner_text() == "Remove marker"
+            assert page.locator("#dimensionGraphNodes").input_value() == "A, B, C"
+            assert page.locator(".dimension-constraint-row").count() == 3
+            assert page.locator(".dimension-constraint-row").nth(1).locator(".constraint-start").input_value() == "B"
+            assert page.locator(".dimension-constraint-row").nth(1).locator(".constraint-value").input_value() == ""
+            assert not page.locator(".dimension-constraint-row").nth(1).locator(".constraint-verified").is_checked()
             page.locator("#openingCandidateList button").first.click()
             assert page.locator("#openingCandidateList button").first.inner_text() == "Add marker"
             page.locator("#openingCandidateList .opening-type-select").first.select_option("window")
