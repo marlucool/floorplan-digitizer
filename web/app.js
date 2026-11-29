@@ -4201,6 +4201,38 @@ function applyDimensionNetworkToWallDraft() {
   renderDimensionNetworkResult(state.dimensionGraphResult);
 }
 
+function renderSavedDimensionNetworkAdjustmentUndo() {
+  const box = $("#dimensionNetworkResult");
+  box.replaceChildren();
+  box.classList.remove("hidden");
+  box.dataset.status = "applied";
+  const heading = document.createElement("strong");
+  heading.textContent = "Saved dimension-network adjustment";
+  const detail = document.createElement("p");
+  detail.textContent = "This project contains a reversible wall-position adjustment. Its previous wall-face coordinates and review candidates were saved with the project.";
+  const panel = document.createElement("div");
+  panel.id = "dimensionNetworkGeometryActions";
+  panel.className = "dimension-network-geometry-actions";
+  const status = document.createElement("p");
+  status.id = "dimensionNetworkGeometryStatus";
+  status.textContent = "Checking whether the saved adjustment can be undone…";
+  const applyButton = document.createElement("button");
+  applyButton.id = "applyDimensionNetwork";
+  applyButton.type = "button";
+  applyButton.className = "toolbar-button";
+  applyButton.textContent = "Apply solved coordinates to wall draft";
+  applyButton.disabled = true;
+  const undoButton = document.createElement("button");
+  undoButton.id = "undoDimensionNetwork";
+  undoButton.type = "button";
+  undoButton.className = "toolbar-button";
+  undoButton.textContent = "Undo dimension-network adjustment";
+  undoButton.addEventListener("click", undoDimensionNetworkAdjustment);
+  panel.append(status, applyButton, undoButton);
+  box.append(heading, detail, panel);
+  updateDimensionNetworkGeometryActions();
+}
+
 function undoDimensionNetworkAdjustment() {
   const snapshot = state.dimensionGraphAdjustmentUndo;
   if (!snapshot) return;
@@ -4232,7 +4264,14 @@ function undoDimensionNetworkAdjustment() {
   renderOpeningReview();
   if (state.previewUrl) drawDetections(state.previewUrl, state.detections, state.result.image);
   showNotice("Dimension adjustment undone", "The previous wall-face positions and review candidates were restored.");
-  renderDimensionNetworkResult(state.dimensionGraphResult);
+  if (state.dimensionGraphResult) {
+    renderDimensionNetworkResult(state.dimensionGraphResult);
+  } else {
+    const box = $("#dimensionNetworkResult");
+    box.replaceChildren();
+    box.classList.add("hidden");
+    box.removeAttribute("data-status");
+  }
 }
 
 function renderDimensionNetworkResult(result) {
