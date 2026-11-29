@@ -2014,7 +2014,7 @@ function beginWallEndpointDrag(event) {
   } else {
     return;
   }
-  event.currentTarget.setPointerCapture(event.pointerId);
+  $("#canvasWrap").setPointerCapture(event.pointerId);
   event.preventDefault();
 }
 
@@ -2059,14 +2059,13 @@ function endWallEndpointDrag(event) {
   if (state.previewUrl) drawDetections(state.previewUrl, state.detections, state.result.image);
 }
 
-const drawingSurface = $("#canvasWrap");
-drawingSurface.addEventListener("pointerdown", (event) => {
+window.addEventListener("pointerdown", (event) => {
   if (event.target !== $("#previewImage")) return;
   beginWallEndpointDrag(event);
-});
-drawingSurface.addEventListener("pointermove", moveWallEndpointDrag);
-drawingSurface.addEventListener("pointerup", endWallEndpointDrag);
-drawingSurface.addEventListener("pointercancel", endWallEndpointDrag);
+}, true);
+window.addEventListener("pointermove", moveWallEndpointDrag, true);
+window.addEventListener("pointerup", endWallEndpointDrag, true);
+window.addEventListener("pointercancel", endWallEndpointDrag, true);
 
 
 function renderResults(payload) {
