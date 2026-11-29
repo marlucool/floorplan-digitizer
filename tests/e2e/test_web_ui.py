@@ -1633,6 +1633,8 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             page.locator("#clearRooms").click()
             assert page.locator("#exportGeometry").is_disabled()
             assert page.locator("#exportDxf").is_enabled()
+            page.locator("#dimensionTextReview").evaluate("(element) => { element.open = true; }")
+            page.locator(".dimension-association-details").first.evaluate("(element) => { element.open = true; }")
             page.locator(".dimension-association-verified-input").first.uncheck()
             assert page.locator("#exportDxf").is_disabled()
             page.locator(".dimension-association-verified-input").first.check()
