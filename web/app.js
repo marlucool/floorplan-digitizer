@@ -2194,6 +2194,7 @@ function renderDimensionTextReview(regions) {
       styleSelect.append(option);
     });
     styleLabel.append(styleSelect);
+    styleSelect.addEventListener("change", updateDatasetCaptureButtons);
 
     const verifiedLabel = document.createElement("label");
     verifiedLabel.className = "dimension-text-verified";
@@ -4091,5 +4092,6 @@ if (PREVIEW_MODE) {
 
 $("#drawingDatasetSelect").addEventListener("change", updateDatasetCaptureButtons);
 $("#drawingSourceId").addEventListener("input", updateDatasetCaptureButtons);
+$("#drawingWriterId").addEventListener("input", updateDatasetCaptureButtons);
 state.ocrCapabilitiesPromise = loadOcrCapabilities();
 state.dwgCapabilitiesPromise = loadDwgCapability();
