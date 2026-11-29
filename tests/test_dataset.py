@@ -408,3 +408,46 @@ def test_split_validation_requires_train_validation_and_test_samples(tmp_path: P
 
     with pytest.raises(ValueError, match="at least one sample to train, validation and test"):
         validate_dataset(dataset_dir)
+
+
+def test_legacy_manifest_without_crop_hash_still_groups_identical_images(tmp_path: Path) -> None:
+    csv_path = tmp_path / "labels.csv"
+    Image.new("RGB", (12, 8), "white").save(tmp_path / "duplicate-a.png")
+    Image.new("RGB", (12, 8), "white").save(tmp_path / "duplicate-b.png")
+    Image.new("RGB", (12, 8), (220, 30, 30)).save(tmp_path / "unique-0.png")
+    Image.new("RGB", (12, 8), (30, 220, 30)).save(tmp_path / "unique-1.png")
+    rows = [
+        ("duplicate-a.png", "sheet-A", "4200"),
+        ("duplicate-b.png", "sheet-B", "4200"),
+        ("unique-0.png", "sheet-C", "3100"),
+        ("unique-1.png", "sheet-D", "2900"),
+    ]
+    with csv_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(
+            handle, fieldnames=["image", "text", "source_id", "text_style", "verified"]
+        )
+        writer.writeheader()
+        for image, source_id, text in rows:
+            writer.writerow({
+                "image": image, "text": text, "source_id": source_id,
+                "text_style": "handwritten", "verified": "true",
+            })
+    dataset = tmp_path / "dataset"
+    import_crop_csv(csv_path, dataset)
+
+    manifest_path = dataset / "manifest.jsonl"
+    entries = [json.loads(line) for line in manifest_path.read_text().splitlines()]
+    for item in entries:
+        item.pop("crop_sha256", None)
+    manifest_path.write_text(
+        "".join(json.dumps(item, sort_keys=True) + "\\n" for item in entries),
+        encoding="utf-8",
+    )
+
+    split = create_grouped_splits(dataset, seed=23)
+    duplicate_ids = [
+        item["crop_id"] for item in entries
+        if item["source_id"] in {"sheet-A", "sheet-B"}
+    ]
+    assert len({split["assignments"][crop_id] for crop_id in duplicate_ids}) == 1
+    assert validate_dataset(dataset)["samples"] == 4
