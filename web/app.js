@@ -1695,7 +1695,7 @@ function buildGeometryExportPayload() {
     payload: {
       source_width: state.result.image.width,
       source_height: state.result.image.height,
-      pixels_per_mm: hasReconstructionScale ? null : state.calibration.applied?.pixels_per_mm ?? null,
+      pixels_per_mm: hasAxisScale ? null : state.calibration.applied?.pixels_per_mm ?? null,
       pixels_per_mm_x: hasAxisScale ? scaleX : null,
       pixels_per_mm_y: hasAxisScale ? scaleY : null,
       segments: state.geometry.segments.map((segment) => ({
