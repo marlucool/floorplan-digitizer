@@ -1587,6 +1587,9 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             assert requests["dxf"]["pixels_per_mm_x"]==0.04
             assert requests["dxf"]["pixels_per_mm_y"]==0.06
             assert requests["dxf"]["pixels_per_mm"] is None
+            assert [item["label"] for item in requests["dxf"]["dimensions"]] == ["4000", "3000"]
+            assert [item["unit_assumed"] for item in requests["dxf"]["dimensions"]] == [True, True]
+            assert [item["assumed_unit"] for item in requests["dxf"]["dimensions"]] == ["mm", "mm"]
             assert len(requests["dxf"]["segments"])==8
             assert all(item["source_detection_id"] for item in requests["dxf"]["segments"])
             joined_edges = {item["id"]: item for item in requests["dxf"]["segments"]}
