@@ -2059,10 +2059,7 @@ function endWallEndpointDrag(event) {
   if (state.previewUrl) drawDetections(state.previewUrl, state.detections, state.result.image);
 }
 
-window.addEventListener("pointerdown", (event) => {
-  if (event.target !== $("#previewImage")) return;
-  beginWallEndpointDrag(event);
-}, true);
+window.addEventListener("pointerdown", beginWallEndpointDrag, true);
 window.addEventListener("pointermove", moveWallEndpointDrag, true);
 window.addEventListener("pointerup", endWallEndpointDrag, true);
 window.addEventListener("pointercancel", endWallEndpointDrag, true);
