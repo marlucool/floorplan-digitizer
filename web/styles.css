@@ -2566,3 +2566,11 @@ button:disabled{cursor:not-allowed}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+.dashboard-hero-actions{display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin-top:24px}
+.dashboard-primary-action{display:inline-flex;align-items:center;justify-content:center;gap:24px;width:auto;min-width:190px;margin:0;text-align:left;text-decoration:none}
+.dashboard-primary-action span:last-child{font-size:18px;line-height:1}
+.dashboard-local-note{display:inline-flex;align-items:center;gap:8px;color:var(--app-muted);font-size:12px}
+.dashboard-local-note span{font-size:10px;color:var(--app-accent)}
+@media(max-width:520px){.dashboard-hero-actions{align-items:stretch;flex-direction:column;gap:10px}.dashboard-primary-action{width:100%}.dashboard-local-note{justify-content:center}}
