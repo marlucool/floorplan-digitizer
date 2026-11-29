@@ -4745,3 +4745,13 @@ $("#drawingSourceId").addEventListener("input", updateDatasetCaptureButtons);
 $("#drawingWriterId").addEventListener("input", updateDatasetCaptureButtons);
 state.ocrCapabilitiesPromise = loadOcrCapabilities();
 state.dwgCapabilitiesPromise = loadDwgCapability();
+
+
+/* A project selected from Dashboard is handed off through IndexedDB, never localStorage. */
+if (window.PlanlineRecentProjects?.takeQueuedFile) {
+  window.PlanlineRecentProjects.takeQueuedFile().then((file) => {
+    if (file) openProjectFile(file);
+  }).catch((error) => {
+    showNotice("Could not open selected project", error.message || "The selected project could not be restored.");
+  });
+}
