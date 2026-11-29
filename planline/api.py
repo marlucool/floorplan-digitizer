@@ -31,6 +31,7 @@ from . import __version__, updater
 
 from .association import associate_dimensions
 from .constraints import DimensionChainRequest, validate_dimension_chain
+from .constraint_solver import DimensionConstraintGraphRequest, solve_dimension_constraints
 from .dxf_export import ManualGeometryDXFRequest, export_manual_geometry_dxf
 from .dimensions import interpret_dimension_text
 from .dimension_constraints import WallDimensionCheckRequest, compare_wall_dimension
@@ -445,15 +446,10 @@ def validate_dimension_chain_endpoint(
 
 
 @app.post("/api/solve-dimension-constraints")
-def solve_dimension_constraints_endpoint(request: Any) -> dict[str, Any]:
+def solve_dimension_constraints_endpoint(
+    request: DimensionConstraintGraphRequest,
+) -> dict[str, Any]:
     """Solve a graph of explicitly reviewed dimensions without editing geometry."""
-    from .constraint_solver import (
-        DimensionConstraintGraphRequest,
-        solve_dimension_constraints,
-    )
-
-    if not isinstance(request, DimensionConstraintGraphRequest):
-        request = DimensionConstraintGraphRequest.model_validate(request)
     return solve_dimension_constraints(request)
 
 
