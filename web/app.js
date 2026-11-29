@@ -2168,6 +2168,7 @@ function renderDimensionTextReview(regions) {
       // response must never attach an old value to the user's edited text.
       const requestId = Number(row.dataset.interpretationRequestId) || 0;
       row.dataset.interpretationRequestId = String(requestId + 1);
+      delete row.dataset.dimensionInterpretationPending;
       interpretButton.textContent = "Interpret dimension";
       interpretButton.disabled = !textInput.value.trim();
       interpretation.textContent = "";
@@ -2443,7 +2444,10 @@ async function interpretDimensionForRow(input, output, button, defaultUnitOverri
   if (!text) return;
   const row = input.closest(".dimension-text-item");
   const requestId = (Number(row?.dataset.interpretationRequestId) || 0) + 1;
-  if (row) row.dataset.interpretationRequestId = String(requestId);
+  if (row) {
+    row.dataset.interpretationRequestId = String(requestId);
+    row.dataset.dimensionInterpretationPending = "true";
+  }
   const isCurrentRequest = () => Boolean(
     row?.isConnected &&
     row.dataset.interpretationRequestId === String(requestId) &&
@@ -2495,6 +2499,7 @@ async function interpretDimensionForRow(input, output, button, defaultUnitOverri
   } finally {
     // An older request must not re-enable or relabel a newer request's button.
     if (isCurrentRequest()) {
+      delete row.dataset.dimensionInterpretationPending;
       button.textContent = originalText;
       button.disabled = !input.value.trim();
       renderGeometryControls();
@@ -2507,7 +2512,9 @@ async function applyDrawingUnitContext() {
   const selectedUnit = $("#drawingDimensionUnit").value || null;
   const affectedRows = [...document.querySelectorAll(".dimension-text-item")].filter((row) => {
     const output = row.querySelector(".dimension-interpretation");
-    return output?.dataset.status === "unit_missing" || row.dataset.dimensionUnitAssumed === "true";
+    return output?.dataset.status === "unit_missing" ||
+      row.dataset.dimensionUnitAssumed === "true" ||
+      row.dataset.dimensionInterpretationPending === "true";
   });
   if (!affectedRows.length) {
     showNotice(
