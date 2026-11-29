@@ -124,6 +124,7 @@ def test_reports_disconnected_components_as_underconstrained():
 
 def test_solves_x_and_y_coordinates_independently_and_respects_direction():
     request = DimensionConstraintGraphRequest(
+        nodes=["A", "B", "C"],
         constraints=[
             constraint("x1", "A", "B", "3000", axis="x"),
             constraint("x2", "B", "C", "2000", axis="x", direction="reverse"),
