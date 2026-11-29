@@ -796,7 +796,18 @@ internal sealed class SetupForm : Form
             {
                 await SetStatusAsync("Downloading the private Python runtime…");
                 await DownloadFileAsync(PythonUrl, pythonInstaller);
-                await VerifySha256Async(pythonInstaller, PythonSha256);
+                try
+                {
+                    await VerifySha256Async(pythonInstaller, PythonSha256);
+                }
+                catch (InvalidOperationException)
+                {
+                    // A stale/corrupt cached bootstrapper must not poison every
+                    // future setup attempt. VerifySha256Async deletes bad files.
+                    await SetStatusAsync("Cached Python installer failed verification. Downloading a fresh copy…");
+                    await DownloadFileAsync(PythonUrl, pythonInstaller);
+                    await VerifySha256Async(pythonInstaller, PythonSha256);
+                }
 
                 if (Directory.Exists(pythonDirectory))
                     Directory.Delete(pythonDirectory, recursive: true);
