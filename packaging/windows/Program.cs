@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
@@ -775,9 +776,16 @@ internal sealed class SetupForm : Form
             }
 
             Directory.CreateDirectory(installDirectory);
+            string cacheDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                Program.DataDirectoryName,
+                "installer-cache"
+            );
+            Directory.CreateDirectory(cacheDirectory);
             string tempDirectory = Path.Combine(Path.GetTempPath(), "PlanlineSetup");
             Directory.CreateDirectory(tempDirectory);
-            string pythonInstaller = Path.Combine(tempDirectory, $"python-{PythonVersion}-amd64.exe");
+            // Keep the verified Python bootstrapper across installer runs and reinstalls.
+            string pythonInstaller = Path.Combine(cacheDirectory, $"python-{PythonVersion}-amd64.exe");
             string webViewInstaller = Path.Combine(tempDirectory, "MicrosoftEdgeWebView2Setup.exe");
 
             string pythonDirectory = Path.Combine(installDirectory, "python");
@@ -788,7 +796,18 @@ internal sealed class SetupForm : Form
             {
                 await SetStatusAsync("Downloading the private Python runtime…");
                 await DownloadFileAsync(PythonUrl, pythonInstaller);
-                await VerifySha256Async(pythonInstaller, PythonSha256);
+                try
+                {
+                    await VerifySha256Async(pythonInstaller, PythonSha256);
+                }
+                catch (InvalidOperationException)
+                {
+                    // A stale/corrupt cached bootstrapper must not poison every
+                    // future setup attempt. VerifySha256Async deletes bad files.
+                    await SetStatusAsync("Cached Python installer failed verification. Downloading a fresh copy…");
+                    await DownloadFileAsync(PythonUrl, pythonInstaller);
+                    await VerifySha256Async(pythonInstaller, PythonSha256);
+                }
 
                 if (Directory.Exists(pythonDirectory))
                     Directory.Delete(pythonDirectory, recursive: true);
@@ -836,11 +855,18 @@ internal sealed class SetupForm : Form
             }
 
             string appDirectory = Path.Combine(installDirectory, "app");
-            if (Directory.Exists(appDirectory))
-            {
-                Directory.Delete(appDirectory, recursive: true);
-            }
-            Directory.CreateDirectory(appDirectory);
+            string stagingAppDirectory = Path.Combine(installDirectory, "app.staging");
+            string backupAppDirectory = Path.Combine(installDirectory, "app.previous");
+
+            // Recover the previous app folder if Windows interrupted an earlier
+            // promotion between the two directory renames.
+            if (!Directory.Exists(appDirectory) && Directory.Exists(backupAppDirectory))
+                Directory.Move(backupAppDirectory, appDirectory);
+
+            if (Directory.Exists(stagingAppDirectory))
+                Directory.Delete(stagingAppDirectory, recursive: true);
+            Directory.CreateDirectory(stagingAppDirectory);
+            appDirectory = stagingAppDirectory;
 
             await SetStatusAsync("Unpacking Planline…");
             using (Stream? source = Assembly.GetExecutingAssembly().GetManifestResourceStream("Planline.Source.zip"))
@@ -859,9 +885,20 @@ internal sealed class SetupForm : Form
                 throw new InvalidOperationException("The application archive is incomplete (model or desktop launcher missing).");
             }
 
-            if (reusePythonRuntime)
+            string dependencyFingerprint = GetDependencyFingerprint(appDirectory, useGpu);
+            bool previousCpuFallback = useGpu && IsCpuFallback(marker);
+            bool reuseDependencies = reusePythonRuntime &&
+                ReadDependencyFingerprint(marker) == dependencyFingerprint &&
+                await HasHealthyDependenciesAsync(python, appDirectory, useGpu && !previousCpuFallback);
+
+            if (reuseDependencies)
             {
-                await SetStatusAsync("Keeping your existing CPU/CUDA PyTorch runtime…");
+                await SetStatusAsync("Keeping your existing Python, PyTorch and PaddleOCR packages…");
+                using JsonDocument previousMarker = JsonDocument.Parse(File.ReadAllText(marker));
+                if (previousMarker.RootElement.TryGetProperty("accelerator", out JsonElement previousAccelerator))
+                    cpuFallback = useGpu && string.Equals(previousAccelerator.GetString(), "cpu-fallback", StringComparison.OrdinalIgnoreCase);
+                if (previousMarker.RootElement.TryGetProperty("ocr_accelerator", out JsonElement previousOcr))
+                    ocrAccelerator = previousOcr.GetString() ?? "cpu";
             }
             else
             {
@@ -869,58 +906,63 @@ internal sealed class SetupForm : Form
                     ? "Installing NVIDIA-enabled PyTorch (CUDA 12.6)…"
                     : "Installing the CPU PyTorch runtime…");
 
-                if (useGpu)
+                if (!reusePythonRuntime || !HasTorchForRequestedMode(marker, useGpu))
                 {
-                    try
+                    if (useGpu)
                     {
-                        await InstallTorchAsync(python, TorchCudaIndex);
-                        string cudaStatus = await RunProcessAsync(
-                            python,
-                            new[] { "-c", "import torch; print('CUDA_AVAILABLE=' + str(torch.cuda.is_available()))" },
-                            appDirectory
-                        );
-                        if (!cudaStatus.Contains("CUDA_AVAILABLE=True", StringComparison.Ordinal))
-                            throw new InvalidOperationException("The installed CUDA runtime did not detect a usable NVIDIA GPU.");
+                        try
+                        {
+                            await InstallTorchAsync(python, TorchCudaIndex);
+                            string cudaStatus = await RunProcessAsync(
+                                python,
+                                new[] { "-c", "import torch; print('CUDA_AVAILABLE=' + str(torch.cuda.is_available()))" },
+                                appDirectory
+                            );
+                            if (!cudaStatus.Contains("CUDA_AVAILABLE=True", StringComparison.Ordinal))
+                                throw new InvalidOperationException("The installed CUDA runtime did not detect a usable NVIDIA GPU.");
+                        }
+                        catch (Exception)
+                        {
+                            cpuFallback = true;
+                            await SetStatusAsync("CUDA was unavailable. Installing the CPU-compatible runtime instead…");
+                            await RunProcessAsync(
+                                python,
+                                new[] { "-m", "pip", "uninstall", "-y", "torch", "torchvision" },
+                                appDirectory
+                            );
+                            await InstallTorchAsync(python, TorchCpuIndex);
+                        }
                     }
-                    catch (Exception)
+                    else
                     {
-                        cpuFallback = true;
-                        await SetStatusAsync("CUDA was unavailable. Installing the CPU-compatible runtime instead…");
-                        await RunProcessAsync(
-                            python,
-                            new[] { "-m", "pip", "uninstall", "-y", "torch", "torchvision" },
-                            appDirectory
-                        );
                         await InstallTorchAsync(python, TorchCpuIndex);
                     }
                 }
                 else
                 {
-                    await InstallTorchAsync(python, TorchCpuIndex);
+                    await SetStatusAsync("Keeping the compatible existing PyTorch runtime…");
                 }
+
+                await SetStatusAsync("Installing Planline's application libraries…");
+                await RunProcessAsync(
+                    python,
+                    new[]
+                    {
+                        "-m", "pip", "install",
+                        "--disable-pip-version-check",
+                        "--no-warn-script-location",
+                        "-r", Path.Combine(appDirectory, "requirements-desktop.txt"),
+                    },
+                    appDirectory
+                );
+
+                // Provision OCR in the same private Python environment as Planline.
+                ocrAccelerator = await InstallPaddleOcrAsync(
+                    python,
+                    appDirectory,
+                    requestGpu: useGpu && !cpuFallback
+                );
             }
-
-            await SetStatusAsync("Installing Planline's application libraries…");
-            await RunProcessAsync(
-                python,
-                new[]
-                {
-                    "-m", "pip", "install",
-                    "--disable-pip-version-check",
-                    "--no-warn-script-location",
-                    "-r", Path.Combine(appDirectory, "requirements-desktop.txt"),
-                },
-                appDirectory
-            );
-
-            // Provision OCR in the same private Python environment as Planline.
-            // Paddle's current stable Windows GPU wheels require compute capability
-            // greater than 7.5; unsupported GPUs (including SM 7.5) use CPU safely.
-            ocrAccelerator = await InstallPaddleOcrAsync(
-                python,
-                appDirectory,
-                requestGpu: useGpu && !cpuFallback
-            );
 
             await SetStatusAsync("Checking the installed application…");
             await RunProcessAsync(
@@ -933,6 +975,32 @@ internal sealed class SetupForm : Form
                 },
                 appDirectory
             );
+
+            // Do not destroy the currently working application until the new
+            // source archive and its dependency checks have completed.
+            string finalAppDirectory = Path.Combine(installDirectory, "app");
+            string backupDirectory = Path.Combine(installDirectory, "app.previous");
+            if (Directory.Exists(backupDirectory))
+                Directory.Delete(backupDirectory, recursive: true);
+
+            bool hadPreviousApp = Directory.Exists(finalAppDirectory);
+            if (hadPreviousApp)
+                Directory.Move(finalAppDirectory, backupDirectory);
+
+            try
+            {
+                Directory.Move(appDirectory, finalAppDirectory);
+                appDirectory = finalAppDirectory;
+            }
+            catch
+            {
+                if (hadPreviousApp && !Directory.Exists(finalAppDirectory) && Directory.Exists(backupDirectory))
+                    Directory.Move(backupDirectory, finalAppDirectory);
+                throw;
+            }
+
+            if (Directory.Exists(backupDirectory))
+                Directory.Delete(backupDirectory, recursive: true);
 
             await SetStatusAsync("Creating shortcuts and registering Planline…");
             string setupExecutable = Environment.ProcessPath ?? Application.ExecutablePath;
@@ -955,6 +1023,7 @@ internal sealed class SetupForm : Form
                 python_version = PythonVersion,
                 accelerator = cpuFallback ? "cpu-fallback" : (useGpu ? "cuda-12.6" : "cpu"),
                 ocr_accelerator = ocrAccelerator,
+                dependency_fingerprint = GetDependencyFingerprint(appDirectory, useGpu),
             };
             File.WriteAllText(marker, JsonSerializer.Serialize(markerData, new JsonSerializerOptions { WriteIndented = true }));
 
@@ -1034,6 +1103,81 @@ internal sealed class SetupForm : Form
             _workPanel.Visible = false;
             _setupOptions.Visible = true;
         }
+    }
+
+    private static string GetDependencyFingerprint(string appDirectory, bool useGpu)
+    {
+        string desktopRequirements = File.ReadAllText(Path.Combine(appDirectory, "requirements-desktop.txt"));
+        string ocrRequirements = File.ReadAllText(Path.Combine(appDirectory, "requirements-ocr-paddle.txt"));
+        string input = string.Join("\n--PLANLINE-DEPENDENCY-BOUNDARY--\n",
+            PythonVersion,
+            useGpu ? "cuda-12.6" : "cpu",
+            desktopRequirements,
+            ocrRequirements);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(input))).ToLowerInvariant();
+    }
+
+    private static string? ReadDependencyFingerprint(string marker)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(File.ReadAllText(marker));
+            return document.RootElement.TryGetProperty("dependency_fingerprint", out JsonElement value)
+                ? value.GetString()
+                : null;
+        }
+        catch { return null; }
+    }
+
+    private static bool IsCpuFallback(string marker)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(File.ReadAllText(marker));
+            return document.RootElement.TryGetProperty("accelerator", out JsonElement value) &&
+                string.Equals(value.GetString(), "cpu-fallback", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool HasTorchForRequestedMode(string marker, bool useGpu)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(File.ReadAllText(marker));
+            if (!document.RootElement.TryGetProperty("accelerator", out JsonElement value))
+                return false;
+            string accelerator = value.GetString() ?? "";
+            // A GPU request can reuse a CPU fallback only when the caller's
+            // requested mode is CPU; GPU requests must validate CUDA separately.
+            return useGpu
+                ? accelerator.StartsWith("cuda", StringComparison.OrdinalIgnoreCase)
+                : accelerator.StartsWith("cpu", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private async Task<bool> HasHealthyDependenciesAsync(string python, string appDirectory, bool requireCuda)
+    {
+        try
+        {
+            string probe = requireCuda
+                ? "import cv2, fastapi, paddle, paddleocr, torch, webview, ultralytics; " +
+                  "assert torch.cuda.is_available(), 'CUDA runtime unavailable'; print('PLANLINE_DEPENDENCIES_READY')"
+                : "import cv2, fastapi, paddle, paddleocr, torch, webview, ultralytics; " +
+                  "print('PLANLINE_DEPENDENCIES_READY')";
+            string result = await RunProcessAsync(python, new[] { "-c", probe }, appDirectory);
+            if (!result.Contains("PLANLINE_DEPENDENCIES_READY", StringComparison.Ordinal)) return false;
+            await RunProcessAsync(python, new[] { "-m", "pip", "check" }, appDirectory);
+            return true;
+        }
+        catch { return false; }
     }
 
     private async Task<bool> IsCompatiblePythonRuntimeAsync(string python)
@@ -1272,42 +1416,57 @@ internal sealed class SetupForm : Form
 
     private async Task DownloadFileAsync(string url, string destination)
     {
-        using var response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
-        response.EnsureSuccessStatusCode();
-
-        long? totalBytes = response.Content.Headers.ContentLength;
         string assetName = Path.GetFileName(destination);
-        UpdateAsset(assetName, 0, totalBytes, "Downloading");
-        await using Stream input = await response.Content.ReadAsStreamAsync();
-        await using var output = new FileStream(
-            destination,
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.None,
-            bufferSize: 1024 * 64,
-            useAsync: true
-        );
-
-        byte[] buffer = new byte[1024 * 128];
-        long totalRead = 0;
-        int read;
-        while ((read = await input.ReadAsync(buffer)) > 0)
+        if (File.Exists(destination) && new FileInfo(destination).Length > 0)
         {
-            await output.WriteAsync(buffer.AsMemory(0, read));
-            totalRead += read;
-
-            if (totalBytes is > 0)
-            {
-                int percent = (int)Math.Clamp(totalRead * 100 / totalBytes.Value, 0, 100);
-                if (InvokeRequired) BeginInvoke((Action)(() => { _progressBar.Style = ProgressBarStyle.Continuous; _progressBar.Value = percent; }));
-                else { _progressBar.Style = ProgressBarStyle.Continuous; _progressBar.Value = percent; }
-            }
-            UpdateAsset(assetName, totalRead, totalBytes, "Downloading");
-            _progressDetail.Text = totalBytes is > 0
-                ? $"{assetName}: {FormatBytes(totalRead)} of {FormatBytes(totalBytes.Value)}"
-                : $"{assetName}: {FormatBytes(totalRead)} downloaded";
+            long cachedLength = new FileInfo(destination).Length;
+            UpdateAsset(assetName, cachedLength, cachedLength, "Cached");
+            SetProgressDetail($"Reusing cached installer asset: {assetName}");
+            return;
         }
-        UpdateAsset(assetName, totalRead, totalBytes, "Downloaded");
+
+        string partialPath = destination + ".partial";
+        try
+        {
+            using var response = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+            response.EnsureSuccessStatusCode();
+            long? totalBytes = response.Content.Headers.ContentLength;
+            UpdateAsset(assetName, 0, totalBytes, "Downloading");
+            await using Stream input = await response.Content.ReadAsStreamAsync();
+            await using (var output = new FileStream(partialPath, FileMode.Create, FileAccess.Write,
+                FileShare.None, bufferSize: 1024 * 64, useAsync: true))
+            {
+                byte[] buffer = new byte[1024 * 128];
+                long totalRead = 0;
+                int read;
+                while ((read = await input.ReadAsync(buffer)) > 0)
+                {
+                    await output.WriteAsync(buffer.AsMemory(0, read));
+                    totalRead += read;
+                    if (totalBytes is > 0)
+                    {
+                        int percent = (int)Math.Clamp(totalRead * 100 / totalBytes.Value, 0, 100);
+                        if (InvokeRequired) BeginInvoke((Action)(() => { _progressBar.Style = ProgressBarStyle.Continuous; _progressBar.Value = percent; }));
+                        else { _progressBar.Style = ProgressBarStyle.Continuous; _progressBar.Value = percent; }
+                    }
+                    UpdateAsset(assetName, totalRead, totalBytes, "Downloading");
+                    _progressDetail.Text = totalBytes is > 0
+                        ? $"{assetName}: {FormatBytes(totalRead)} of {FormatBytes(totalBytes.Value)}"
+                        : $"{assetName}: {FormatBytes(totalRead)} downloaded";
+                }
+                await output.FlushAsync();
+                if (totalBytes is > 0 && output.Length != totalBytes.Value)
+                    throw new IOException($"The {assetName} download was incomplete ({output.Length} of {totalBytes.Value} bytes).");
+            }
+            File.Move(partialPath, destination, overwrite: true);
+            long completedLength = new FileInfo(destination).Length;
+            UpdateAsset(assetName, completedLength, completedLength, "Downloaded");
+        }
+        catch
+        {
+            if (File.Exists(partialPath)) File.Delete(partialPath);
+            throw;
+        }
     }
 
     private static async Task VerifySha256Async(string path, string expected)
@@ -1347,11 +1506,26 @@ internal sealed class SetupForm : Form
             startInfo.ArgumentList.Add(argument);
         }
 
+        // Keep pip's HTTP and wheel cache between installer runs. Raw progress
+        // emits stable byte counters even when stdout/stderr are redirected.
+        string pipCacheDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Program.DataDirectoryName, "installer-cache", "pip");
+        Directory.CreateDirectory(pipCacheDirectory);
+        startInfo.Environment["PIP_CACHE_DIR"] = pipCacheDirectory;
+        startInfo.Environment["PIP_PROGRESS_BAR"] = "raw";
+
         using var process = new Process { StartInfo = startInfo };
         var output = new List<string>();
         object outputLock = new();
         string? activeDownload = null;
         long? activeDownloadSize = null;
+        long? pendingRawDone = null;
+        long? pendingRawTotal = null;
+        // pip writes download labels and raw progress to different redirected
+        // streams. Serialize parsing so events cannot race or attach bytes to
+        // the wrong wheel.
+        object progressLock = new();
 
         void Capture(string? line, bool isError)
         {
@@ -1363,51 +1537,106 @@ internal sealed class SetupForm : Form
                 if (output.Count > 40) output.RemoveAt(0);
             }
 
-            // pip reports each wheel separately. Keep those assets visible instead
-            // of replacing the whole installer status with opaque console output.
             string trimmed = line.Trim();
-            int marker = trimmed.IndexOf("Downloading ", StringComparison.OrdinalIgnoreCase);
-            if (marker < 0)
-                marker = trimmed.IndexOf("Using cached ", StringComparison.OrdinalIgnoreCase);
-            if (marker >= 0)
+            lock (progressLock)
             {
-                string asset = trimmed[(marker + (trimmed.IndexOf("Using cached ", StringComparison.OrdinalIgnoreCase) == marker
-                    ? "Using cached ".Length : "Downloading ".Length))..];
-                int sizeStart = asset.IndexOf(" (", StringComparison.Ordinal);
-                string assetPath = sizeStart >= 0 ? asset[..sizeStart] : asset;
-                string assetName = assetPath.Split('/').LastOrDefault() ?? assetPath;
-                activeDownload = Uri.UnescapeDataString(assetName);
-                activeDownloadSize = null;
-                if (sizeStart >= 0)
+                // pip reports each wheel separately. Keep those assets visible instead
+                // of replacing the whole installer status with opaque console output.
+                int downloadMarker = trimmed.IndexOf("Downloading ", StringComparison.OrdinalIgnoreCase);
+                int cachedMarker = trimmed.IndexOf("Using cached ", StringComparison.OrdinalIgnoreCase);
+                int marker = downloadMarker >= 0 ? downloadMarker : cachedMarker;
+                if (marker >= 0)
                 {
-                    Match sizeMatch = Regex.Match(asset[sizeStart..], @"\((?<n>[\d.]+)\s*(?<u>KB|MB|GB|B)\)", RegexOptions.IgnoreCase);
-                    if (sizeMatch.Success)
-                        activeDownloadSize = ParseAssetBytes(sizeMatch.Groups["n"].Value, sizeMatch.Groups["u"].Value);
-                }
-                UpdateAsset(activeDownload, 0, activeDownloadSize, "Downloading");
-                SetProgressDetail($"Downloading package: {activeDownload}");
-            }
+                    bool fromCache = marker == cachedMarker;
+                    string asset = trimmed[(marker + (fromCache ? "Using cached ".Length : "Downloading ".Length))..];
+                    int sizeStart = asset.IndexOf(" (", StringComparison.Ordinal);
+                    string assetPath = sizeStart >= 0 ? asset[..sizeStart] : asset;
+                    string assetName = assetPath.Split('/').LastOrDefault() ?? assetPath;
+                    string packageName = Uri.UnescapeDataString(assetName);
+                    long? packageSize = null;
+                    if (sizeStart >= 0)
+                    {
+                        Match sizeMatch = Regex.Match(asset[sizeStart..], @"\((?<n>[\d.]+)\s*(?<u>KB|MB|GB|B)\)", RegexOptions.IgnoreCase);
+                        if (sizeMatch.Success)
+                            packageSize = ParseAssetBytes(sizeMatch.Groups["n"].Value, sizeMatch.Groups["u"].Value);
+                    }
 
-            if (activeDownload is not null)
-            {
-                Match progress = Regex.Match(trimmed,
-                    @"(?<p>\d{1,3})%.*?\|\s*(?<d>[\d.]+)\s*(?<du>KB|MB|GB|B)\s*/\s*(?<t>[\d.]+)\s*(?<tu>KB|MB|GB|B)",
+                    if (fromCache)
+                    {
+                        // pip emits no byte-progress events for wheels already in
+                        // its cache. Mark them complete immediately instead of
+                        // leaving a misleading 0% row in the asset list.
+                        UpdateAsset(packageName, packageSize ?? 1, packageSize ?? 1, "Cached");
+                        activeDownload = null;
+                        activeDownloadSize = null;
+                        pendingRawDone = null;
+                        pendingRawTotal = null;
+                        SetProgressDetail($"Reusing cached package: {packageName}");
+                    }
+                    else
+                    {
+                        activeDownload = packageName;
+                        activeDownloadSize = packageSize;
+                        UpdateAsset(activeDownload, 0, activeDownloadSize, "Downloading");
+                        SetProgressDetail($"Downloading package: {activeDownload}");
+                        // stdout raw-progress events and stderr download logs use separate
+                        // readers; apply a byte event that arrived before its asset label.
+                        if (pendingRawDone.HasValue && pendingRawTotal.HasValue)
+                        {
+                            long done = pendingRawDone.Value;
+                            long total = pendingRawTotal.Value;
+                            activeDownloadSize = total > 0 ? total : null;
+                            UpdateAsset(activeDownload, done, activeDownloadSize, "Downloading");
+                            if (total > 0 && done >= total)
+                            {
+                                UpdateAsset(activeDownload, total, total, "Downloaded");
+                                activeDownload = null;
+                                activeDownloadSize = null;
+                            }
+                            pendingRawDone = null;
+                            pendingRawTotal = null;
+                        }
+                    }
+                }
+    
+                // pip raw progress format: "Progress CURRENT of TOTAL" (bytes).
+                Match progress = Regex.Match(trimmed, @"^Progress\s+(?<done>\d+)\s+of\s+(?<total>\d+)$",
                     RegexOptions.IgnoreCase);
                 if (progress.Success)
                 {
-                    long done = ParseAssetBytes(progress.Groups["d"].Value, progress.Groups["du"].Value);
-                    long total = ParseAssetBytes(progress.Groups["t"].Value, progress.Groups["tu"].Value);
-                    activeDownloadSize = total;
-                    UpdateAsset(activeDownload, done, total, "Downloading");
-                    SetProgressDetail($"{activeDownload}: {FormatBytes(done)} of {FormatBytes(total)} ({progress.Groups["p"].Value}%)");
+                    long done = long.Parse(progress.Groups["done"].Value, System.Globalization.CultureInfo.InvariantCulture);
+                    long total = long.Parse(progress.Groups["total"].Value, System.Globalization.CultureInfo.InvariantCulture);
+                    if (activeDownload is not null)
+                    {
+                        activeDownloadSize = total > 0 ? total : null;
+                        UpdateAsset(activeDownload, done, activeDownloadSize, "Downloading");
+                        SetProgressDetail(total > 0
+                            ? $"{activeDownload}: {FormatBytes(done)} of {FormatBytes(total)} ({Math.Clamp(done * 100 / total, 0, 100)}%)"
+                            : $"{activeDownload}: {FormatBytes(done)} downloaded");
+                        if (total > 0 && done >= total)
+                        {
+                            UpdateAsset(activeDownload, total, total, "Downloaded");
+                            activeDownload = null;
+                            activeDownloadSize = null;
+                        }
+                    }
+                    else
+                    {
+                        pendingRawDone = done;
+                        pendingRawTotal = total;
+                    }
                 }
-                if (trimmed.Contains("Installing collected packages", StringComparison.OrdinalIgnoreCase) ||
-                    trimmed.Contains("Successfully installed", StringComparison.OrdinalIgnoreCase))
+    
+                if (activeDownload is not null &&
+                    (trimmed.Contains("Installing collected packages", StringComparison.OrdinalIgnoreCase) ||
+                     trimmed.Contains("Successfully installed", StringComparison.OrdinalIgnoreCase)))
                 {
                     UpdateAsset(activeDownload, activeDownloadSize ?? 0, activeDownloadSize, "Downloaded");
                     activeDownload = null;
                     activeDownloadSize = null;
                 }
+    
+    
             }
 
             string compact = trimmed.Length > 105 ? trimmed[^105..] : trimmed;
