@@ -3259,6 +3259,7 @@ async function saveProject() {
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  window.PlanlineRecentProjects?.record(safeStem + ".planline", state.file.name);
   showNotice("Project saved", "The source drawing, review, wall geometry, room polygons, opening markers and dimension-driven draft with its X/Y scales were packaged into a local .planline file. Nothing was uploaded.");
 }
 
@@ -3556,6 +3557,7 @@ async function openProjectFile(file) {
     restoreProjectReview(project.review);
     if (state.dimensionGraphAdjustmentUndo) renderSavedDimensionNetworkAdjustmentUndo();
     $("#saveProject").disabled = false;
+    window.PlanlineRecentProjects?.record(file.name, project.source.filename);
     showNotice("Project opened", "The source drawing, previous analysis, manual transcriptions, wall and room geometry, opening markers, associations and calibration were restored locally.");
   } catch (error) {
     showNotice("Could not open project", error.message || "The project file is damaged or uses an unsupported version.");
