@@ -1545,11 +1545,71 @@ async function reconstructWallDraft() {
   }
 }
 
+function getVerifiedDimensionAxisScales() {
+  if (!state.result) return { x: null, y: null };
+  const detections = new Map((state.result.detections || []).map((item) => [item.id, item]));
+  const rows = [...document.querySelectorAll(".dimension-text-item")];
+  const samples = { x: [], y: [] };
+
+  (state.result.dimension_regions || []).forEach((region) => {
+    const row = rows.find((item) => item.dataset.detectionId === region.id);
+    if (!row ||
+        !row.querySelector(".dimension-text-verified-input")?.checked ||
+        !row.querySelector(".dimension-association-verified-input")?.checked ||
+        row.dataset.dimensionType !== "linear") return;
+    const valueMm = Number(row.dataset.parsedValueMm);
+    if (!Number.isFinite(valueMm) || valueMm <= 0) return;
+    const lineId = row.querySelector(".dimension-line-select")?.value || "";
+    const line = (region.association?.candidate_lines || [])
+      .find((item) => item.dimension_line_id === lineId);
+    const spanSelect = row.querySelector(".dimension-wall-span-select");
+    const spanIndex = spanSelect && spanSelect.value !== "" ? Number(spanSelect.value) : -1;
+    const span = Number.isInteger(spanIndex) && spanIndex >= 0 ? line?.wall_spans?.[spanIndex] : null;
+    if (!line || !span || !Array.isArray(span.wall_ids) || span.wall_ids.length !== 2) return;
+    const walls = span.wall_ids.map((id) => {
+      const detection = detections.get(id);
+      const box = detection?.bbox;
+      if (!detection || detection.class_name !== "wall" || !box ||
+          ![box.x1, box.y1, box.x2, box.y2].every(Number.isFinite)) return null;
+      return { box, centreX: (box.x1 + box.x2) / 2, centreY: (box.y1 + box.y2) / 2 };
+    });
+    if (walls.some((wall) => !wall)) return;
+    let axis;
+    let spanPx;
+    if (line.orientation === "horizontal") {
+      axis = "x";
+      walls.sort((left, right) => left.centreX - right.centreX);
+      spanPx = walls[1].box.x1 - walls[0].box.x2;
+    } else if (line.orientation === "vertical") {
+      axis = "y";
+      walls.sort((left, right) => left.centreY - right.centreY);
+      spanPx = walls[1].box.y1 - walls[0].box.y2;
+    } else {
+      return;
+    }
+    if (!Number.isFinite(spanPx) || spanPx <= 0) return;
+    samples[axis].push(spanPx / valueMm);
+  });
+
+  const robustScale = (values) => {
+    if (!values.length) return null;
+    const sorted = [...values].sort((left, right) => left - right);
+    const middle = Math.floor(sorted.length / 2);
+    const median = sorted.length % 2
+      ? sorted[middle]
+      : (sorted[middle - 1] + sorted[middle]) / 2;
+    const tolerance = Math.max(median * 0.03, 0.05);
+    return sorted.every((value) => Math.abs(value - median) <= tolerance) ? median : null;
+  };
+  return { x: robustScale(samples.x), y: robustScale(samples.y) };
+}
+
 function collectReviewedDimensionAnnotations() {
   if (!state.result) return [];
+  const derivedScales = getVerifiedDimensionAxisScales();
   const hasAxisScale = Boolean(
-    state.reconstruction?.scale?.pixels_per_mm_x &&
-    state.reconstruction?.scale?.pixels_per_mm_y
+    (state.reconstruction?.scale?.pixels_per_mm_x && state.reconstruction?.scale?.pixels_per_mm_y) ||
+    (derivedScales.x && derivedScales.y)
   );
   const uniformScale = state.calibration.applied?.pixels_per_mm;
   if (!hasAxisScale && !(Number.isFinite(uniformScale) && uniformScale > 0)) return [];
@@ -1626,18 +1686,18 @@ function buildGeometryExportPayload() {
   const dimensions = collectReviewedDimensionAnnotations();
   if (!state.geometry.segments.length && !state.geometry.rooms.length &&
       !state.geometry.openings.length && !dimensions.length) return null;
-  const hasReconstructionScale = Boolean(
-    state.reconstruction?.scale?.pixels_per_mm_x &&
-    state.reconstruction?.scale?.pixels_per_mm_y
-  );
+  const derivedScales = getVerifiedDimensionAxisScales();
+  const scaleX = state.reconstruction?.scale?.pixels_per_mm_x || derivedScales.x;
+  const scaleY = state.reconstruction?.scale?.pixels_per_mm_y || derivedScales.y;
+  const hasAxisScale = Boolean(scaleX && scaleY);
   return {
-    hasReconstructionScale,
+    hasReconstructionScale: hasAxisScale,
     payload: {
       source_width: state.result.image.width,
       source_height: state.result.image.height,
       pixels_per_mm: hasReconstructionScale ? null : state.calibration.applied?.pixels_per_mm ?? null,
-      pixels_per_mm_x: hasReconstructionScale ? state.reconstruction.scale.pixels_per_mm_x : null,
-      pixels_per_mm_y: hasReconstructionScale ? state.reconstruction.scale.pixels_per_mm_y : null,
+      pixels_per_mm_x: hasAxisScale ? scaleX : null,
+      pixels_per_mm_y: hasAxisScale ? scaleY : null,
       segments: state.geometry.segments.map((segment) => ({
         id: segment.id,
         start_px: segment.start_px,
