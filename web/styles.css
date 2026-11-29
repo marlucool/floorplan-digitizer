@@ -232,6 +232,11 @@ html[data-theme="dark"] .ocr-assist-controls{background:#202620;border-color:var
 #datasetCaptureStatus{display:block;margin-top:10px;font-size:11px;line-height:1.5;color:var(--muted)}
 .save-dimension-crop{margin-top:10px}
 
+.drawing-unit-context{display:grid;grid-template-columns:minmax(160px,280px) minmax(0,1fr);align-items:end;gap:8px 14px;margin:14px 0;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.drawing-unit-context label{display:grid;gap:6px;color:var(--muted);font:10px 'DM Mono';text-transform:uppercase}
+.drawing-unit-context select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--text);font:12px 'DM Sans'}
+.drawing-unit-context p{margin:0;color:var(--muted);font:11px 'DM Sans';line-height:1.45}
+@media(max-width:760px){.drawing-unit-context{grid-template-columns:1fr}}
 .dimension-interpreter-note{font-size:11px;line-height:1.55;color:var(--muted);margin:10px 0}
 .interpret-dimension-button{margin:8px 0 4px}
 .dimension-interpretation{display:block;padding:8px 10px;border-left:2px solid var(--accent);background:var(--panel);font-size:11px;line-height:1.55;color:var(--ink);margin-bottom:8px}
