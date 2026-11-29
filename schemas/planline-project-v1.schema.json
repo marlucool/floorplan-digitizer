@@ -916,6 +916,81 @@
     "opening_next_id": {
       "type": "integer",
       "minimum": 1
+    },
+    "dimension_constraint_graph": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodes",
+        "constraints"
+      ],
+      "properties": {
+        "nodes": {
+          "type": "array",
+          "maxItems": 1000,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        },
+        "constraints": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "axis",
+              "direction",
+              "verified"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "start_node": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "end_node": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "axis": {
+                "type": "string",
+                "enum": [
+                  "x",
+                  "y"
+                ]
+              },
+              "direction": {
+                "type": "string",
+                "enum": [
+                  "forward",
+                  "reverse"
+                ]
+              },
+              "value_mm": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                ]
+              },
+              "verified": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      }
     }
   }
 }
