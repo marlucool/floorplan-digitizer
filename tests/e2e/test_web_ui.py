@@ -1823,3 +1823,163 @@ def test_dimension_interpretation_discards_stale_response() -> None:
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_ocr_result_is_discarded_after_loading_another_drawing() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    handler = partial(QuietHandler, directory=str(web_dir))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page()
+            page.add_init_script("""
+                window.__pendingOcr = [];
+                const nativeFetch = window.fetch.bind(window);
+                window.fetch = (resource, options = {}) => {
+                    const rawUrl = typeof resource === "string" ? resource : resource.url;
+                    const pathname = new URL(rawUrl, window.location.href).pathname;
+                    if (pathname === "/api/ocr/recognize-review") {
+                        return new Promise((resolve) => {
+                            window.__pendingOcr.push({
+                                resolve: (payload) => resolve(new Response(JSON.stringify(payload), {
+                                    status: 200,
+                                    headers: { "Content-Type": "application/json" }
+                                }))
+                            });
+                        });
+                    }
+                    return nativeFetch(resource, options);
+                };
+            """)
+            page.route("**/api/health", lambda route: route.fulfill(json={
+                "status": "ok",
+                "detector_weights_present": True,
+                "ocr_available": True,
+                "dimension_association_available": True,
+            }))
+            page.route("**/api/ocr/status", lambda route: route.fulfill(json={
+                "paddle_installed": True,
+                "paddleocr_installed": True,
+                "inference_runtime_ready": True,
+                "training_runtime_ready": True,
+                "paddle_cuda_available": False,
+            }))
+            page.route("**/api/ocr/models", lambda route: route.fulfill(json={"models": [{
+                "model_id": "base:PP-OCRv5_mobile_rec",
+                "label": "PP-OCRv5 mobile",
+                "kind": "base",
+            }]}))
+            page.route("**/api/ocr/datasets", lambda route: route.fulfill(json={"datasets": []}))
+            page.route("**/api/dwg-capability", lambda route: route.fulfill(json={
+                "available": False,
+                "message": "DXF export remains available.",
+            }))
+            page.route("**/api/interpret-dimension", lambda route: route.fulfill(json={
+                "raw_text": "2222 mm",
+                "status": "parsed",
+                "dimension_type": "linear",
+                "value": "2222",
+                "unit": "mm",
+                "value_mm": "2222",
+                "reason": None,
+                "requires_review": True,
+            }))
+
+            sample_png = make_png(400, 300)
+            preview_data_url = "data:image/png;base64," + base64.b64encode(sample_png).decode("ascii")
+            bbox = {
+                "x1": 120, "y1": 80, "x2": 200, "y2": 112,
+                "width": 80, "height": 32,
+            }
+            analysis_payload = {
+                "filename": "plan.png",
+                "source": {"source_type": "image", "page_count": 1, "page_index": 0},
+                "image": {"width": 400, "height": 300},
+                "preprocessing": {"brightness": 0, "contrast": 1, "method": "linear_intensity_only"},
+                "counts": {"dimension_value": 1},
+                "confidence_threshold": 0.25,
+                "detections": [{
+                    "id": "det-001", "class_name": "dimension_value",
+                    "confidence": 0.94, "bbox": bbox,
+                    "centre": {"x": 160, "y": 96},
+                }],
+                "dimension_regions": [{
+                    "id": "det-001", "class_name": "dimension_value",
+                    "confidence": 0.94, "bbox": bbox,
+                    "association": {
+                        "dimension_value_id": "det-001",
+                        "status": "unmatched",
+                        "candidate_lines": [],
+                        "confirmed": False,
+                    },
+                    "crop_bbox": {
+                        "x1": 115, "y1": 75, "x2": 205, "y2": 117,
+                        "width": 90, "height": 42,
+                    },
+                    "crop_data_url": preview_data_url,
+                }],
+                "preview_data_url": preview_data_url,
+                "notes": [],
+            }
+            page.route("**/api/analyze", lambda route: route.fulfill(json=analysis_payload))
+            page.goto(f"http://127.0.0.1:{server.server_port}/", wait_until="domcontentloaded")
+
+            page.set_input_files("#fileInput", {
+                "name": "first-plan.png",
+                "mimeType": "image/png",
+                "buffer": sample_png,
+            })
+            page.locator("#analyzeButton").click()
+            page.wait_for_function("window.__pendingOcr.length === 1")
+
+            # The first OCR response is held while a different drawing is analysed.
+            page.set_input_files("#fileInput", {
+                "name": "second-plan.png",
+                "mimeType": "image/png",
+                "buffer": sample_png,
+            })
+            page.locator("#analyzeButton").click()
+            page.wait_for_function("window.__pendingOcr.length === 2")
+            row = page.locator(".dimension-text-item").first
+            transcription = row.locator(".dimension-text-value")
+
+            page.evaluate("""() => window.__pendingOcr.shift().resolve({
+                "predictions": [{
+                    "detection_id": "det-001",
+                    "text": "1111 mm",
+                    "confidence": 0.99
+                }],
+                "skipped_crops": 0,
+                "notes": ["Predictions are unverified suggestions."]
+            })""")
+            page.wait_for_timeout(50)
+            assert transcription.input_value() == ""
+            assert row.locator(".ocr-suggestion").count() == 0
+
+            # Only the OCR response for the current drawing may populate its review row.
+            page.evaluate("""() => window.__pendingOcr.shift().resolve({
+                "predictions": [{
+                    "detection_id": "det-001",
+                    "text": "2222 mm",
+                    "confidence": 0.95
+                }],
+                "skipped_crops": 0,
+                "notes": ["Predictions are unverified suggestions."]
+            })""")
+            page.wait_for_function(
+                "document.querySelector('.dimension-text-value')?.value === '2222 mm'"
+            )
+            page.wait_for_function(
+                "document.querySelector('.dimension-text-item')?.dataset.parsedValueMm === '2222'"
+            )
+            assert "OCR draft: 2222 mm" in row.locator(".ocr-suggestion").inner_text()
+            assert not row.locator(".dimension-text-verified-input").is_checked()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
