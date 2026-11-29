@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const PREVIEW_MODE = window.PLANLINE_PREVIEW === true;
-const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressNextClick: false, lastSnap: null } };
+const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressNextClick: false, lastSnap: null } };
 
 function updateWorkflow(stage) {
   const order = ["upload", "analyse", "review", "draw"];
@@ -2503,6 +2503,7 @@ async function interpretDimensionForRow(input, output, button, defaultUnitOverri
 }
 
 async function applyDrawingUnitContext() {
+  const requestId = ++state.unitContextRequestId;
   const selectedUnit = $("#drawingDimensionUnit").value || null;
   const affectedRows = [...document.querySelectorAll(".dimension-text-item")].filter((row) => {
     const output = row.querySelector(".dimension-interpretation");
@@ -2533,15 +2534,18 @@ async function applyDrawingUnitContext() {
         ? interpretDimensionForRow(input, output, interpretButton, selectedUnit)
         : Promise.resolve();
     }));
+    if (requestId !== state.unitContextRequestId) return;
     renderGeometryControls();
     showNotice(
       "Drawing unit applied",
       affectedRows.length + " unitless dimension reading(s) were re-interpreted. Check each reading against the source and verify it again before reconstruction."
     );
   } finally {
-    button.textContent = previousText;
-    button.disabled = !state.result || PREVIEW_MODE;
-    renderGeometryControls();
+    if (requestId === state.unitContextRequestId) {
+      button.textContent = previousText;
+      button.disabled = !state.result || PREVIEW_MODE;
+      renderGeometryControls();
+    }
   }
 }
 
