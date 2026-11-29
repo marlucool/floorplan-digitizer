@@ -271,6 +271,37 @@
         <div id="chainResult" class="chain-result hidden" aria-live="polite"></div>
       </div>
     </details>
+
+    <details class="chain-checker dimension-network-checker" id="dimensionNetworkDetails">
+      <summary>
+        <span class="eyebrow">05 / GLOBAL DIMENSION NETWORK</span>
+        <strong>Solve linked measurements <span class="summary-hint">Advanced · named drawing points · millimetres</span></strong>
+      </summary>
+      <div class="chain-content">
+        <p class="chain-explainer">Use this when several verified dimensions refer to shared points on the drawing. Give each point a consistent name (for example A, B, C), then enter the measured span between two points. Only checked, verified dimensions are used to solve coordinates. A missing value may be proposed only when another verified route already connects its endpoints. Planline does not automatically know which detected wall corners are the same point yet.</p>
+        <label class="dimension-network-nodes">Known point IDs (optional, comma-separated)
+          <input id="dimensionGraphNodes" type="text" maxlength="8000" placeholder="A, B, C, D">
+        </label>
+        <div class="chain-segments-heading">
+          <strong>Dimension constraints</strong>
+          <button id="addDimensionConstraint" class="toolbar-button" type="button">＋ Add measurement</button>
+        </div>
+        <div id="dimensionConstraintRows" class="dimension-constraint-rows">
+          <div class="dimension-constraint-row">
+            <label>Reference <input class="constraint-id" type="text" maxlength="80" value="dim-1" placeholder="e.g. dim-1"></label>
+            <label>From point <input class="constraint-start" type="text" maxlength="80" placeholder="A"></label>
+            <label>To point <input class="constraint-end" type="text" maxlength="80" placeholder="B"></label>
+            <label>Axis <select class="constraint-axis"><option value="x">X</option><option value="y">Y</option></select></label>
+            <label>Direction <select class="constraint-direction"><option value="forward">From → To</option><option value="reverse">To → From</option></select></label>
+            <label>Length (mm) <input class="constraint-value" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 4200"></label>
+            <label class="chain-verify-label"><input class="constraint-verified" type="checkbox"> Verified</label>
+            <button class="remove-dimension-constraint toolbar-button" type="button" aria-label="Remove dimension constraint" disabled>×</button>
+          </div>
+        </div>
+        <button id="solveDimensionNetwork" class="primary-button chain-submit" type="button">Solve dimension network <span>→</span></button>
+        <div id="dimensionNetworkResult" class="chain-result hidden" aria-live="polite"></div>
+      </div>
+    </details>
     <footer><span>PLANLINE · 2D FLOOR-PLAN DIGITISATION</span><span><a href="/documentation">Documentation</a> · wall draft DXF requires review</span></footer>
   </main>
 </body>
