@@ -3191,6 +3191,90 @@ function isValidDimensionGraph(graph) {
   });
 }
 
+function importReviewedDimensionsToGraph() {
+  if (!state.result) return;
+  const regions = state.result.dimension_regions || [];
+  const rows = [...document.querySelectorAll(".dimension-text-item")];
+  const detections = new Map((state.result.detections || []).map((item) => [item.id, item]));
+  const imported = [];
+  const importedNodes = new Set();
+
+  regions.forEach((region) => {
+    const row = rows.find((item) => item.dataset.detectionId === region.id);
+    if (!row) return;
+    const textVerified = Boolean(row.querySelector(".dimension-text-verified-input")?.checked);
+    const associationVerified = Boolean(row.querySelector(".dimension-association-verified-input")?.checked);
+    const valueMm = Number(row.dataset.parsedValueMm);
+    if (!textVerified || !associationVerified || row.dataset.dimensionType !== "linear" ||
+        !Number.isFinite(valueMm) || valueMm <= 0) return;
+
+    const lineId = row.querySelector(".dimension-line-select")?.value || "";
+    const spanSelect = row.querySelector(".dimension-wall-span-select");
+    const association = region.association || {};
+    const line = (association.candidate_lines || []).find((item) => item.dimension_line_id === lineId);
+    const spanIndex = spanSelect && spanSelect.value !== "" ? Number(spanSelect.value) : -1;
+    const span = Number.isInteger(spanIndex) && spanIndex >= 0 ? line?.wall_spans?.[spanIndex] : null;
+    if (!line || !span || !Array.isArray(span.wall_ids) || span.wall_ids.length !== 2 ||
+        span.wall_ids[0] === span.wall_ids[1]) return;
+
+    const wallPoints = span.wall_ids.map((id) => {
+      const wall = detections.get(id);
+      const box = wall?.bbox;
+      if (!wall || wall.class_name !== "wall" || !box ||
+          ![box.x1, box.y1, box.x2, box.y2].every(Number.isFinite)) return null;
+      return {
+        id,
+        coordinate: line.orientation === "horizontal"
+          ? (box.x1 + box.x2) / 2
+          : (box.y1 + box.y2) / 2
+      };
+    });
+    if (wallPoints.some((point) => !point)) return;
+    wallPoints.sort((left, right) => left.coordinate - right.coordinate || left.id.localeCompare(right.id));
+    if (Math.abs(wallPoints[1].coordinate - wallPoints[0].coordinate) < 1) return;
+
+    const axis = line.orientation === "horizontal" ? "x" :
+      line.orientation === "vertical" ? "y" : null;
+    if (!axis) return;
+    const [start, end] = wallPoints;
+    importedNodes.add(start.id);
+    importedNodes.add(end.id);
+    imported.push({
+      id: "drawing-" + region.id,
+      start_node: start.id,
+      end_node: end.id,
+      axis,
+      direction: "forward",
+      value_mm: Number(valueMm.toFixed(6)),
+      verified: true
+    });
+  });
+
+  const output = $("#dimensionNetworkResult");
+  if (!imported.length) {
+    output.classList.remove("hidden");
+    output.dataset.status = "unresolved";
+    output.textContent = "No dimensions are ready to import. Interpret each value as a linear measurement, tick the transcription verification box, select its dimension line and wall span, then confirm that association.";
+    return;
+  }
+
+  const current = collectDimensionGraphForm();
+  const merged = new Map(current.constraints.map((item) => [item.id, item]));
+  imported.forEach((item) => merged.set(item.id, item));
+  const nodes = new Set(current.nodes);
+  importedNodes.forEach((node) => nodes.add(node));
+  const graph = {
+    nodes: [...nodes].sort(),
+    constraints: [...merged.values()],
+    tolerance_mm: current.tolerance_mm
+  };
+  restoreDimensionGraphForm(graph);
+  output.classList.remove("hidden");
+  output.dataset.status = "needs_review";
+  output.textContent = "Imported " + imported.length + " verified drawing dimension(s) and " +
+    importedNodes.size + " wall endpoint(s) into the global network. Review the generated point links and solve the network; these measurements still do not automatically alter CAD geometry.";
+}
+
 function restoreDimensionGraphForm(graph) {
   const value = graph && typeof graph === "object" ? graph : { nodes: [], constraints: [] };
   state.dimensionGraph = {
@@ -3372,6 +3456,7 @@ $("#dimensionConstraintRows").addEventListener("click", (event) => {
   button.closest(".dimension-constraint-row").remove();
   renumberDimensionConstraintRows();
 });
+$("#importReviewedDimensions").addEventListener("click", importReviewedDimensionsToGraph);
 $("#solveDimensionNetwork").addEventListener("click", solveDimensionNetwork);
 restoreDimensionGraphForm(state.dimensionGraph);
 
