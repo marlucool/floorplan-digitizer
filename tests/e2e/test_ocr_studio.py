@@ -6,6 +6,7 @@ import zlib
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlparse
 
 from playwright.sync_api import sync_playwright
 
@@ -167,7 +168,7 @@ def test_ocr_benchmark_shows_style_scores_and_limited_test_scope() -> None:
 
             def api_mock(route) -> None:
                 request = route.request
-                path = request.url.split("?", 1)[0]
+                path = urlparse(request.url).path
                 api_requests.append(request.method + " " + path)
                 if path == "/api/ocr/status":
                     route.fulfill(json={
