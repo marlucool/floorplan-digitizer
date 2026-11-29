@@ -2170,7 +2170,7 @@ def test_verified_ocr_crop_can_be_corrected_in_existing_dataset_sample() -> None
             verified.check()
             assert save.is_enabled()
             save.click()
-            page.wait_for_function("window.__unused === undefined && document.querySelector('.save-dimension-crop')?.textContent.includes('Saved to training-dataset')")
+            page.wait_for_function("document.querySelector('.save-dimension-crop')?.textContent.includes('Saved to training-dataset')")
             assert len(post_requests) == 1
             assert len(patch_requests) == 1
             assert patch_requests[0] == {
