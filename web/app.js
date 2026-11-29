@@ -3159,13 +3159,15 @@ function collectDimensionGraphForm() {
       };
     })
     .filter((item) => item.id || item.start_node || item.end_node || item.value_mm !== null || item.verified);
-  return { nodes, constraints };
+  const toleranceText = $("#dimensionGraphTolerance").value.trim();
+  return { nodes, constraints, tolerance_mm: toleranceText === "" ? null : Number(toleranceText) };
 }
 
 function isValidDimensionGraph(graph) {
   if (!graph || typeof graph !== "object" || Array.isArray(graph) ||
       !Array.isArray(graph.nodes) || graph.nodes.length > 1000 ||
-      !Array.isArray(graph.constraints) || graph.constraints.length > 500) return false;
+      !Array.isArray(graph.constraints) || graph.constraints.length > 500 ||
+      !Number.isFinite(Number(graph.tolerance_mm)) || Number(graph.tolerance_mm) < 0) return false;
   if (!graph.nodes.every((node) => typeof node === "string" && node.trim().length > 0 && node.length <= 80)) return false;
   if (new Set(graph.nodes.map((node) => node.trim())).size !== graph.nodes.length) return false;
   const ids = new Set();
@@ -3194,6 +3196,7 @@ function restoreDimensionGraphForm(graph) {
   };
   state.dimensionGraphResult = null;
   $("#dimensionGraphNodes").value = state.dimensionGraph.nodes.join(", ");
+  $("#dimensionGraphTolerance").value = String(Number.isFinite(Number(value.tolerance_mm)) ? value.tolerance_mm : 0.5);
   $("#dimensionConstraintRows").replaceChildren();
   if (state.dimensionGraph.constraints.length) {
     state.dimensionGraph.constraints.forEach((item) => addDimensionConstraintRow(item));
@@ -3328,12 +3331,17 @@ async function solveDimensionNetwork() {
     box.textContent = "Each point ID must be 80 characters or fewer.";
     return;
   }
+  if (graph.tolerance_mm === null || !Number.isFinite(graph.tolerance_mm) || graph.tolerance_mm < 0) {
+    box.dataset.status = "unresolved";
+    box.textContent = "Enter a non-negative consistency tolerance in millimetres.";
+    return;
+  }
   state.dimensionGraph = graph;
   try {
     const response = await fetch("/api/solve-dimension-constraints", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...graph, tolerance_mm: "0.5" })
+      body: JSON.stringify(graph)
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
