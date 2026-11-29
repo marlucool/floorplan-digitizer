@@ -1593,6 +1593,71 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             assert requests["reconstruction"]["dimensions"][1]["raw_text"] == "3000"
             assert page.locator("#geometryCount").inner_text().endswith("8 detected draft")
             assert page.locator("#undoWall").is_disabled()
+
+            # Save the unadjusted draft as a baseline, then solve a fully
+            # verified X/Y wall-face network and apply it to the detected edges.
+            with page.expect_download() as baseline_download_info:
+                page.locator("#saveProject").click()
+            baseline_download = baseline_download_info.value
+            baseline_project = json.loads(Path(baseline_download.path()).read_text())
+            page.locator("#dimensionNetworkDetails > summary").click()
+            graph_rows = page.locator(".dimension-constraint-row")
+            graph_rows.nth(0).locator(".constraint-id").fill("x-span")
+            graph_rows.nth(0).locator(".constraint-start").fill("det-001:x+")
+            graph_rows.nth(0).locator(".constraint-end").fill("det-002:x-")
+            graph_rows.nth(0).locator(".constraint-axis").select_option("x")
+            graph_rows.nth(0).locator(".constraint-value").fill("5000")
+            graph_rows.nth(0).locator(".constraint-verified").check()
+            page.locator("#addDimensionConstraint").click()
+            graph_rows = page.locator(".dimension-constraint-row")
+            graph_rows.nth(1).locator(".constraint-id").fill("y-span")
+            graph_rows.nth(1).locator(".constraint-start").fill("det-005:y+")
+            graph_rows.nth(1).locator(".constraint-end").fill("det-006:y-")
+            graph_rows.nth(1).locator(".constraint-axis").select_option("y")
+            graph_rows.nth(1).locator(".constraint-value").fill("3500")
+            graph_rows.nth(1).locator(".constraint-verified").check()
+            page.locator("#solveDimensionNetwork").click()
+            page.wait_for_selector('#dimensionNetworkResult[data-status="consistent"]')
+            apply_dimension_network = page.locator("#applyDimensionNetwork")
+            assert apply_dimension_network.is_enabled()
+            assert "Ready to translate 4 referenced wall region(s)" in page.locator("#dimensionNetworkGeometryStatus").inner_text()
+
+            apply_dimension_network.click()
+            assert page.locator("#undoDimensionNetwork").is_visible()
+            assert "Dimension network applied" in page.locator("#notice").inner_text()
+            assert page.locator("#junctionCandidateList article").count() == 0
+            assert page.locator("#openingCandidateList article").count() == 0
+
+            with page.expect_download() as adjusted_download_info:
+                page.locator("#saveProject").click()
+            adjusted_project = json.loads(Path(adjusted_download_info.value.path()).read_text())
+
+            def wall_face_coordinates(project, detection_id, axis):
+                return sorted({
+                    round(float(segment[key][axis]), 3)
+                    for segment in project["geometry"]
+                    if segment.get("source_detection_id") == detection_id
+                    for key in ("start_px", "end_px")
+                })
+
+            assert wall_face_coordinates(baseline_project, "det-002", "x") == [220.0, 230.0]
+            assert wall_face_coordinates(adjusted_project, "det-002", "x") == [260.0, 270.0]
+            assert wall_face_coordinates(baseline_project, "det-006", "y") == [250.0, 260.0]
+            assert wall_face_coordinates(adjusted_project, "det-006", "y") == [260.0, 270.0]
+            assert adjusted_project["reconstruction"]["junction_candidates"] == []
+            assert adjusted_project["reconstruction"]["opening_candidates"] == []
+            assert any("reviewer applied a fully verified" in warning
+                       for warning in adjusted_project["reconstruction"]["warnings"])
+
+            # Undo must restore all eight wall edges and the review candidates.
+            page.locator("#undoDimensionNetwork").click()
+            with page.expect_download() as undone_download_info:
+                page.locator("#saveProject").click()
+            undone_project = json.loads(Path(undone_download_info.value.path()).read_text())
+            assert undone_project["geometry"] == baseline_project["geometry"]
+            assert len(undone_project["reconstruction"]["junction_candidates"]) == 4
+            assert len(undone_project["reconstruction"]["opening_candidates"]) == 1
+            assert page.locator("#junctionCandidateList article").count() == 4
             junction_buttons = page.locator("#junctionCandidateList button")
             assert junction_buttons.count() == 4
             junction_button = junction_buttons.nth(0)
