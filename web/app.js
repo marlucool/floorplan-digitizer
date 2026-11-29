@@ -2151,6 +2151,11 @@ function renderDimensionTextReview(regions) {
     interpretation.className = "dimension-interpretation";
     interpretation.setAttribute("aria-live", "polite");
     textInput.addEventListener("input", () => {
+      // Invalidate any in-flight interpretation for the previous text. A slow
+      // response must never attach an old value to the user's edited text.
+      const requestId = Number(row.dataset.interpretationRequestId) || 0;
+      row.dataset.interpretationRequestId = String(requestId + 1);
+      interpretButton.textContent = "Interpret dimension";
       interpretButton.disabled = !textInput.value.trim();
       interpretation.textContent = "";
       delete row.dataset.parsedValueMm;
@@ -2419,6 +2424,14 @@ function showOcrSuggestion(row, prediction) {
 async function interpretDimensionForRow(input, output, button) {
   const text = input.value.trim();
   if (!text) return;
+  const row = input.closest(".dimension-text-item");
+  const requestId = (Number(row?.dataset.interpretationRequestId) || 0) + 1;
+  if (row) row.dataset.interpretationRequestId = String(requestId);
+  const isCurrentRequest = () => Boolean(
+    row?.isConnected &&
+    row.dataset.interpretationRequestId === String(requestId) &&
+    input.value.trim() === text
+  );
   const originalText = button.textContent;
   button.disabled = true;
   button.textContent = "Interpreting…";
@@ -2430,12 +2443,12 @@ async function interpretDimensionForRow(input, output, button) {
       body: JSON.stringify({ text })
     });
     const result = await response.json().catch(() => ({}));
+    if (!isCurrentRequest()) return;
     if (!response.ok) throw new Error(result.detail || "Dimension interpretation failed.");
-    const row = input.closest(".dimension-text-item");
-    if (result.status === "parsed" && result.dimension_type === "linear" && row) {
+    if (result.status === "parsed" && result.dimension_type === "linear") {
       row.dataset.parsedValueMm = result.value_mm;
       row.dataset.dimensionType = result.dimension_type;
-    } else if (row) {
+    } else {
       delete row.dataset.parsedValueMm;
       delete row.dataset.dimensionType;
     }
@@ -2453,12 +2466,16 @@ async function interpretDimensionForRow(input, output, button) {
     }
     output.dataset.status = result.status;
   } catch (error) {
+    if (!isCurrentRequest()) return;
     output.textContent = "Could not interpret dimension: " + (error.message || "Local API unavailable.");
     output.dataset.status = "error";
   } finally {
-    button.textContent = originalText;
-    button.disabled = !input.value.trim();
-    renderGeometryControls();
+    // An older request must not re-enable or relabel a newer request's button.
+    if (isCurrentRequest()) {
+      button.textContent = originalText;
+      button.disabled = !input.value.trim();
+      renderGeometryControls();
+    }
   }
 }
 
