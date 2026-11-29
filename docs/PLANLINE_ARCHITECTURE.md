@@ -10,7 +10,7 @@ The central rule is:
 
 A dimension that is unreadable, unassociated, contradictory, or insufficient to constrain geometry must remain unresolved and be presented for review.
 
-## Implemented application state (reviewed 2026-11-28)
+## Implemented application state (reviewed 2026-11-29)
 
 Planline is no longer just a detector preview. The current application is a **local-first drawing review and OCR workbench**, with manual geometry authoring and conservative dimension-analysis tools. The implemented features below are distinct from the future goal of automatic, measured CAD reconstruction.
 
@@ -21,7 +21,7 @@ Planline is no longer just a detector preview. The current application is a **lo
 - The current YOLO detector proposes three classes: `wall`, `dimension_line` and `dimension_value`. These are candidate regions, not verified semantic geometry.
 - The Drawing workspace shows the source preview, detector boxes, class counts, detector scores, confidence-threshold filtering, class filtering, selected-box highlighting, zoom/fit controls and a scrollable zoomed view.
 - Brightness and contrast preparation is bounded and non-geometric. It preserves source dimensions and coordinates; it does not deskew, dewarp, crop or correct local scan distortion.
-- Full-frame inference currently uses `imgsz=640`. Overlapping high-resolution tiling is still a benchmark item, not an enabled feature. Small text and thin strokes can be lost when large sheets are resized.
+- Images with a maximum edge at or below 1,800 px use the single full-page inference path (`imgsz=640`). Larger images use overlapping 1,280 px tiles with 256 px overlap (`imgsz=960`), map detections back to source coordinates and suppress same-class overlap duplicates. The tile count is capped at 64; larger jobs fall back to bounded full-page inference. This is implemented, but its recall, duplicate rate and runtime still need evaluation on representative real scans.
 
 ### Dimension review, OCR and association
 
