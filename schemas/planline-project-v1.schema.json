@@ -1028,6 +1028,110 @@
           "maximum": 1000000
         }
       }
+    },
+    "dimension_network_adjustment": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "geometry_before",
+            "previous_junction_candidates",
+            "previous_opening_candidates",
+            "previous_warnings",
+            "applied_signature"
+          ],
+          "properties": {
+            "geometry_before": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 2000,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "start_px",
+                  "end_px"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "start_px": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    }
+                  },
+                  "end_px": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "previous_junction_candidates": {
+              "type": "array",
+              "maxItems": 4000,
+              "items": {
+                "type": "object"
+              }
+            },
+            "previous_opening_candidates": {
+              "type": "array",
+              "maxItems": 4000,
+              "items": {
+                "type": "object"
+              }
+            },
+            "previous_warnings": {
+              "type": "array",
+              "maxItems": 200,
+              "items": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            },
+            "applied_signature": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000000
+            }
+          }
+        }
+      ]
     }
   }
 }
