@@ -661,9 +661,9 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             page.locator("#dimensionNetworkDetails > summary").click()
             page.locator("#importReviewedDimensions").click()
             assert page.locator(".dimension-constraint-row").count() == 1
-            assert page.locator(".constraint-id").input_value() == "drawing-det-004"
-            assert page.locator(".constraint-start").input_value() == "det-001:x+"
-            assert page.locator(".constraint-end").input_value() == "det-003:x-"
+            assert page.locator(".constraint-id").first.input_value() == "drawing-det-004"
+            assert page.locator(".constraint-start").first.input_value() == "det-001:x+"
+            assert page.locator(".constraint-end").first.input_value() == "det-003:x-"
             assert page.locator(".constraint-axis").input_value() == "x"
             assert page.locator(".constraint-value").input_value() == "2685"
             assert page.locator(".constraint-verified").is_checked()
