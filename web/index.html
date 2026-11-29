@@ -279,9 +279,14 @@
       </summary>
       <div class="chain-content">
         <p class="chain-explainer">Use this when several verified dimensions refer to shared points on the drawing. Give each point a consistent name (for example A, B, C), then enter the measured span between two points. Only checked, verified dimensions are used to solve coordinates. A missing value may be proposed only when another verified route already connects its endpoints. Planline does not automatically know which detected wall corners are the same point yet.</p>
-        <label class="dimension-network-nodes">Known point IDs (optional, comma-separated)
-          <input id="dimensionGraphNodes" type="text" maxlength="8000" placeholder="A, B, C, D">
-        </label>
+        <div class="dimension-network-settings">
+          <label class="dimension-network-nodes">Known point IDs (optional, comma-separated)
+            <input id="dimensionGraphNodes" type="text" maxlength="8000" placeholder="A, B, C, D">
+          </label>
+          <label class="dimension-network-tolerance">Consistency tolerance (mm)
+            <input id="dimensionGraphTolerance" type="number" min="0" step="any" value="0.5" inputmode="decimal">
+          </label>
+        </div>
         <div class="chain-segments-heading">
           <strong>Dimension constraints</strong>
           <button id="addDimensionConstraint" class="toolbar-button" type="button">＋ Add measurement</button>
