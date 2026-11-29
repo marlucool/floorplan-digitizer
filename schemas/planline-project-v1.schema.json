@@ -922,7 +922,8 @@
       "additionalProperties": false,
       "required": [
         "nodes",
-        "constraints"
+        "constraints",
+        "tolerance_mm"
       ],
       "properties": {
         "nodes": {
@@ -989,6 +990,10 @@
               }
             }
           }
+        },
+        "tolerance_mm": {
+          "type": "number",
+          "minimum": 0
         }
       }
     }
