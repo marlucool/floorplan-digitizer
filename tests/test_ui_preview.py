@@ -73,8 +73,8 @@ def test_preview_contains_every_workspace_and_uses_one_stylesheet(tmp_path: Path
     assert ".documentation-toc{font-size:13px" in stylesheet
     assert ".documentation-file-name strong{font-size:13px" in stylesheet
     assert "--app-accent:#a9cda3" in stylesheet
-    assert len(re.findall(r"(?m)^:root\\s*\\{", stylesheet)) == 1
-    assert len(re.findall(r'(?m)^html\\[data-theme="light"\\]\\s*\\{', stylesheet)) == 1
+    assert len(re.findall(r"(?m)^:root\s*\{", stylesheet)) == 1
+    assert len(re.findall(r'(?m)^html\[data-theme="light"\]\s*\{', stylesheet)) == 1
     assert "--panel-raised:var(--app-panel-raised)" in stylesheet
     assert "--panel-soft:var(--app-panel-soft)" in stylesheet
     assert ".dashboard-workspaces{display:grid" in stylesheet
