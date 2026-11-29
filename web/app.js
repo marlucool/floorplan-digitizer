@@ -1172,6 +1172,11 @@ function renderGeometryControls() {
     $("#geometryStatus").textContent = "No wall geometry yet. Generate a measured draft from confirmed dimensions or draw walls manually.";
   }
   const selectedWall = geometry.segments.find((segment) => segment.id === geometry.selectedId);
+  const derivedScales = getVerifiedDimensionAxisScales();
+  const hasConfirmedAxisScale = Boolean(
+    (state.reconstruction?.scale?.pixels_per_mm_x && state.reconstruction?.scale?.pixels_per_mm_y) ||
+    (derivedScales.x && derivedScales.y)
+  );
   if (selectedWall) {
     const dx = selectedWall.end_px.x - selectedWall.start_px.x;
     const dy = selectedWall.end_px.y - selectedWall.start_px.y;
@@ -1179,7 +1184,7 @@ function renderGeometryControls() {
     const lengthMm = getSegmentLengthMm(selectedWall);
     $("#wallLength").textContent = Number.isFinite(lengthMm)
       ? (lengthMm / 1000).toFixed(3) + " m (" +
-        (state.reconstruction ? "axis-corrected confirmed-dimension draft scale; review required" : "user-supplied scale; not verified") + ")"
+        (hasConfirmedAxisScale ? "confirmed-dimension X/Y scales; review required" : "user-supplied scale; not verified") + ")"
       : lengthPx.toFixed(1) + " px · apply calibration for metric length";
   } else {
     $("#wallLength").textContent = "Select a wall to view its length.";
