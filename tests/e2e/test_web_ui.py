@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import struct
 import threading
 import time
@@ -408,7 +409,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
                     len(constraints) == 2 and
                     axes == {"x", "y"} and
                     all(item.get("verified") is True for item in constraints) and
-                    all(re.fullmatch(r"det-\\d{3}:[xy][+-]", node)
+                    all(re.fullmatch(r"det-\d{3}:[xy][+-]", node)
                         for item in constraints
                         for node in (item.get("start_node", ""), item.get("end_node", "")))
                 )
