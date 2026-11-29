@@ -649,7 +649,11 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             # endpoint at (50, 50), so drag from its actual snapped position.
             page.mouse.move(room_box["x"] + 50, room_box["y"] + 50)
             page.mouse.down()
+            drag_state = page.evaluate("({ mode: state.geometry.mode, selectedRoomId: state.geometry.selectedRoomId, drag: state.geometry.drag })")
+            assert drag_state["drag"] and drag_state["drag"].get("roomId"), f"Room corner drag did not start: {drag_state}"
             page.mouse.move(room_box["x"] + 80, room_box["y"] + 60, steps=10)
+            moved_during_drag = page.evaluate("state.geometry.rooms[0].vertices_px[0]")
+            assert moved_during_drag["x"] != 50 or moved_during_drag["y"] != 50, f"Room corner did not move while dragging: {moved_during_drag}"
             # Move clearly outside the 10 px endpoint snap radius.
             page.mouse.up()
             page.wait_for_timeout(100)
