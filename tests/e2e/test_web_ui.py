@@ -400,9 +400,11 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             dimension_graph_request: dict[str, object] = {}
 
             def solve_dimension_graph(route) -> None:
-                dimension_graph_request.update(json.loads(route.request.post_data or "{}"))
+                request = json.loads(route.request.post_data or "{}")
+                dimension_graph_request.update(request)
+                has_missing_span = len(request.get("constraints", [])) > 1
                 route.fulfill(json={
-                    "status": "needs_review",
+                    "status": "needs_review" if has_missing_span else "consistent",
                     "axes": {
                         "x": {
                             "status": "consistent",
@@ -418,10 +420,10 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
                             "unverified_constraint_ids": [],
                         },
                         "y": {
-                            "status": "needs_review",
+                            "status": "consistent",
                             "coordinates_mm_relative": {},
-                            "components": [{"id": "y-001", "nodes": ["det-001:x+", "det-003:x-"]}],
-                            "underconstrained": True,
+                            "components": [],
+                            "underconstrained": False,
                             "conflicts": [],
                             "proposals": [],
                             "unresolved_constraint_ids": [],
@@ -431,7 +433,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
                     "conflicts": [],
                     "unresolved_constraint_ids": [],
                     "unverified_constraint_ids": [],
-                    "underconstrained_axes": ["y"],
+                    "underconstrained_axes": [],
                     "proposals": [{
                         "constraint_id": "missing-span",
                         "axis": "x",
@@ -439,11 +441,11 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
                         "end_node": "det-003:x-",
                         "candidate_value_mm": "2685",
                         "supporting_constraint_ids": ["drawing-det-004"],
-                        "available": True,
+                        "available": has_missing_span,
                         "requires_confirmation": True,
                         "reason": "Independent verified path.",
-                    }],
-                    "available_proposal_count": 1,
+                    }] if has_missing_span else [],
+                    "available_proposal_count": 1 if has_missing_span else 0,
                     "tolerance_mm": "0.5",
                     "geometry_modified": False,
                     "all_proposals_require_confirmation": True,
