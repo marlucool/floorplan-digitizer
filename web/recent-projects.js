@@ -15,8 +15,8 @@
     }
   }
   function record(fileName, sourceName) {
-    const safeFileName = String(fileName || "").replace(/[\\/\\0-\\x1f]/g, "").slice(0, 120);
-    const safeSourceName = String(sourceName || "").replace(/[\\/\\0-\\x1f]/g, "").slice(0, 160);
+    const safeFileName = String(fileName || "").replace(/[\\/]/g, "").replace(/[\\u0000-\\u001f]/g, "").slice(0, 120);
+    const safeSourceName = String(sourceName || "").replace(/[\\/]/g, "").replace(/[\\u0000-\\u001f]/g, "").slice(0, 160);
     if (!safeFileName || !safeSourceName) return;
     const next = [{ fileName: safeFileName, sourceName: safeSourceName, openedAt: new Date().toISOString() },
       ...read().filter(item => item.fileName !== safeFileName)];
@@ -28,5 +28,40 @@
   function clear() {
     try { localStorage.removeItem(STORAGE_KEY); } catch (_) { /* Ignore unavailable storage. */ }
   }
-  window.PlanlineRecentProjects = { read, record, clear };
+  function openDatabase() {
+    return new Promise((resolve, reject) => {
+      if (!("indexedDB" in window)) return reject(new Error("This browser cannot hand the selected project to the drawing workspace."));
+      const request = indexedDB.open("planline-project-handoff", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore("pending");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("Could not prepare the project handoff."));
+    });
+  }
+  async function queueFile(file) {
+    const db = await openDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction("pending", "readwrite");
+      transaction.objectStore("pending").put(file, "project");
+      transaction.oncomplete = () => { db.close(); resolve(); };
+      transaction.onerror = () => { db.close(); reject(transaction.error || new Error("Could not prepare the selected project.")); };
+      transaction.onabort = () => { db.close(); reject(transaction.error || new Error("Project handoff was cancelled.")); };
+    });
+  }
+  async function takeQueuedFile() {
+    const db = await openDatabase();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction("pending", "readwrite");
+      const store = transaction.objectStore("pending");
+      const request = store.get("project");
+      let file = null;
+      request.onsuccess = () => {
+        file = request.result || null;
+        store.delete("project");
+      };
+      transaction.oncomplete = () => { db.close(); resolve(file); };
+      transaction.onerror = () => { db.close(); reject(transaction.error || new Error("Could not restore the selected project.")); };
+      transaction.onabort = () => { db.close(); reject(transaction.error || new Error("Project restore was cancelled.")); };
+    });
+  }
+  window.PlanlineRecentProjects = { read, record, clear, queueFile, takeQueuedFile };
 })();
