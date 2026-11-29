@@ -1432,6 +1432,20 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
                         "geometry_modified":False,
                         "all_proposals_require_confirmation":True
                     })
+                elif path=="/api/dwg-capability":
+                    route.fulfill(json={
+                        "available":True,
+                        "converter":"ODA File Converter",
+                        "target_version":"R2018",
+                        "message":"DWG export ready."
+                    })
+                elif path=="/api/export-dwg":
+                    requests["dwg"]=json.loads(request.post_data or "{}")
+                    route.fulfill(
+                        body=b"AC1032\\nFAKE-DWG-CONTENT",
+                        headers={"Content-Type":"application/acad",
+                                 "Content-Disposition":'attachment; filename="survey.dwg"'}
+                    )
                 elif path=="/api/export-dxf":
                     requests["dxf"]=json.loads(request.post_data or "{}")
                     route.fulfill(
@@ -1545,6 +1559,11 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             assert len(requests["dxf"]["openings"]) == 1
             assert requests["dxf"]["openings"][0]["opening_type"] == "door"
             assert requests["dxf"]["openings"][0]["source_detection_ids"] == ["det-001", "det-002"]
+            with page.expect_download() as dwg_download_info:
+                page.locator("#exportDwg").click()
+            assert dwg_download_info.value.suggested_filename == "survey.dwg"
+            assert requests["dwg"]["segments"] == requests["dxf"]["segments"]
+            assert requests["dwg"]["dimensions"] == requests["dxf"]["dimensions"]
 
             with page.expect_download() as review_download_info:
                 page.locator("#exportReview").click()
