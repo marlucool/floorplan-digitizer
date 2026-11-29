@@ -652,7 +652,7 @@
       });
       state.dataset = result.dataset; renderDataset();
       const split = result.splits.sample_counts;
-      message(`Splits built: train ${split.train}, validation ${split.validation}, test ${split.test}. No shared source/writer groups cross splits.`, "success");
+      message(`Splits built: train ${split.train}, validation ${split.validation}, test ${split.test}. Shared source, writer and identical crop-image groups stay together.`, "success");
     } catch (error) { message(error.message, "error"); }
     finally { setBusy(false); }
   });
