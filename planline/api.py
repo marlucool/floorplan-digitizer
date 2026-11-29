@@ -27,7 +27,11 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
-from ezdxf.addons import odafc
+
+try:
+    from ezdxf.addons import odafc
+except ImportError:  # The optional converter is absent in lightweight test/runtime installs.
+    odafc = None
 
 from . import __version__, updater
 
@@ -485,7 +489,7 @@ def export_manual_geometry_dxf_endpoint(
 def dwg_capability() -> dict[str, Any]:
     """Report whether the optional ODA File Converter is available locally."""
     try:
-        available = bool(odafc.is_installed())
+        available = bool(odafc and odafc.is_installed())
     except Exception:
         available = False
     return {
@@ -505,7 +509,7 @@ def export_manual_geometry_dwg_endpoint(
     request: ManualGeometryDXFRequest,
 ) -> Response:
     """Convert the same reviewed, layered DXF output to an R2018 DWG when ODA is installed."""
-    if not odafc.is_installed():
+    if odafc is None or not odafc.is_installed():
         raise HTTPException(
             status_code=503,
             detail="ODA File Converter is not installed. Export DXF instead or install the optional converter.",
