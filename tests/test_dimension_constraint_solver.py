@@ -1,0 +1,181 @@
+from __future__ import annotations
+
+from decimal import Decimal
+
+import pytest
+from fastapi.testclient import TestClient
+
+from planline import api
+from planline.constraint_solver import (
+    DimensionConstraintGraphRequest,
+    solve_dimension_constraints,
+)
+
+
+def constraint(
+    identifier: str,
+    start: str,
+    end: str,
+    value: str | None,
+    *,
+    axis: str = "x",
+    verified: bool = True,
+    direction: str = "forward",
+) -> dict:
+    return {
+        "id": identifier,
+        "start_node": start,
+        "end_node": end,
+        "axis": axis,
+        "value_mm": value,
+        "verified": verified,
+        "direction": direction,
+    }
+
+
+def test_solves_consistent_chains_and_overall_dimension_as_one_graph():
+    request = DimensionConstraintGraphRequest(
+        constraints=[
+            constraint("ab", "A", "B", "3000"),
+            constraint("bc", "B", "C", "4500"),
+            constraint("cd", "C", "D", "2500"),
+            constraint("ad", "A", "D", "10000"),
+        ]
+    )
+
+    result = solve_dimension_constraints(request)
+
+    assert result["status"] == "consistent"
+    assert result["axes"]["x"]["coordinates_mm_relative"] == {
+        "A": "0", "B": "3000", "C": "7500", "D": "10000"
+    }
+    assert result["conflicts"] == []
+    assert result["geometry_modified"] is False
+
+
+def test_reports_conflicting_overall_measurement_with_cycle_residual():
+    request = DimensionConstraintGraphRequest(
+        constraints=[
+            constraint("ab", "A", "B", "3000"),
+            constraint("bc", "B", "C", "4500"),
+            constraint("ac", "A", "C", "8000"),
+        ]
+    )
+
+    result = solve_dimension_constraints(request)
+
+    assert result["status"] == "contradiction"
+    assert result["axes"]["x"]["conflicts"]
+    conflict = result["axes"]["x"]["conflicts"][0]
+    assert Decimal(conflict["absolute_residual_mm"]) == Decimal("500")
+
+
+def test_proposes_one_missing_span_only_when_an_independent_path_connects_its_ends():
+    request = DimensionConstraintGraphRequest(
+        constraints=[
+            constraint("ab", "A", "B", None, verified=False),
+            constraint("ac", "A", "C", "7500"),
+            constraint("bc", "B", "C", "4500", direction="forward"),
+        ]
+    )
+
+    result = solve_dimension_constraints(request)
+
+    proposal = next(item for item in result["proposals"] if item["constraint_id"] == "ab")
+    assert result["status"] == "needs_review"
+    assert proposal["available"] is True
+    assert proposal["candidate_value_mm"] == "3000"
+    assert proposal["requires_confirmation"] is True
+
+
+def test_does_not_use_unverified_numeric_measurement_to_place_nodes():
+    request = DimensionConstraintGraphRequest(
+        constraints=[
+            constraint("ab", "A", "B", "3000", verified=False),
+        ]
+    )
+
+    result = solve_dimension_constraints(request)
+
+    assert result["status"] == "needs_review"
+    assert result["axes"]["x"]["coordinates_mm_relative"] == {}
+    assert result["unresolved_constraint_ids"] == ["ab"]
+    assert result["unverified_constraint_ids"] == ["ab"]
+    assert result["underconstrained_axes"] == ["x"]
+
+
+def test_reports_disconnected_components_as_underconstrained():
+    request = DimensionConstraintGraphRequest(
+        constraints=[
+            constraint("ab", "A", "B", "3000"),
+            constraint("cd", "C", "D", "4000"),
+        ]
+    )
+
+    result = solve_dimension_constraints(request)
+
+    assert result["status"] == "needs_review"
+    assert result["axes"]["x"]["underconstrained"] is True
+    assert result["axes"]["x"]["components"] == [
+        {"id": "x-001", "nodes": ["A", "B"]},
+        {"id": "x-002", "nodes": ["C", "D"]},
+    ]
+
+
+def test_solves_x_and_y_coordinates_independently_and_respects_direction():
+    request = DimensionConstraintGraphRequest(
+        nodes=["A", "B", "C"],
+        constraints=[
+            constraint("x1", "A", "B", "3000", axis="x"),
+            constraint("x2", "B", "C", "2000", axis="x", direction="reverse"),
+            constraint("y1", "A", "C", "4000", axis="y"),
+        ]
+    )
+
+    result = solve_dimension_constraints(request)
+
+    assert result["axes"]["x"]["coordinates_mm_relative"] == {
+        "A": "0", "B": "3000", "C": "1000"
+    }
+    assert result["axes"]["y"]["coordinates_mm_relative"] == {"A": "0", "C": "4000"}
+    assert result["status"] == "needs_review"
+    assert result["underconstrained_axes"] == ["y"]
+
+
+def test_api_endpoint_returns_graph_diagnostics_without_touching_drawing_geometry():
+    response = TestClient(api.app).post(
+        "/api/solve-dimension-constraints",
+        json={
+            "constraints": [
+                constraint("ab", "A", "B", "3000"),
+                constraint("bc", "B", "C", "4500"),
+                constraint("ac", "A", "C", "7500"),
+            ]
+        },
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "consistent"
+    assert payload["geometry_modified"] is False
+    assert payload["available_proposal_count"] == 0
+
+
+@pytest.mark.parametrize(
+    "constraints",
+    [
+        [constraint("bad", "A", "A", "1000")],
+        [constraint("bad", "A", "B", "0")],
+        [constraint("bad", "A", "B", None, verified=True)],
+        [
+            constraint("same", "A", "B", "1000"),
+            constraint("same", "B", "C", "2000"),
+        ],
+    ],
+)
+def test_rejects_invalid_constraint_graphs(constraints):
+    request = TestClient(api.app).post(
+        "/api/solve-dimension-constraints",
+        json={"constraints": constraints},
+    )
+    assert request.status_code == 422

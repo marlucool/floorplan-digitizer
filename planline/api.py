@@ -31,6 +31,7 @@ from . import __version__, updater
 
 from .association import associate_dimensions
 from .constraints import DimensionChainRequest, validate_dimension_chain
+from .constraint_solver import DimensionConstraintGraphRequest, solve_dimension_constraints
 from .dxf_export import ManualGeometryDXFRequest, export_manual_geometry_dxf
 from .dimensions import interpret_dimension_text
 from .detection import detect_regions
@@ -443,6 +444,14 @@ def validate_dimension_chain_endpoint(
 ) -> dict[str, object]:
     """Check a manually supplied dimension chain; this route does not run OCR."""
     return validate_dimension_chain(request)
+
+
+@app.post("/api/solve-dimension-constraints")
+def solve_dimension_constraints_endpoint(
+    request: DimensionConstraintGraphRequest,
+) -> dict[str, Any]:
+    """Solve a graph of explicitly reviewed dimensions without editing geometry."""
+    return solve_dimension_constraints(request)
 
 
 @app.post("/api/reconstruct-wall-draft")

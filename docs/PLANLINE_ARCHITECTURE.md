@@ -51,7 +51,7 @@ Planline is no longer just a detector preview. The current application is a **lo
 
 ### Explicitly not implemented
 
-The following remain future engineering work: reliable real-scan detector performance; tiled inference; reversible deskew/dewarp; automatic full-sheet OCR; automatic acceptance of text-to-line or line-to-span associations; a global metric constraint solver; joining wall faces into consistent junctions; room, door and window reconstruction; diagonal/non-orthogonal wall handling; and validated, verified measured CAD export. The current wall-edge draft is an intermediate, reviewable output, not an end-to-end automatic CAD pipeline.
+The following remain future engineering work: reliable real-scan detector performance and held-out tiled-inference evaluation; reversible deskew/dewarp; automatic full-sheet OCR; automatic acceptance of text-to-line or line-to-span associations; integration of endpoint identities and reviewed wall associations with the global constraint API; joining wall faces into consistent junctions; room, door and window reconstruction; diagonal/non-orthogonal wall handling; and validated, verified measured CAD export. The current wall-edge draft and constraint API are intermediate, reviewable components, not an end-to-end automatic CAD pipeline.
 
 A real-weight detector smoke test on representative older scans is still outstanding. API tests use a fake detector and therefore do not establish model accuracy. Browser automation covers key drawing, overlay, export and narrow-viewport behaviour; manual visual inspection across real scans and PDF cases remains outstanding.
 
@@ -106,7 +106,7 @@ Do not attach a number to the nearest wall by distance alone. Store candidate as
 
 ### 5. Solve metric geometry as a constraint problem — partial validators implemented
 
-The current application ranks dimension-value → dimension-line → wall-span candidates, preselects the global best match, and derives a candidate scale from a manually confirmed text/association pair. It also retains a manual dimension-chain arithmetic checker and a review-only comparison between a user-supplied scale and an explicitly supplied wall dimension. A global graph solver that propagates verified dimensions through identified geometric entities is not implemented. The future solver should treat each verified dimension as a constraint on a span between identified endpoints or references, use independent dimensions to detect contradictions, and estimate only genuinely shared calibration parameters.
+The current application ranks dimension-value → dimension-line → wall-span candidates, preselects the global best match, and derives a candidate scale from a manually confirmed text/association pair. It retains the single-chain arithmetic checker and the review-only comparison between a user-supplied scale and an explicitly supplied wall dimension. A first endpoint-based graph solver is now available at `POST /api/solve-dimension-constraints`. Each constraint names two endpoints, an axis (`x` or `y`), a direction, a millimetre value and an explicit verification flag. Only verified measurements contribute to the coordinate graph. The solver propagates relative coordinates, checks closed cycles for residuals above the supplied tolerance, reports disconnected components, and proposes a missing span only when an independent verified path already connects its endpoints. Callers can provide a complete `nodes` inventory to reveal points whose X or Y coordinate is still unconstrained. The result never mutates drawing geometry; all proposals require confirmation. This solver is not yet wired to automatically generated wall-junction identities or dimension associations, so node and measurement references must be supplied by the caller.
 
 Important safeguards:
 
@@ -309,13 +309,13 @@ A clean dataset-quality report is only a data-hygiene check. It does not prove t
 ### Next engineering priorities
 
 - [ ] Run the real detector weights against representative older scans and record per-class precision/recall.
-- [ ] Compare full-frame YOLO inference with overlapping multi-scale tiles on a held-out scan set before changing defaults.
+- [ ] Benchmark full-page and tiled YOLO inference on held-out real scans; measure small-dimension recall, duplicate rate and tile-inference cost.
 - [ ] Audit the legacy digit classifier on held-out scans; do not integrate integer-only output as dimension OCR.
 - [ ] Improve OCR evaluation coverage for faint, rotated, handwritten and overlapping complete dimension strings.
 - [ ] Validate source-/writer-group separation across all OCR import and training paths; keep the test split untouched during model selection.
 - [ ] Evaluate association top-1 accuracy, ambiguity rejection and reviewer correction rate on annotated real plans.
 - [ ] Introduce a typed intermediate representation for detections, OCR observations, associations, constraints and provenance.
-- [ ] Implement a global constraint solver that can identify under-constrained, over-constrained and inconsistent dimension systems without inventing measurements.
+- [x] Implement the first endpoint-based graph solver for verified X/Y distance constraints, cycle contradictions, disconnected components and confirmation-gated missing-span proposals.\n- [ ] Connect graph nodes and constraint edges to reviewed dimension-to-wall associations and detected wall junctions; then propagate solved coordinates into editable geometry.
 - [ ] Benchmark reversible deskew/dewarp and map transformed detections back to original source coordinates.
 - [ ] Reconstruct wall/opening topology from reviewed source evidence and verified constraints; do not infer closure solely to make polygons valid.
 - [ ] Extend the wall-face draft into connected wall topology with validated junctions, rooms and openings; retain unit/layer/provenance validation before any certified measured export.
