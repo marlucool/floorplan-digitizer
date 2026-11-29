@@ -3831,6 +3831,27 @@ function buildDimensionNetworkGeometryPlan() {
         !Number.isFinite(Number(item.value_mm)) || Number(item.value_mm) <= 0)) {
     return reject("Every dimension constraint must contain a positive, verified measurement.");
   }
+  const scaleConsistencyTolerance = Math.max(0.5, Number(currentGraph.tolerance_mm) || 0);
+  for (const measurement of (state.reconstruction.measurements || [])) {
+    const axis = measurement.axis;
+    const wallIds = measurement.wall_ids || [];
+    if (!["x", "y"].includes(axis) || wallIds.length !== 2) continue;
+    const expectedNodes = new Set(axis === "x"
+      ? [wallIds[0] + ":x+", wallIds[1] + ":x-"]
+      : [wallIds[0] + ":y+", wallIds[1] + ":y-"]);
+    const linkedConstraint = currentGraph.constraints.find((constraint) =>
+      constraint.axis === axis &&
+      new Set([constraint.start_node, constraint.end_node]).size === 2 &&
+      [constraint.start_node, constraint.end_node].every((node) => expectedNodes.has(node))
+    );
+    if (linkedConstraint &&
+        Math.abs(Number(linkedConstraint.value_mm) - Number(measurement.value_mm)) > scaleConsistencyTolerance) {
+      return reject(
+        "Constraint " + linkedConstraint.id + " conflicts with confirmed drawing dimension " +
+        measurement.detection_id + " (" + measurement.value_mm + " mm). Resolve the discrepancy before moving the wall draft."
+      );
+    }
+  }
   if (state.geometry.segments.length === 0 ||
       state.geometry.segments.some((segment) => segment.created_by_reconstruction !== true)) {
     return reject("Apply is available only to a draft containing detected wall-face geometry and no manually drawn wall segments.");
