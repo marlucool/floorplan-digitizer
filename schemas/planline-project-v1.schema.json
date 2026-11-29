@@ -943,8 +943,12 @@
             "type": "object",
             "additionalProperties": false,
             "required": [
+              "id",
+              "start_node",
+              "end_node",
               "axis",
               "direction",
+              "value_mm",
               "verified"
             ],
             "properties": {
@@ -988,7 +992,29 @@
               "verified": {
                 "type": "boolean"
               }
-            }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "verified": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "verified"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "value_mm": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    }
+                  }
+                }
+              }
+            ]
           }
         },
         "tolerance_mm": {
