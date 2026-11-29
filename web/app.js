@@ -2174,6 +2174,7 @@ function renderDimensionTextReview(regions) {
       interpretation.textContent = "";
       delete row.dataset.parsedValueMm;
       delete row.dataset.dimensionType;
+      delete row.dataset.dimensionUnitAssumed;
       verifiedInput.checked = false;
       refreshWallDimensionOptions();
       updateDatasetCaptureButtons();
