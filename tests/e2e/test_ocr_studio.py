@@ -156,7 +156,6 @@ def test_ocr_benchmark_shows_style_scores_and_limited_test_scope() -> None:
         ],
     }
 
-    handler_partial = partial(QuietHandler, directory=str(web_dir))
     try:
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True)
