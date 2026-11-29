@@ -303,3 +303,22 @@ def test_dxf_rejects_invalid_reviewed_dimension_annotation() -> None:
                 "source_detection_id": "det-004",
             }],
         )
+
+
+def test_dxf_requires_metric_scale_for_reviewed_dimension_annotations() -> None:
+    with pytest.raises(ValidationError, match="require a metric scale"):
+        sample_request(
+            pixels_per_mm=None,
+            segments=[],
+            rooms=[],
+            dimensions=[{
+                "id": "dimension-det-004",
+                "label": "2685 mm",
+                "value_mm": 2685,
+                "axis": "x",
+                "start_px": {"x": 110, "y": 15},
+                "end_px": {"x": 190, "y": 15},
+                "label_px": {"x": 150, "y": 30},
+                "source_detection_id": "det-004",
+            }],
+        )
