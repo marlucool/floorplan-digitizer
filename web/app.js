@@ -580,8 +580,11 @@ function getSegmentLengthMm(segment) {
   if (!segment) return null;
   const dx = segment.end_px.x - segment.start_px.x;
   const dy = segment.end_px.y - segment.start_px.y;
-  const scaleX = state.reconstruction?.scale?.pixels_per_mm_x;
-  const scaleY = state.reconstruction?.scale?.pixels_per_mm_y;
+  // Confirmed dimension matches remain a valid scale reference even when the
+  // user clears generated wall geometry and continues with manual linework.
+  const derivedScales = getVerifiedDimensionAxisScales();
+  const scaleX = state.reconstruction?.scale?.pixels_per_mm_x || derivedScales.x;
+  const scaleY = state.reconstruction?.scale?.pixels_per_mm_y || derivedScales.y;
   if (Number.isFinite(scaleX) && scaleX > 0 && Number.isFinite(scaleY) && scaleY > 0) {
     // Apply the independent axis transforms before measuring diagonal geometry.
     return Math.hypot(dx / scaleX, dy / scaleY);
@@ -1169,6 +1172,11 @@ function renderGeometryControls() {
     $("#geometryStatus").textContent = "No wall geometry yet. Generate a measured draft from confirmed dimensions or draw walls manually.";
   }
   const selectedWall = geometry.segments.find((segment) => segment.id === geometry.selectedId);
+  const derivedScales = getVerifiedDimensionAxisScales();
+  const hasConfirmedAxisScale = Boolean(
+    (state.reconstruction?.scale?.pixels_per_mm_x && state.reconstruction?.scale?.pixels_per_mm_y) ||
+    (derivedScales.x && derivedScales.y)
+  );
   if (selectedWall) {
     const dx = selectedWall.end_px.x - selectedWall.start_px.x;
     const dy = selectedWall.end_px.y - selectedWall.start_px.y;
@@ -1176,7 +1184,7 @@ function renderGeometryControls() {
     const lengthMm = getSegmentLengthMm(selectedWall);
     $("#wallLength").textContent = Number.isFinite(lengthMm)
       ? (lengthMm / 1000).toFixed(3) + " m (" +
-        (state.reconstruction ? "axis-corrected confirmed-dimension draft scale; review required" : "user-supplied scale; not verified") + ")"
+        (hasConfirmedAxisScale ? "axis-corrected confirmed-dimension X/Y scales; review required" : "user-supplied scale; not verified") + ")"
       : lengthPx.toFixed(1) + " px · apply calibration for metric length";
   } else {
     $("#wallLength").textContent = "Select a wall to view its length.";
@@ -1695,7 +1703,7 @@ function buildGeometryExportPayload() {
     payload: {
       source_width: state.result.image.width,
       source_height: state.result.image.height,
-      pixels_per_mm: hasReconstructionScale ? null : state.calibration.applied?.pixels_per_mm ?? null,
+      pixels_per_mm: hasAxisScale ? null : state.calibration.applied?.pixels_per_mm ?? null,
       pixels_per_mm_x: hasAxisScale ? scaleX : null,
       pixels_per_mm_y: hasAxisScale ? scaleY : null,
       segments: state.geometry.segments.map((segment) => ({
