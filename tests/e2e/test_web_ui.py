@@ -1626,6 +1626,28 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             restored_junction_button.click()
             assert restored_junction_button.inner_text() == "Join endpoints"
 
+            # Verified dimensions remain exportable even after all editable
+            # wall, room and opening geometry has been cleared.
+            page.locator("#openingCandidateList button").first.click()
+            page.locator("#clearWalls").click()
+            page.locator("#clearRooms").click()
+            assert page.locator("#exportGeometry").is_disabled()
+            assert page.locator("#exportDxf").is_enabled()
+            page.locator(".dimension-association-verified-input").first.uncheck()
+            assert page.locator("#exportDxf").is_disabled()
+            page.locator(".dimension-association-verified-input").first.check()
+            page.locator(".dimension-text-verified-input").first.uncheck()
+            assert page.locator("#exportDxf").is_disabled()
+            page.locator(".dimension-text-verified-input").first.check()
+            assert page.locator("#exportDxf").is_enabled()
+            with page.expect_download() as dimensions_only_info:
+                page.locator("#exportDxf").click()
+            assert dimensions_only_info.value.suggested_filename.endswith(".dxf")
+            assert requests["dxf"]["segments"] == []
+            assert requests["dxf"]["rooms"] == []
+            assert requests["dxf"]["openings"] == []
+            assert len(requests["dxf"]["dimensions"]) == 2
+
             # A diagonal manual wall must use both independent axis scales:
             # sqrt((30 / 0.04)^2 + (40 / 0.06)^2) = 1003.47 mm.
             page.locator("#drawWallTool").click()
