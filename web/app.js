@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const PREVIEW_MODE = window.PLANLINE_PREVIEW === true;
-const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, dimensionGraphAdjustmentUndo: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressNextClick: false, lastSnap: null } };
+const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, dimensionGraphSolvedGeometrySignature: null, dimensionGraphAdjustmentUndo: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressNextClick: false, lastSnap: null } };
 
 function updateWorkflow(stage) {
   const order = ["upload", "analyse", "review", "draw"];
@@ -56,6 +56,7 @@ function resetWorkspace() {
   state.geometry = { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1 };
   state.dimensionGraph = { nodes: [], constraints: [] };
   state.dimensionGraphResult = null;
+  state.dimensionGraphSolvedGeometrySignature = null;
   state.dimensionGraphAdjustmentUndo = null;
   restoreDimensionGraphForm(state.dimensionGraph);
   const networkResult = $("#dimensionNetworkResult");
@@ -3817,6 +3818,10 @@ function buildDimensionNetworkGeometryPlan() {
   const result = state.dimensionGraphResult;
   if (PREVIEW_MODE) return reject("Geometry adjustments are disabled in the static preview.");
   if (!state.result || !state.reconstruction) return reject("Generate a measured wall-face draft first.");
+  if (!state.dimensionGraphSolvedGeometrySignature ||
+      state.dimensionGraphSolvedGeometrySignature !== dimensionGeometrySignature()) {
+    return reject("The wall draft has changed since the network was solved. Solve it again before applying coordinates.");
+  }
   if (!result || result.status !== "consistent") {
     return reject("Both X and Y dimension networks must solve consistently before applying coordinates.");
   }
@@ -4343,6 +4348,8 @@ async function solveDimensionNetwork() {
     return;
   }
   state.dimensionGraph = graph;
+  state.dimensionGraphResult = null;
+  state.dimensionGraphSolvedGeometrySignature = null;
   try {
     const response = await fetch("/api/solve-dimension-constraints", {
       method: "POST",
@@ -4357,6 +4364,7 @@ async function solveDimensionNetwork() {
       throw new Error(detail);
     }
     state.dimensionGraphResult = result;
+    state.dimensionGraphSolvedGeometrySignature = dimensionGeometrySignature();
     renderDimensionNetworkResult(result);
   } catch (error) {
     box.dataset.status = "unresolved";
