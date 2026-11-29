@@ -11,6 +11,7 @@ from planline.dataset import (
     create_grouped_splits,
     export_review_crops,
     import_crop_csv,
+    update_crop_sample,
     validate_dataset,
 )
 
@@ -492,3 +493,41 @@ def test_legacy_manifest_import_rejects_conflicting_identical_crop_label(tmp_pat
     with pytest.raises(ValueError, match="Identical crop image already has a different transcription"):
         import_crop_csv(second_csv, dataset)
     assert len(manifest_path.read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_editing_sample_cannot_create_conflicting_label_for_identical_image(tmp_path: Path) -> None:
+    crop = tmp_path / "same-crop.png"
+    Image.new("RGB", (18, 12), "white").save(crop)
+    csv_path = tmp_path / "labels.csv"
+    with csv_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(
+            handle, fieldnames=["image", "text", "source_id", "text_style", "verified"]
+        )
+        writer.writeheader()
+        for source_id in ("sheet-A", "sheet-B"):
+            writer.writerow({
+                "image": crop.name,
+                "text": "4200 mm",
+                "source_id": source_id,
+                "text_style": "handwritten",
+                "verified": "true",
+            })
+
+    dataset = tmp_path / "dataset"
+    import_crop_csv(csv_path, dataset)
+    manifest_path = dataset / "manifest.jsonl"
+    before = manifest_path.read_text(encoding="utf-8")
+    entries = [json.loads(line) for line in before.splitlines()]
+    assert len(entries) == 2
+
+    with pytest.raises(ValueError, match="identical crop images with conflicting transcriptions"):
+        update_crop_sample(
+            dataset,
+            entries[1]["crop_id"],
+            text="4300 mm",
+            source_id="sheet-B",
+            text_style="handwritten",
+        )
+
+    assert manifest_path.read_text(encoding="utf-8") == before
+    assert validate_dataset(dataset)["samples"] == 2
