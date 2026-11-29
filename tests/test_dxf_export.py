@@ -244,6 +244,7 @@ def test_dxf_rejects_zero_length_opening_marker() -> None:
 
 def test_dxf_exports_reviewed_dimension_lines_and_text_on_dimensions_layer() -> None:
     request = sample_request(
+        source_width=400,
         segments=[],
         rooms=[],
         dimensions=[{
