@@ -1621,7 +1621,15 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             assert project_download.suggested_filename=="survey.planline"
             project_payload=json.loads(Path(project_download.path()).read_text())
             project_schema=json.loads((Path(__file__).resolve().parents[2]/"schemas"/"planline-project-v1.schema.json").read_text())
-            Draft202012Validator(project_schema,format_checker=FormatChecker()).validate(project_payload)
+            project_validator = Draft202012Validator(project_schema,format_checker=FormatChecker())
+            project_errors = list(project_validator.iter_errors(project_payload))
+            def error_tree(error):
+                return {
+                    "path": list(error.absolute_path),
+                    "message": error.message,
+                    "context": [error_tree(child) for child in error.context],
+                }
+            assert not project_errors, json.dumps([error_tree(error) for error in project_errors], indent=2)
             assert len(project_payload["geometry"])==8
             assert project_payload["reconstruction"]["scale"]["pixels_per_mm_x"]==0.04
             assert project_payload["review"]["analysis"]["default_dimension_unit"] == "mm"
