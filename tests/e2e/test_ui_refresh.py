@@ -86,6 +86,19 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 light_background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
                 assert light_background == "rgb(243, 245, 241)", f"Unexpected light theme background: {light_background}"
                 expect(page.get_by_role("button", name="Switch to dark theme")).to_be_visible()
+                icon_alignment = page.locator("#themeToggle").evaluate("""button => {
+                    const buttonBox = button.getBoundingClientRect();
+                    const iconBox = button.querySelector("svg").getBoundingClientRect();
+                    return {
+                        width: buttonBox.width,
+                        height: buttonBox.height,
+                        horizontalOffset: Math.abs(buttonBox.left + buttonBox.width / 2 - iconBox.left - iconBox.width / 2),
+                        verticalOffset: Math.abs(buttonBox.top + buttonBox.height / 2 - iconBox.top - iconBox.height / 2)
+                    };
+                }""")
+                assert abs(icon_alignment["width"] - icon_alignment["height"]) < 1
+                assert icon_alignment["horizontalOffset"] <= 1
+                assert icon_alignment["verticalOffset"] <= 1
                 browser.close()
         finally:
             server.terminate()
