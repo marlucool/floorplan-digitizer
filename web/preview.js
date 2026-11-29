@@ -66,6 +66,7 @@ window.PLANLINE_PREVIEW = true;
     if (!drawingPage) {
       document.querySelectorAll("input, select, textarea, button").forEach((control) => {
         if (control.id === "themeToggle" || control.id === "refreshHealth" ||
+            control.classList.contains("nav-menu-toggle") ||
             control.classList.contains("view-nav-button")) return;
         control.disabled = true;
       });
