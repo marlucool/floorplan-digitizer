@@ -111,7 +111,18 @@ def _format_mm(value: Decimal) -> str:
     return format(rounded.normalize(), "f")
 
 
-def interpret_dimension_text(text: str) -> dict[str, Any]:
+def interpret_dimension_text(
+    text: str,
+    default_unit: str | None = None,
+) -> dict[str, Any]:
+    """Interpret explicit units, or apply a user-declared unit to bare values.
+
+    A drawing default is never guessed. It applies only to otherwise
+    unambiguous unitless numeric values; explicit units and ambiguous formats
+    retain their normal parsing behaviour.
+    """
+    if default_unit is not None and default_unit not in UNIT_TO_MM:
+        raise ValueError("default_unit must be mm, cm, m, in or ft.")
     raw = text
     # Replace architectural prime marks before NFKC: NFKC decomposes U+2033
     # DOUBLE PRIME into two single primes, which would otherwise become two apostrophes.
@@ -187,13 +198,46 @@ def interpret_dimension_text(text: str) -> dict[str, Any]:
             return _result(raw, "unrecognized", dimension_type, reason="The dimension exceeds the supported range.")
         return _result(raw, "parsed", dimension_type, value_mm=_format_mm(millimetres), value=format(number.normalize(), "f"), unit=unit)
 
-    # Bare number or fraction: deliberately do not assume millimetres.
+    # Bare number or fraction: use a unit only when the drawing explicitly
+    # declares one. Never let that setting resolve an ambiguous separator.
     bare = _parse_fraction(value)
     if bare is not None:
+        if default_unit is not None:
+            if bare <= 0:
+                return _result(raw, "unrecognized", dimension_type, reason="A dimension length must be greater than zero.")
+            millimetres = bare * UNIT_TO_MM[default_unit]
+            if millimetres > Decimal("1000000000"):
+                return _result(raw, "unrecognized", dimension_type, reason="The dimension exceeds the supported range.")
+            return _result(
+                raw,
+                "parsed",
+                dimension_type,
+                value_mm=_format_mm(millimetres),
+                value=format(bare.normalize(), "f"),
+                unit=default_unit,
+                unit_assumed=True,
+            )
         return _result(raw, "unit_missing", dimension_type, value=format(bare.normalize(), "f"), reason="A unit is not written; no conversion to millimetres was made.")
     if re.fullmatch(r"[+-]?[0-9][0-9., ]*", value):
-        _number, error = _normalise_number(value)
-        return _result(raw, "ambiguous" if error and ("ambiguous" in error or "may be" in error) else "unit_missing", dimension_type, reason=error or "A unit is not written; no conversion to millimetres was made.")
+        number, error = _normalise_number(value)
+        if error:
+            return _result(raw, "ambiguous" if "ambiguous" in error or "may be" in error else "unrecognized", dimension_type, reason=error)
+        if default_unit is not None and number is not None:
+            if number <= 0:
+                return _result(raw, "unrecognized", dimension_type, reason="A dimension length must be greater than zero.")
+            millimetres = number * UNIT_TO_MM[default_unit]
+            if millimetres > Decimal("1000000000"):
+                return _result(raw, "unrecognized", dimension_type, reason="The dimension exceeds the supported range.")
+            return _result(
+                raw,
+                "parsed",
+                dimension_type,
+                value_mm=_format_mm(millimetres),
+                value=format(number.normalize(), "f"),
+                unit=default_unit,
+                unit_assumed=True,
+            )
+        return _result(raw, "unit_missing", dimension_type, reason="A unit is not written; no conversion to millimetres was made.")
     return _result(raw, "unrecognized", dimension_type, reason="This text does not match a supported linear dimension format.")
 
 
@@ -206,6 +250,7 @@ def _result(
     value: str | None = None,
     unit: str | None = None,
     reason: str | None = None,
+    unit_assumed: bool = False,
 ) -> dict[str, Any]:
     return {
         "raw_text": raw,
@@ -213,6 +258,7 @@ def _result(
         "dimension_type": dimension_type,
         "value": value,
         "unit": unit,
+        "unit_assumed": unit_assumed,
         "value_mm": value_mm,
         "reason": reason,
         "requires_review": True,
