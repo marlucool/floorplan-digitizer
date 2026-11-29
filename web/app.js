@@ -156,6 +156,7 @@ function setFile(file) {
   state.geometry = { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1 };
   state.dimensionGraph = { nodes: [], constraints: [] };
   state.dimensionGraphResult = null;
+  state.dimensionGraphSolvedGeometrySignature = null;
   state.dimensionGraphAdjustmentUndo = null;
   restoreDimensionGraphForm(state.dimensionGraph);
   const networkResult = $("#dimensionNetworkResult");
@@ -1552,6 +1553,7 @@ async function reconstructWallDraft() {
     state.geometry.selectedId = null;
     state.reconstruction = result;
     state.dimensionGraphResult = null;
+    state.dimensionGraphSolvedGeometrySignature = null;
     state.dimensionGraphAdjustmentUndo = null;
     const networkResult = $("#dimensionNetworkResult");
     networkResult.replaceChildren();
@@ -3805,6 +3807,7 @@ function restoreDimensionGraphForm(graph) {
     constraints: Array.isArray(value.constraints) ? value.constraints : []
   };
   state.dimensionGraphResult = null;
+  state.dimensionGraphSolvedGeometrySignature = null;
   $("#dimensionGraphNodes").value = state.dimensionGraph.nodes.join(", ");
   $("#dimensionGraphTolerance").value = String(Number.isFinite(Number(value.tolerance_mm)) ? value.tolerance_mm : 0.5);
   $("#dimensionConstraintRows").replaceChildren();
@@ -3827,11 +3830,17 @@ function dimensionGeometrySignature(
   return JSON.stringify({
     segments: (geometry?.segments || []).map((segment) => ({
       id: segment.id,
+      source_detection_id: segment.source_detection_id || null,
+      created_by_reconstruction: segment.created_by_reconstruction === true,
+      wall_orientation: segment.wall_orientation || null,
+      wall_face_index: segment.wall_face_index || null,
       start_px: segment.start_px,
       end_px: segment.end_px
     })),
     rooms: geometry?.rooms || [],
     openings: geometry?.openings || [],
+    pendingPoint: geometry?.pendingPoint || null,
+    pendingRoom: geometry?.pendingRoom || [],
     junctionCandidates: reconstruction?.junction_candidates || [],
     openingCandidates: reconstruction?.opening_candidates || []
   });
@@ -4361,9 +4370,6 @@ function renderDimensionNetworkResult(result) {
   }
   const unresolved = (result.unresolved_constraint_ids || []).length;
   const warning = document.createElement("p");
-  warning.textContent = unresolved
-    ? unresolved + " constraint(s) are unresolved or not verified. They were not used to position points."
-    : "Only the measurements marked Verified were used. Coordinates are relative to each connected group, not placed on the drawing.";
   warning.textContent = state.dimensionGraphAdjustmentUndo
     ? "The consistent verified network has been applied to the referenced wall draft. Re-check the translated geometry before export."
     : unresolved
