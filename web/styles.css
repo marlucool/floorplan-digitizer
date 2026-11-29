@@ -2514,3 +2514,30 @@ html[data-theme="dark"] .primary-button{color:#101910}
   .recent-project-row{align-items:flex-start;flex-direction:column}
   .recent-project-open{width:100%}
 }
+
+
+/* Optional OCR training is collapsed until the user explicitly opens it. */
+.training-card>summary.training-summary{
+  display:flex;align-items:center;justify-content:space-between;gap:20px;
+  padding:0;cursor:pointer;list-style:none;
+}
+.training-card>summary.training-summary::-webkit-details-marker{display:none}
+.training-card>summary.training-summary::after{
+  content:"＋";flex:none;display:grid;place-items:center;width:34px;height:34px;
+  border:1px solid var(--app-border);border-radius:9px;color:var(--app-accent);
+  font-size:20px;line-height:1;
+}
+.training-card[open]>summary.training-summary::after{content:"−"}
+.training-summary-copy{display:grid;gap:5px;min-width:0}
+.training-summary-copy .eyebrow{margin:0}
+.training-summary-title{font-size:21px;font-weight:750;letter-spacing:-.025em;color:var(--app-text)}
+.training-summary-description{font-size:13px;line-height:1.55;color:var(--app-muted)}
+.training-summary .training-readiness{max-width:260px;white-space:normal}
+.training-content{margin-top:18px;padding-top:16px;border-top:1px solid var(--app-border)}
+.training-intro{margin:0 0 14px;color:var(--app-muted);font-size:14px;line-height:1.65}
+@media(max-width:760px){
+  .training-card>summary.training-summary{align-items:flex-start;flex-wrap:wrap}
+  .training-summary .training-readiness{order:2;max-width:calc(100% - 50px);margin:0}
+  .training-card>summary.training-summary::after{order:3}
+  .training-summary-title{font-size:19px}
+}
