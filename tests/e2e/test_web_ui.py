@@ -1454,55 +1454,115 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
                     requests["reconstruction"]=json.loads(request.post_data or "{}")
                     route.fulfill(json=reconstruction_payload)
                 elif path=="/api/solve-dimension-constraints":
-                    requests["dimension_graph"]=json.loads(request.post_data or "{}")
-                    route.fulfill(json={
-                        "status":"needs_review",
-                        "axes":{
-                            "x":{
-                                "status":"needs_review",
-                                "coordinates_mm_relative":{"A":"0","B":"4000","C":"7000"},
-                                "components":[{"id":"x-001","nodes":["A","B","C"]}],
-                                "underconstrained":False,
-                                "unresolved_constraint_ids":["dim-2"],
-                                "unverified_constraint_ids":["dim-2"],
-                                "conflicts":[],
-                                "proposals":[{
-                                    "constraint_id":"dim-2","axis":"x","start_node":"B","end_node":"C",
-                                    "candidate_value_mm":"3000","available":True,
-                                    "requires_confirmation":True,
-                                    "reason":"Calculated from verified dimensions."
-                                }]
+                    graph_request=json.loads(request.post_data or "{}")
+                    requests["dimension_graph"]=graph_request
+                    constraints=graph_request.get("constraints", [])
+                    axes={item.get("axis") for item in constraints}
+                    is_verified_wall_face_pair=(
+                        len(constraints)==2 and axes=={"x","y"} and
+                        all(item.get("verified") is True for item in constraints) and
+                        all(re.fullmatch(r"det-\\d{3}:[xy][+-]", node)
+                            for item in constraints
+                            for node in (item.get("start_node", ""), item.get("end_node", "")))
+                    )
+                    if is_verified_wall_face_pair:
+                        route.fulfill(json={
+                            "status":"consistent",
+                            "axes":{
+                                "x":{
+                                    "status":"consistent",
+                                    "coordinates_mm_relative":{
+                                        "det-001:x+":"0",
+                                        "det-002:x-":"4000"
+                                    },
+                                    "components":[{
+                                        "id":"x-001",
+                                        "nodes":["det-001:x+","det-002:x-"]
+                                    }],
+                                    "underconstrained":False,
+                                    "unresolved_constraint_ids":[],
+                                    "unverified_constraint_ids":[],
+                                    "conflicts":[],
+                                    "proposals":[]
+                                },
+                                "y":{
+                                    "status":"consistent",
+                                    "coordinates_mm_relative":{
+                                        "det-005:y+":"0",
+                                        "det-006:y-":"3000"
+                                    },
+                                    "components":[{
+                                        "id":"y-001",
+                                        "nodes":["det-005:y+","det-006:y-"]
+                                    }],
+                                    "underconstrained":False,
+                                    "unresolved_constraint_ids":[],
+                                    "unverified_constraint_ids":[],
+                                    "conflicts":[],
+                                    "proposals":[]
+                                }
                             },
-                            "y":{
-                                "status":"needs_review",
-                                "coordinates_mm_relative":{},
-                                "components":[
-                                    {"id":"y-001","nodes":["A"]},
-                                    {"id":"y-002","nodes":["B"]},
-                                    {"id":"y-003","nodes":["C"]}
-                                ],
-                                "underconstrained":True,
-                                "unresolved_constraint_ids":[],
-                                "unverified_constraint_ids":[],
-                                "conflicts":[],
-                                "proposals":[]
-                            }
-                        },
-                        "conflicts":[],
-                        "unresolved_constraint_ids":["dim-2"],
-                        "unverified_constraint_ids":["dim-2"],
-                        "underconstrained_axes":["y"],
-                        "proposals":[{
-                            "constraint_id":"dim-2","axis":"x","start_node":"B","end_node":"C",
-                            "candidate_value_mm":"3000","available":True,
-                            "requires_confirmation":True,
-                            "reason":"Calculated from verified dimensions."
-                        }],
-                        "available_proposal_count":1,
-                        "tolerance_mm":"0.5",
-                        "geometry_modified":False,
-                        "all_proposals_require_confirmation":True
-                    })
+                            "conflicts":[],
+                            "unresolved_constraint_ids":[],
+                            "unverified_constraint_ids":[],
+                            "underconstrained_axes":[],
+                            "proposals":[],
+                            "available_proposal_count":0,
+                            "tolerance_mm":"0.5",
+                            "geometry_modified":False,
+                            "all_proposals_require_confirmation":True,
+                            "coordinate_reference":"relative",
+                            "notes":[]
+                        })
+                    else:
+                        route.fulfill(json={
+                            "status":"needs_review",
+                            "axes":{
+                                "x":{
+                                    "status":"needs_review",
+                                    "coordinates_mm_relative":{"A":"0","B":"4000","C":"7000"},
+                                    "components":[{"id":"x-001","nodes":["A","B","C"]}],
+                                    "underconstrained":False,
+                                    "unresolved_constraint_ids":["dim-2"],
+                                    "unverified_constraint_ids":["dim-2"],
+                                    "conflicts":[],
+                                    "proposals":[{
+                                        "constraint_id":"dim-2","axis":"x","start_node":"B","end_node":"C",
+                                        "candidate_value_mm":"3000","available":True,
+                                        "requires_confirmation":True,
+                                        "reason":"Calculated from verified dimensions."
+                                    }]
+                                },
+                                "y":{
+                                    "status":"needs_review",
+                                    "coordinates_mm_relative":{},
+                                    "components":[
+                                        {"id":"y-001","nodes":["A"]},
+                                        {"id":"y-002","nodes":["B"]},
+                                        {"id":"y-003","nodes":["C"]}
+                                    ],
+                                    "underconstrained":True,
+                                    "unresolved_constraint_ids":[],
+                                    "unverified_constraint_ids":[],
+                                    "conflicts":[],
+                                    "proposals":[]
+                                }
+                            },
+                            "conflicts":[],
+                            "unresolved_constraint_ids":["dim-2"],
+                            "unverified_constraint_ids":["dim-2"],
+                            "underconstrained_axes":["y"],
+                            "proposals":[{
+                                "constraint_id":"dim-2","axis":"x","start_node":"B","end_node":"C",
+                                "candidate_value_mm":"3000","available":True,
+                                "requires_confirmation":True,
+                                "reason":"Calculated from verified dimensions."
+                            }],
+                            "available_proposal_count":1,
+                            "tolerance_mm":"0.5",
+                            "geometry_modified":False,
+                            "all_proposals_require_confirmation":True
+                        })
                 elif path=="/api/dwg-capability":
                     route.fulfill(json={
                         "available":True,
