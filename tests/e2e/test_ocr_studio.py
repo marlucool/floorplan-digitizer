@@ -86,7 +86,7 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
             assert page.get_by_role("link", name="Go to Drawing workspace").is_visible()
             training = page.locator("#modelTraining")
             assert not training.evaluate("(node) => node.open")
-            page.locator("#modelTraining > summary").click()
+            page.locator('.studio-workflow a[href="#modelTraining"]').click()
             assert training.evaluate("(node) => node.open")
             page.locator("#auditDatasetButton").click()
             page.wait_for_function("!document.querySelector('#qualityPanel').classList.contains('hidden')")
