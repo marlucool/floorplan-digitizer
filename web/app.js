@@ -58,6 +58,10 @@ function resetWorkspace() {
   state.dimensionGraphResult = null;
   state.dimensionGraphAdjustmentUndo = null;
   restoreDimensionGraphForm(state.dimensionGraph);
+  const networkResult = $("#dimensionNetworkResult");
+  networkResult.replaceChildren();
+  networkResult.classList.add("hidden");
+  networkResult.removeAttribute("data-status");
   clearCalibration();
   renderGeometryControls();
   if ($("#detectionSearch")) $("#detectionSearch").value = "";
@@ -153,6 +157,10 @@ function setFile(file) {
   state.dimensionGraphResult = null;
   state.dimensionGraphAdjustmentUndo = null;
   restoreDimensionGraphForm(state.dimensionGraph);
+  const networkResult = $("#dimensionNetworkResult");
+  networkResult.replaceChildren();
+  networkResult.classList.add("hidden");
+  networkResult.removeAttribute("data-status");
   renderGeometryControls();
   state.selectedId = null;
   state.detections = [];
@@ -1543,6 +1551,10 @@ async function reconstructWallDraft() {
     state.reconstruction = result;
     state.dimensionGraphResult = null;
     state.dimensionGraphAdjustmentUndo = null;
+    const networkResult = $("#dimensionNetworkResult");
+    networkResult.replaceChildren();
+    networkResult.classList.add("hidden");
+    networkResult.removeAttribute("data-status");
     state.calibration = { points: [], picking: false, applied: null };
     renderCalibrationStatus();
     renderGeometryControls();
@@ -3910,9 +3922,6 @@ function buildDimensionNetworkGeometryPlan() {
         return reject("Wall-face reference " + node + " is no longer an axis-aligned detected edge.");
       }
       const currentPixel = (startValue + endValue) / 2;
-      const targetPixel = mapped.length === 0 && node === anchorNode
-        ? currentPixel
-        : currentPixel;
       mapped.push({
         node,
         sourceDetectionId: parsed.sourceDetectionId,
@@ -4325,6 +4334,8 @@ $("#dimensionGraphNodes").addEventListener("input", updateDimensionNetworkGeomet
 $("#dimensionGraphTolerance").addEventListener("input", updateDimensionNetworkGeometryActions);
 $("#dimensionConstraintRows").addEventListener("input", updateDimensionNetworkGeometryActions);
 $("#dimensionConstraintRows").addEventListener("change", updateDimensionNetworkGeometryActions);
+$("#dimensionConstraintRows").addEventListener("click", updateDimensionNetworkGeometryActions);
+$("#addDimensionConstraint").addEventListener("click", updateDimensionNetworkGeometryActions);
 $("#importReviewedDimensions").addEventListener("click", importReviewedDimensionsToGraph);
 $("#solveDimensionNetwork").addEventListener("click", solveDimensionNetwork);
 restoreDimensionGraphForm(state.dimensionGraph);
