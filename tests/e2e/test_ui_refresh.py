@@ -57,7 +57,7 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 expect(page.get_by_role("link", name="Start a drawing")).to_have_attribute("href", "drawing.html")
                 expect(page.get_by_role("heading", name="Recent projects")).to_be_visible()
                 expect(page.get_by_text("Kitchen renovation plan.pdf")).to_be_visible()
-                recent_open = page.get_by_role("button", name="Choose kitchen.planline to reopen")
+                recent_open = page.get_by_role("button", name="Locate kitchen.planline to reopen")
                 expect(recent_open).to_be_visible()
                 expect(recent_open).to_be_disabled()
                 clear_history = page.get_by_role("button", name="Clear history")
