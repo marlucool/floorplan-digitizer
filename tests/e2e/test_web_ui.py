@@ -826,6 +826,17 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert page.locator(".constraint-value").nth(1).input_value() == "2685"
             assert not page.locator(".constraint-verified").nth(1).is_checked()
 
+            page.locator("#clearWalls").click()
+            page.locator("#clearRooms").click()
+            assert page.locator("#exportGeometry").is_disabled()
+            assert page.locator("#exportDxf").is_enabled()
+            with page.expect_download() as dimensions_only_info:
+                page.locator("#exportDxf").click()
+            assert dimensions_only_info.value.suggested_filename.endswith(".dxf")
+            assert dxf_submitted["segments"] == []
+            assert dxf_submitted["rooms"] == []
+            assert len(dxf_submitted["dimensions"]) == 1
+
             page.locator("#fitView").click()
             assert page.locator("#zoomLevel").inner_text() == "100%"
             page.set_viewport_size({"width": 390, "height": 844})
