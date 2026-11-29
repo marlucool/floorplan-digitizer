@@ -1537,11 +1537,11 @@ internal sealed class SetupForm : Form
                 if (output.Count > 40) output.RemoveAt(0);
             }
 
+            string trimmed = line.Trim();
             lock (progressLock)
             {
                 // pip reports each wheel separately. Keep those assets visible instead
                 // of replacing the whole installer status with opaque console output.
-                string trimmed = line.Trim();
                 int downloadMarker = trimmed.IndexOf("Downloading ", StringComparison.OrdinalIgnoreCase);
                 int cachedMarker = trimmed.IndexOf("Using cached ", StringComparison.OrdinalIgnoreCase);
                 int marker = downloadMarker >= 0 ? downloadMarker : cachedMarker;
