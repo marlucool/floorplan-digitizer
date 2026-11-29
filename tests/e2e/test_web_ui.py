@@ -584,6 +584,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert page.locator(".dimension-text-item").get_attribute("data-parsed-value-mm") == "4200"
             assert not page.locator(".dimension-text-verified-input").is_checked()
             page.locator("#fitView").click()
+            page.locator("#advancedGeometryTools").evaluate("(node) => { node.open = true; }")
             page.locator(".manual-calibration > summary").click()
             page.locator("#startCalibration").click()
             page.locator("#previewImage").click(position={"x": 50, "y": 100})
@@ -1641,6 +1642,7 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
                 assert row.locator(".dimension-wall-span-select").input_value()=="0"
                 row.locator(".dimension-association-verified-input").check()
 
+            page.locator("#advancedGeometryTools").evaluate("(node) => { node.open = true; }")
             assert page.locator("#reconstructWalls").is_enabled()
             page.locator("#reconstructWalls").click()
             page.wait_for_function(
