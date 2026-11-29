@@ -1,0 +1,100 @@
+from __future__ import annotations
+
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from playwright.sync_api import expect, sync_playwright
+
+from scripts.build_ui_preview import build_preview
+
+
+def _serve_preview(site: Path):
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = int(probe.getsockname()[1])
+    process = subprocess.Popen(
+        [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1", "--directory", str(site)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    url = f"http://127.0.0.1:{port}/"
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError("Static preview server exited before becoming ready.")
+        try:
+            with urllib.request.urlopen(url, timeout=1) as response:
+                if response.status == 200:
+                    return process, url
+        except (OSError, urllib.error.URLError):
+            time.sleep(0.1)
+    process.terminate()
+    raise RuntimeError("Static preview server did not become ready.")
+
+
+def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
+    with TemporaryDirectory(prefix="planline-ui-refresh-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 1000}, color_scheme="dark")
+                page.goto(url, wait_until="networkidle")
+                page.evaluate("localStorage.clear()")
+                page.reload(wait_until="networkidle")
+
+                expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+                expect(page.get_by_role("link", name="Start a drawing")).to_have_attribute("href", "/drawing")
+                expect(page.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Dashboard")).to_have_attribute("aria-current", "page")
+
+                background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
+                assert background in {"rgb(16, 23, 19)", "rgb(16, 23, 19)"}
+
+                page.get_by_role("button", name="Switch to light theme").click()
+                expect(page.locator("html")).to_have_attribute("data-theme", "light")
+                expect(page.get_by_role("button", name="Switch to dark theme")).to_be_visible()
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
+    with TemporaryDirectory(prefix="planline-ui-mobile-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+                page.goto(url, wait_until="networkidle")
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Dashboard has horizontal overflow."
+
+                menu = page.get_by_role("button", name="Open navigation")
+                expect(menu).to_be_visible()
+                menu.click()
+                expect(page.get_by_role("button", name="Close navigation")).to_have_attribute("aria-expanded", "true")
+                expect(page.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Drawing workspace")).to_be_visible()
+
+                page.goto(url.rstrip("/") + "/drawing", wait_until="networkidle")
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Drawing workspace has horizontal overflow."
+                expect(page.locator("#dropzone")).to_be_visible()
+
+                page.goto(url.rstrip("/") + "/ocr", wait_until="networkidle")
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "OCR Studio has horizontal overflow."
+                expect(page.locator("#ocrStudio")).to_be_visible()
+
+                page.goto(url.rstrip("/") + "/settings", wait_until="networkidle")
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Settings has horizontal overflow."
+                expect(page.get_by_role("heading", name="Settings")).to_be_visible()
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
