@@ -94,7 +94,7 @@ recentInput?.addEventListener("change", async () => {
   const file = recentInput.files?.[0];
   if (!file) return;
   const status = $("#recentProjectStatus");
-  if (!/\\.(planline|json)$/i.test(file.name)) {
+  if (!/\.(planline|json)$/i.test(file.name)) {
     if (status) status.textContent = "Choose a Planline .planline project file or its JSON export.";
     return;
   }
