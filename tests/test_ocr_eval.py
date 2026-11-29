@@ -125,8 +125,6 @@ def test_ocr_evaluation_cli_writes_metrics_json(tmp_path) -> None:
 
 
 def test_evaluate_dataset_scores_only_the_grouped_test_split(tmp_path) -> None:
-    crop_path = tmp_path / "crop.png"
-    Image.new("RGB", (24, 12), "white").save(crop_path)
     annotations = tmp_path / "labels.csv"
     rows = [
         ("plan-A", "writer-A", "4,200 mm"),
@@ -134,15 +132,18 @@ def test_evaluate_dataset_scores_only_the_grouped_test_split(tmp_path) -> None:
         ("plan-C", "writer-C", "3.5m"),
         ("plan-D", "writer-D", "1800"),
     ]
+    for index in range(len(rows)):
+        crop_path = tmp_path / f"crop-{index}.png"
+        Image.new("RGB", (24, 12), (20 + index * 47, 30 + index * 39, 40 + index * 31)).save(crop_path)
     with annotations.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(
             handle,
             fieldnames=["image", "text", "source_id", "writer_id", "text_style", "verified"],
         )
         writer.writeheader()
-        for source_id, writer_id, text in rows:
+        for index, (source_id, writer_id, text) in enumerate(rows):
             writer.writerow({
-                "image": crop_path.name,
+                "image": f"crop-{index}.png",
                 "text": text,
                 "source_id": source_id,
                 "writer_id": writer_id,
@@ -176,11 +177,11 @@ def test_evaluate_dataset_scores_only_the_grouped_test_split(tmp_path) -> None:
     assert report["metrics"]["exact_match_rate"] == 1.0
     assert report["by_text_style"]["handwritten"]["sample_count"] == len(expected_test_ids)
 
-
 def test_evaluate_dataset_rejects_duplicate_crop_predictions(tmp_path) -> None:
-    crop_path = tmp_path / "crop.png"
-    Image.new("RGB", (24, 12), "white").save(crop_path)
     annotations = tmp_path / "labels.csv"
+    for index in range(3):
+        crop_path = tmp_path / f"crop-{index}.png"
+        Image.new("RGB", (24, 12), (25 + index * 53, 35 + index * 41, 45 + index * 29)).save(crop_path)
     with annotations.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(
             handle,
@@ -189,7 +190,7 @@ def test_evaluate_dataset_rejects_duplicate_crop_predictions(tmp_path) -> None:
         writer.writeheader()
         for index in range(3):
             writer.writerow({
-                "image": crop_path.name,
+                "image": f"crop-{index}.png",
                 "text": str(3000 + index),
                 "source_id": f"plan-{index}",
                 "text_style": "handwritten",
@@ -207,3 +208,4 @@ def test_evaluate_dataset_rejects_duplicate_crop_predictions(tmp_path) -> None:
                 {"crop_id": crop_id, "text": "3000"},
             ]
         })
+
