@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const PREVIEW_MODE = window.PLANLINE_PREVIEW === true;
-const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressNextClick: false, lastSnap: null } };
+const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressNextClick: false, lastSnap: null } };
 
 function updateWorkflow(stage) {
   const order = ["upload", "analyse", "review", "draw"];
@@ -46,6 +46,9 @@ function resetWorkspace() {
   state.overlayVisible = true; state.resizeObserver = null; state.resizeHandler = null; state.zoom = 1;
   state.searchQuery = ""; state.sortMode = "original";
   state.geometry = { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1 };
+  state.dimensionGraph = { nodes: [], constraints: [] };
+  state.dimensionGraphResult = null;
+  restoreDimensionGraphForm(state.dimensionGraph);
   clearCalibration();
   renderGeometryControls();
   if ($("#detectionSearch")) $("#detectionSearch").value = "";
@@ -2740,6 +2743,7 @@ async function saveProject() {
     room_next_id: state.geometry.nextRoomId,
     openings: state.geometry.openings,
     opening_next_id: state.geometry.nextOpeningId,
+    dimension_constraint_graph: collectDimensionGraphForm(),
     review
   };
   const safeStem = (state.file.name || "drawing")
@@ -2990,6 +2994,7 @@ async function openProjectFile(file) {
         !project.analysis_result.preview_data_url) validationFailures.push("missing analysis image, detections or preview");
     if (!project.review || !Array.isArray(project.review.manual_dimension_text_review)) validationFailures.push("invalid review data");
     if (project.analysis_result?.image && !isValidProjectGeometry(project)) validationFailures.push("invalid editable geometry");
+    if (project.dimension_constraint_graph !== undefined && !isValidDimensionGraph(project.dimension_constraint_graph)) validationFailures.push("invalid dimension constraint graph");
     if (project.analysis_result?.image &&
         !isValidReconstructionState(project.reconstruction, project.geometry, project.analysis_result)) validationFailures.push("invalid reconstruction metadata");
     if (!/\.(png|jpe?g|webp|tiff?|pdf)$/i.test(project.source?.filename || "")) validationFailures.push("unsupported source filename");
@@ -3024,6 +3029,7 @@ async function openProjectFile(file) {
     state.geometry.nextRoomId = Number.isInteger(project.room_next_id) ? project.room_next_id : state.geometry.rooms.length + 1;
     state.geometry.openings = Array.isArray(project.openings) ? project.openings : [];
     state.geometry.nextOpeningId = Number.isInteger(project.opening_next_id) ? project.opening_next_id : state.geometry.openings.length + 1;
+    restoreDimensionGraphForm(project.dimension_constraint_graph || { nodes: [], constraints: [] });
     state.geometry.selectedId = null;
     state.geometry.pendingPoint = null;
     state.previewUrl = project.analysis_result.preview_data_url;
@@ -3062,6 +3068,301 @@ $("#resetImageCleanup").addEventListener("click", () => {
 $("#confidenceThreshold").addEventListener("input", () => {
   $("#confidenceValue").textContent = Number($("#confidenceThreshold").value).toFixed(2);
 });
+
+function addDimensionConstraintRow(values = {}) {
+  const row = document.createElement("div");
+  row.className = "dimension-constraint-row";
+
+  const fields = [
+    ["Reference", "constraint-id", "text", values.id ?? ""],
+    ["From point", "constraint-start", "text", values.start_node ?? ""],
+    ["To point", "constraint-end", "text", values.end_node ?? ""],
+    ["Axis", "constraint-axis", "select", values.axis ?? "x"],
+    ["Direction", "constraint-direction", "select", values.direction ?? "forward"],
+    ["Length (mm)", "constraint-value", "number", values.value_mm ?? ""]
+  ];
+  fields.forEach(([labelText, className, type, value]) => {
+    const label = document.createElement("label");
+    label.textContent = labelText;
+    let input;
+    if (type === "select") {
+      input = document.createElement("select");
+      const options = className === "constraint-axis"
+        ? [["x", "X"], ["y", "Y"]]
+        : [["forward", "From → To"], ["reverse", "To → From"]];
+      options.forEach(([optionValue, text]) => {
+        const option = document.createElement("option");
+        option.value = optionValue;
+        option.textContent = text;
+        input.append(option);
+      });
+    } else {
+      input = document.createElement("input");
+      input.type = type;
+      input.maxLength = type === "text" ? 80 : undefined;
+      if (type === "number") {
+        input.min = "0";
+        input.step = "any";
+        input.inputMode = "decimal";
+        input.placeholder = "e.g. 4200";
+      }
+    }
+    input.className = className;
+    input.value = value === null ? "" : String(value);
+    label.append(input);
+    row.append(label);
+  });
+
+  const verifyLabel = document.createElement("label");
+  verifyLabel.className = "chain-verify-label";
+  const verify = document.createElement("input");
+  verify.type = "checkbox";
+  verify.className = "constraint-verified";
+  verify.checked = Boolean(values.verified);
+  verifyLabel.append(verify, document.createTextNode(" Verified"));
+  row.append(verifyLabel);
+
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "remove-dimension-constraint toolbar-button";
+  remove.textContent = "×";
+  remove.setAttribute("aria-label", "Remove dimension constraint");
+  row.append(remove);
+  $("#dimensionConstraintRows").append(row);
+}
+
+function renumberDimensionConstraintRows() {
+  const rows = [...$("#dimensionConstraintRows").querySelectorAll(".dimension-constraint-row")];
+  rows.forEach((row, index) => {
+    const remove = row.querySelector(".remove-dimension-constraint");
+    remove.disabled = rows.length === 1;
+    remove.setAttribute("aria-label", "Remove dimension constraint " + (index + 1));
+  });
+}
+
+function collectDimensionGraphForm() {
+  const nodes = $("#dimensionGraphNodes").value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const constraints = [...$("#dimensionConstraintRows").querySelectorAll(".dimension-constraint-row")]
+    .map((row) => {
+      const valueText = row.querySelector(".constraint-value").value.trim();
+      return {
+        id: row.querySelector(".constraint-id").value.trim(),
+        start_node: row.querySelector(".constraint-start").value.trim(),
+        end_node: row.querySelector(".constraint-end").value.trim(),
+        axis: row.querySelector(".constraint-axis").value,
+        direction: row.querySelector(".constraint-direction").value,
+        value_mm: valueText === "" ? null : valueText,
+        verified: row.querySelector(".constraint-verified").checked
+      };
+    })
+    .filter((item) => item.id || item.start_node || item.end_node || item.value_mm !== null || item.verified);
+  return { nodes, constraints };
+}
+
+function isValidDimensionGraph(graph) {
+  if (!graph || typeof graph !== "object" || Array.isArray(graph) ||
+      !Array.isArray(graph.nodes) || graph.nodes.length > 1000 ||
+      !Array.isArray(graph.constraints) || graph.constraints.length > 500) return false;
+  if (!graph.nodes.every((node) => typeof node === "string" && node.trim().length > 0 && node.length <= 80)) return false;
+  if (new Set(graph.nodes.map((node) => node.trim())).size !== graph.nodes.length) return false;
+  const ids = new Set();
+  return graph.constraints.every((item) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+    if (typeof item.id !== "string" || item.id.length > 80) return false;
+    if (item.id && ids.has(item.id)) return false;
+    if (item.id) ids.add(item.id);
+    if (typeof item.start_node !== "string" || item.start_node.length > 80 ||
+        typeof item.end_node !== "string" || item.end_node.length > 80) return false;
+    if (item.start_node && item.end_node && item.start_node === item.end_node) return false;
+    if (!["x", "y"].includes(item.axis) || !["forward", "reverse"].includes(item.direction) ||
+        typeof item.verified !== "boolean") return false;
+    if (item.value_mm !== null && item.value_mm !== undefined &&
+        (!Number.isFinite(Number(item.value_mm)) || Number(item.value_mm) <= 0)) return false;
+    if (item.verified && (item.value_mm === null || item.value_mm === undefined || item.value_mm === "")) return false;
+    return true;
+  });
+}
+
+function restoreDimensionGraphForm(graph) {
+  const value = graph && typeof graph === "object" ? graph : { nodes: [], constraints: [] };
+  state.dimensionGraph = {
+    nodes: Array.isArray(value.nodes) ? value.nodes : [],
+    constraints: Array.isArray(value.constraints) ? value.constraints : []
+  };
+  state.dimensionGraphResult = null;
+  $("#dimensionGraphNodes").value = state.dimensionGraph.nodes.join(", ");
+  $("#dimensionConstraintRows").replaceChildren();
+  if (state.dimensionGraph.constraints.length) {
+    state.dimensionGraph.constraints.forEach((item) => addDimensionConstraintRow(item));
+  } else {
+    addDimensionConstraintRow({ id: "dim-1" });
+  }
+  renumberDimensionConstraintRows();
+  const output = $("#dimensionNetworkResult");
+  output.classList.add("hidden");
+  output.removeAttribute("data-status");
+  output.replaceChildren();
+}
+
+function renderDimensionNetworkResult(result) {
+  const box = $("#dimensionNetworkResult");
+  box.replaceChildren();
+  box.classList.remove("hidden");
+  box.dataset.status = result.status;
+  const headings = {
+    consistent: "Verified dimension network is internally consistent",
+    contradiction: "Conflicting measurements detected",
+    needs_review: "Network is incomplete or needs review"
+  };
+  const heading = document.createElement("strong");
+  heading.textContent = headings[result.status] || "Dimension network result";
+  box.append(heading);
+
+  ["x", "y"].forEach((axis) => {
+    const data = result.axes?.[axis];
+    if (!data) return;
+    const section = document.createElement("section");
+    section.className = "dimension-network-axis";
+    const title = document.createElement("h4");
+    title.textContent = axis.toUpperCase() + " axis";
+    section.append(title);
+    const coordinates = Object.entries(data.coordinates_mm_relative || {});
+    const coordinateLine = document.createElement("p");
+    coordinateLine.textContent = coordinates.length
+      ? "Relative coordinates: " + coordinates.map(([node, value]) => node + " = " + value + " mm").join(" · ")
+      : "No verified relative coordinates are available.";
+    section.append(coordinateLine);
+    const components = (data.components || []).map((component) =>
+      component.id + ": " + component.nodes.join(", ")
+    );
+    const componentLine = document.createElement("p");
+    componentLine.textContent = "Connected groups: " + (components.join(" · ") || "none");
+    section.append(componentLine);
+    if (data.underconstrained) {
+      const note = document.createElement("p");
+      note.textContent = "This axis has disconnected or unmeasured points. Their relative positions are unknown.";
+      section.append(note);
+    }
+    box.append(section);
+  });
+
+  (result.conflicts || []).forEach((conflict) => {
+    const line = document.createElement("p");
+    line.className = "dimension-network-conflict";
+    line.textContent = "Conflict at " + conflict.constraint_id + ": loop residual " +
+      conflict.residual_mm + " mm (absolute " + conflict.absolute_residual_mm + " mm).";
+    box.append(line);
+  });
+
+  const proposals = (result.proposals || []).filter((item) => item.available);
+  if (proposals.length) {
+    const proposalHeading = document.createElement("strong");
+    proposalHeading.textContent = "Missing-span proposals (not verified)";
+    box.append(proposalHeading);
+    proposals.forEach((item) => {
+      const line = document.createElement("p");
+      line.textContent = item.constraint_id + ": " + item.start_node + " → " +
+        item.end_node + " = " + item.candidate_value_mm + " mm. " +
+        "Check the original drawing before entering and verifying this value.";
+      box.append(line);
+    });
+  }
+  const unresolved = (result.unresolved_constraint_ids || []).length;
+  const warning = document.createElement("p");
+  warning.textContent = unresolved
+    ? unresolved + " constraint(s) are unresolved or not verified. They were not used to position points."
+    : "Only the measurements marked Verified were used. Coordinates are relative to each connected group, not placed on the drawing.";
+  box.append(warning);
+}
+
+async function solveDimensionNetwork() {
+  const graph = collectDimensionGraphForm();
+  const box = $("#dimensionNetworkResult");
+  box.classList.remove("hidden");
+  box.removeAttribute("data-status");
+  box.textContent = "Solving verified dimension constraints…";
+  if (!graph.constraints.length) {
+    box.dataset.status = "unresolved";
+    box.textContent = "Add at least one dimension constraint first.";
+    return;
+  }
+  const ids = new Set();
+  for (const item of graph.constraints) {
+    if (!item.id || !item.start_node || !item.end_node) {
+      box.dataset.status = "unresolved";
+      box.textContent = "Each measurement needs a reference ID, a From point and a To point.";
+      return;
+    }
+    if (item.start_node === item.end_node) {
+      box.dataset.status = "unresolved";
+      box.textContent = "A measurement must connect two different point IDs.";
+      return;
+    }
+    if (ids.has(item.id)) {
+      box.dataset.status = "unresolved";
+      box.textContent = "Measurement reference IDs must be unique.";
+      return;
+    }
+    ids.add(item.id);
+    if (item.verified && (item.value_mm === null || Number(item.value_mm) <= 0)) {
+      box.dataset.status = "unresolved";
+      box.textContent = "A measurement can be marked Verified only when it has a positive length.";
+      return;
+    }
+    if (item.value_mm !== null && (!Number.isFinite(Number(item.value_mm)) || Number(item.value_mm) <= 0)) {
+      box.dataset.status = "unresolved";
+      box.textContent = "Enter a positive length in millimetres, or leave it blank for an unknown span.";
+      return;
+    }
+  }
+  if (graph.nodes.length > 1000 || new Set(graph.nodes).size !== graph.nodes.length) {
+    box.dataset.status = "unresolved";
+    box.textContent = "Point IDs must be unique and the list is limited to 1,000 points.";
+    return;
+  }
+  if (graph.nodes.some((node) => node.length > 80)) {
+    box.dataset.status = "unresolved";
+    box.textContent = "Each point ID must be 80 characters or fewer.";
+    return;
+  }
+  state.dimensionGraph = graph;
+  try {
+    const response = await fetch("/api/solve-dimension-constraints", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...graph, tolerance_mm: "0.5" })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const detail = Array.isArray(result.detail)
+        ? result.detail.map((item) => item.msg).join("; ")
+        : result.detail || "The dimension network could not be solved.";
+      throw new Error(detail);
+    }
+    state.dimensionGraphResult = result;
+    renderDimensionNetworkResult(result);
+  } catch (error) {
+    box.dataset.status = "unresolved";
+    box.textContent = "Could not solve the dimension network: " + (error.message || "API unavailable");
+  }
+}
+
+$("#addDimensionConstraint").addEventListener("click", () => {
+  const count = $("#dimensionConstraintRows").querySelectorAll(".dimension-constraint-row").length;
+  addDimensionConstraintRow({ id: "dim-" + (count + 1) });
+  renumberDimensionConstraintRows();
+});
+$("#dimensionConstraintRows").addEventListener("click", (event) => {
+  const button = event.target.closest(".remove-dimension-constraint");
+  if (!button || button.disabled) return;
+  button.closest(".dimension-constraint-row").remove();
+  renumberDimensionConstraintRows();
+});
+$("#solveDimensionNetwork").addEventListener("click", solveDimensionNetwork);
+restoreDimensionGraphForm(state.dimensionGraph);
 
 function renumberChainRows() {
   const rows = [...$("#chainSegments").querySelectorAll(".chain-segment-row")];
