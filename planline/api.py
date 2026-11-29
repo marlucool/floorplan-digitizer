@@ -13,6 +13,7 @@ import io
 import mimetypes
 import math
 import sys
+import tempfile
 import warnings
 from functools import lru_cache
 from pathlib import Path
@@ -26,6 +27,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
+from ezdxf.addons import odafc
 
 from . import __version__, updater
 
@@ -476,6 +478,70 @@ def export_manual_geometry_dxf_endpoint(
         content=content,
         media_type="application/dxf",
         headers={"Content-Disposition": 'attachment; filename="planline-manual-geometry.dxf"'},
+    )
+
+
+@app.get("/api/dwg-capability")
+def dwg_capability() -> dict[str, Any]:
+    """Report whether the optional ODA File Converter is available locally."""
+    try:
+        available = bool(odafc.is_installed())
+    except Exception:
+        available = False
+    return {
+        "available": available,
+        "converter": "ODA File Converter",
+        "target_version": "R2018",
+        "message": (
+            "DWG export is ready."
+            if available
+            else "Install ODA File Converter separately to enable native DWG export. DXF export remains available."
+        ),
+    }
+
+
+@app.post("/api/export-dwg")
+def export_manual_geometry_dwg_endpoint(
+    request: ManualGeometryDXFRequest,
+) -> Response:
+    """Convert the same reviewed, layered DXF output to an R2018 DWG when ODA is installed."""
+    if not odafc.is_installed():
+        raise HTTPException(
+            status_code=503,
+            detail="ODA File Converter is not installed. Export DXF instead or install the optional converter.",
+        )
+    try:
+        dxf_content = export_manual_geometry_dxf(request)
+        with tempfile.TemporaryDirectory(prefix="planline-dwg-") as temporary_directory:
+            source_path = Path(temporary_directory) / "planline-export.dxf"
+            target_path = Path(temporary_directory) / "planline-export.dwg"
+            source_path.write_bytes(dxf_content)
+            odafc.convert(
+                source_path,
+                target_path,
+                version="R2018",
+                audit=True,
+                replace=True,
+            )
+            if not target_path.is_file() or target_path.stat().st_size == 0:
+                raise RuntimeError("The DWG converter did not create a valid output file.")
+            dwg_content = target_path.read_bytes()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except odafc.ODAFCNotInstalledError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="ODA File Converter is not installed or could not be located.",
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="DWG conversion failed. Check the ODA File Converter installation; the DXF export is still available.",
+        ) from exc
+    return Response(
+        content=dwg_content,
+        media_type="application/acad",
+        headers={"Content-Disposition": 'attachment; filename="planline-reviewed-drawing.dwg"'},
     )
 
 
