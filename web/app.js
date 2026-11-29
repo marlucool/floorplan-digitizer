@@ -4463,12 +4463,16 @@ async function solveDimensionNetwork() {
     box.textContent = "Enter a tolerance from 0 to 1,000,000 mm with at most six decimal places.";
     return;
   }
+  const graphPayload = JSON.stringify(graph);
+  const geometrySignatureAtSolve = dimensionGeometrySignature();
   state.dimensionGraph = graph;
+  state.dimensionGraphResult = null;
+  state.dimensionGraphSolvedGeometrySignature = null;
   try {
     const response = await fetch("/api/solve-dimension-constraints", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(graph)
+      body: graphPayload
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -4477,8 +4481,12 @@ async function solveDimensionNetwork() {
         : result.detail || "The dimension network could not be solved.";
       throw new Error(detail);
     }
+    if (geometrySignatureAtSolve !== dimensionGeometrySignature() ||
+        graphPayload !== JSON.stringify(collectDimensionGraphForm())) {
+      throw new Error("The wall draft or dimension network changed while solving. Solve again before applying coordinates.");
+    }
     state.dimensionGraphResult = result;
-    state.dimensionGraphSolvedGeometrySignature = dimensionGeometrySignature();
+    state.dimensionGraphSolvedGeometrySignature = geometrySignatureAtSolve;
     renderDimensionNetworkResult(result);
   } catch (error) {
     box.dataset.status = "unresolved";
