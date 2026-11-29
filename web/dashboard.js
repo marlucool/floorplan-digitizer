@@ -70,8 +70,8 @@ function renderRecentProjects() {
     const open = document.createElement("button");
     open.type = "button";
     open.className = "toolbar-button recent-project-open";
-    open.textContent = "Choose file…";
-    open.setAttribute("aria-label", "Choose " + project.fileName + " to reopen");
+    open.textContent = "Locate file…";
+    open.setAttribute("aria-label", "Locate " + project.fileName + " to reopen");
     open.addEventListener("click", () => {
       if (window.PLANLINE_PREVIEW === true) {
         const note = $("#recentProjectStatus");
