@@ -365,7 +365,8 @@ def test_ocr_studio_reopens_training_panel_for_existing_jobs(job_status: str) ->
                 return panel?.open && job && !job.classList.contains("hidden");
             }""")
             assert page.locator("#jobStatus").inner_text() == job_status.upper()
-            assert "Restored job log." in page.locator("#jobLog").inner_text()
+            expected_log = "Training resumed." if job_status == "running" else "Restored job log."
+            assert expected_log in page.locator("#jobLog").inner_text()
             browser.close()
     finally:
         server.shutdown()
