@@ -325,9 +325,10 @@ def test_dxf_requires_metric_scale_for_reviewed_dimension_annotations() -> None:
 
 
 def test_dwg_capability_reports_missing_optional_converter(monkeypatch) -> None:
+    from types import SimpleNamespace
     from planline import api
 
-    monkeypatch.setattr(api.odafc, "is_installed", lambda: False)
+    monkeypatch.setattr(api, "odafc", SimpleNamespace(is_installed=lambda: False))
     response = TestClient(app).get("/api/dwg-capability")
     assert response.status_code == 200
     assert response.json()["available"] is False
@@ -335,10 +336,10 @@ def test_dwg_capability_reports_missing_optional_converter(monkeypatch) -> None:
 
 
 def test_dwg_export_uses_oda_converter_and_returns_download(monkeypatch) -> None:
+    from types import SimpleNamespace
     from planline import api
 
     conversion: dict[str, object] = {}
-    monkeypatch.setattr(api.odafc, "is_installed", lambda: True)
 
     def fake_convert(source, target, *, version, audit, replace):
         conversion["source"] = source.read_bytes()
@@ -347,7 +348,11 @@ def test_dwg_export_uses_oda_converter_and_returns_download(monkeypatch) -> None
         conversion["replace"] = replace
         target.write_bytes(b"AC1032\\nFAKE-DWG-CONTENT")
 
-    monkeypatch.setattr(api.odafc, "convert", fake_convert)
+    monkeypatch.setattr(api, "odafc", SimpleNamespace(
+        is_installed=lambda: True,
+        convert=fake_convert,
+        ODAFCNotInstalledError=RuntimeError,
+    ))
     response = TestClient(app).post(
         "/api/export-dwg",
         json=sample_request().model_dump(mode="json"),
@@ -364,9 +369,10 @@ def test_dwg_export_uses_oda_converter_and_returns_download(monkeypatch) -> None
 
 
 def test_dwg_export_returns_clear_message_when_converter_is_missing(monkeypatch) -> None:
+    from types import SimpleNamespace
     from planline import api
 
-    monkeypatch.setattr(api.odafc, "is_installed", lambda: False)
+    monkeypatch.setattr(api, "odafc", SimpleNamespace(is_installed=lambda: False))
     response = TestClient(app).post(
         "/api/export-dwg",
         json=sample_request().model_dump(mode="json"),
