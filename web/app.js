@@ -46,6 +46,7 @@ function resetWorkspace() {
   if (state.resizeObserver) state.resizeObserver.disconnect();
   if (state.resizeHandler) window.removeEventListener("resize", state.resizeHandler);
   state.file = null; state.objectUrl = null; state.result = null; state.previewUrl = null;
+  updateOcrControls();
   state.reconstruction = null;
   $("#reconstructionStatus").textContent = "Analyse a drawing, verify horizontal and vertical dimensions, and confirm their wall pairs.";
   $("#reconstructionStatus").dataset.state = "";
@@ -118,7 +119,6 @@ function setFile(file) {
     resetWorkspace();
     return showNotice("File is too large", "The maximum upload size is 25 MB.");
   }
-  invalidateOcrRequest();
   if (state.controller) { state.controller.abort(); state.controller = null; }
   $("#loader").classList.add("hidden");
   $("#analyzeButton").innerHTML = 'Analyse drawing <span>→</span>';
@@ -142,6 +142,8 @@ function setFile(file) {
   state.objectUrl = URL.createObjectURL(file);
   state.result = null;
   state.previewUrl = null;
+  invalidateOcrRequest();
+  updateOcrControls();
   clearCalibration();
   state.geometry = { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1 };
   renderGeometryControls();
@@ -2799,6 +2801,7 @@ async function analyse() {
   button.textContent = "Analysing…";
   // Do not leave results from an earlier run visible if this run fails.
   state.result = null; state.previewUrl = null; state.detections = []; state.selectedId = null;
+  updateOcrControls();
   $("#exportReview").disabled = true;
   $("#saveProject").disabled = true;
   $("#overlay").classList.add("hidden");
