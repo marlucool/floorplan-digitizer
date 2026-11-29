@@ -879,9 +879,10 @@ internal sealed class SetupForm : Form
             }
 
             string dependencyFingerprint = GetDependencyFingerprint(appDirectory, useGpu);
+            bool previousCpuFallback = IsCpuFallback(marker);
             bool reuseDependencies = reusePythonRuntime &&
                 ReadDependencyFingerprint(marker) == dependencyFingerprint &&
-                await HasHealthyDependenciesAsync(python, appDirectory, useGpu);
+                await HasHealthyDependenciesAsync(python, appDirectory, useGpu && !previousCpuFallback);
 
             if (reuseDependencies)
             {
@@ -1093,6 +1094,20 @@ internal sealed class SetupForm : Form
                 : null;
         }
         catch { return null; }
+    }
+
+    private static bool IsCpuFallback(string marker)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(File.ReadAllText(marker));
+            return document.RootElement.TryGetProperty("accelerator", out JsonElement value) &&
+                string.Equals(value.GetString(), "cpu-fallback", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static bool HasTorchForRequestedMode(string marker, bool useGpu)
