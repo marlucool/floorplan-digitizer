@@ -509,3 +509,29 @@ def test_dimension_chain_endpoint_proposes_single_missing_segment_without_verify
     assert payload["candidate_value"] == "4500"
     assert payload["candidate_requires_confirmation"] is True
     assert payload["status"] == "unresolved"
+
+def test_dimension_interpreter_api_accepts_declared_drawing_unit() -> None:
+    client = TestClient(api.app)
+    assumed = client.post(
+        "/api/interpret-dimension",
+        json={"text": "4200", "default_unit": "mm"},
+    )
+    assert assumed.status_code == 200
+    assert assumed.json()["value_mm"] == "4200"
+    assert assumed.json()["unit"] == "mm"
+    assert assumed.json()["unit_assumed"] is True
+
+    explicit = client.post(
+        "/api/interpret-dimension",
+        json={"text": "4.2 m", "default_unit": "mm"},
+    )
+    assert explicit.status_code == 200
+    assert explicit.json()["value_mm"] == "4200"
+    assert explicit.json()["unit"] == "m"
+    assert explicit.json()["unit_assumed"] is False
+
+    invalid = client.post(
+        "/api/interpret-dimension",
+        json={"text": "4200", "default_unit": "yd"},
+    )
+    assert invalid.status_code == 422

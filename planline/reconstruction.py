@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from statistics import median
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -39,6 +39,7 @@ class WallReconstructionRequest(BaseModel):
     source_page_index: int = Field(default=0, ge=0, le=10_000)
     detections: list[ReconstructionDetection] = Field(min_length=1, max_length=5_000)
     dimensions: list[ConfirmedDimensionInput] = Field(default_factory=list, max_length=500)
+    default_unit: Literal["mm", "cm", "m", "in", "ft"] | None = None
     scale_consistency_percent: float = Field(default=5.0, gt=0, le=15)
 
     @model_validator(mode="after")
@@ -113,7 +114,7 @@ def _verified_measurements(
             raise ValueError(
                 f"Dimension {entry.detection_id} is marked verified but has no transcription."
             )
-        interpretation = interpret_dimension_text(entry.raw_text)
+        interpretation = interpret_dimension_text(entry.raw_text, request.default_unit)
         if interpretation.get("status") != "parsed" or interpretation.get("dimension_type") != "linear":
             reason = interpretation.get("reason") or "Use a readable linear dimension with an explicit unit."
             raise ValueError(
@@ -177,6 +178,7 @@ def _verified_measurements(
             "axis": span_axis,
             "span_px": round(span_px, 3),
             "pixels_per_mm": pixels_per_mm,
+            "unit_assumed": bool(interpretation.get("unit_assumed")),
             "association_score": selected_span.get("assignment_score"),
         })
 
@@ -454,6 +456,17 @@ def reconstruct_wall_edges(
 
     junction_candidates = _junction_candidates(segments)
     opening_candidates = _opening_candidates(wall_detections, px_per_mm_x, px_per_mm_y)
+    warnings = [
+        "This is editable draft wall-face linework, not a verified construction drawing.",
+        "Each detected wall bounding box becomes two parallel face lines. Near-coincident endpoints include source endpoint references and can be joined only after explicit review; closed cycles can then be offered as room outlines, but no automatic topology repair or room creation is applied.",
+        "Possible openings are heuristic gap candidates only; the reviewer must classify them. Doors, windows, room boundaries, diagonal walls and missing wall regions are not inferred automatically.",
+        "X and Y scales are derived independently from confirmed dimensions. Local perspective, skew and paper distortion are not rectified.",
+        "Inspect every generated edge against the source scan before relying on the DXF.",
+    ]
+    if any(item.get("unit_assumed") for item in measurements):
+        warnings.append(
+            "At least one dimension used the explicitly selected drawing-wide default unit because no suffix was written. Confirm the unit declaration in the source drawing."
+        )
     return {
         "status": "draft",
         "geometry_kind": "detected_wall_face_edges",
@@ -473,11 +486,5 @@ def reconstruct_wall_edges(
         "skipped_dimensions": skipped_dimensions,
         "skipped_walls": skipped_walls,
         "wall_regions_used": len({item["source_detection_id"] for item in segments}),
-        "warnings": [
-            "This is editable draft wall-face linework, not a verified construction drawing.",
-            "Each detected wall bounding box becomes two parallel face lines. Near-coincident endpoints include source endpoint references and can be joined only after explicit review; closed cycles can then be offered as room outlines, but no automatic topology repair or room creation is applied.",
-            "Possible openings are heuristic gap candidates only; the reviewer must classify them. Doors, windows, room boundaries, diagonal walls and missing wall regions are not inferred automatically.",
-            "X and Y scales are derived independently from confirmed dimensions. Local perspective, skew and paper distortion are not rectified.",
-            "Inspect every generated edge against the source scan before relying on the DXF.",
-        ],
+        "warnings": warnings,
     }

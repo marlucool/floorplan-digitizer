@@ -411,3 +411,26 @@ def test_opening_candidates_support_vertical_wall_gaps() -> None:
     assert candidates[0]["start_px"] == {"x": 55.0, "y": 100.0}
     assert candidates[0]["end_px"] == {"x": 55.0, "y": 160.0}
     assert candidates[0]["width_mm"] == 1200.0
+
+def test_reconstruction_uses_explicit_drawing_unit_for_unitless_verified_dimensions() -> None:
+    dimensions = [item.model_dump() for item in sample_request().dimensions]
+    for item in dimensions:
+        item["raw_text"] = "4000"
+    request = sample_request(dimensions=dimensions, default_unit="mm")
+
+    result = reconstruct_wall_edges(request)
+
+    assert result["scale"]["pixels_per_mm_x"] == pytest.approx(0.04)
+    assert result["scale"]["pixels_per_mm_y"] == pytest.approx(0.04)
+    assert all(item["unit"] == "mm" for item in result["measurements"])
+    assert all(item["unit_assumed"] is True for item in result["measurements"])
+    assert any("explicitly selected drawing-wide default unit" in warning for warning in result["warnings"])
+
+
+def test_reconstruction_does_not_use_drawing_unit_to_resolve_ambiguous_number() -> None:
+    dimensions = [item.model_dump() for item in sample_request().dimensions]
+    dimensions[0]["raw_text"] = "4.000"
+    request = sample_request(dimensions=dimensions, default_unit="mm")
+
+    with pytest.raises(ValueError, match="decimal or a thousands separator"):
+        reconstruct_wall_edges(request)

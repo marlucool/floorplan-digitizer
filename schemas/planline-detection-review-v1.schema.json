@@ -122,6 +122,20 @@
             "gpu:0",
             null
           ]
+        },
+        "default_dimension_unit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "mm",
+            "cm",
+            "m",
+            "in",
+            "ft",
+            null
+          ]
         }
       }
     },
@@ -582,6 +596,9 @@
               "linear",
               null
             ]
+          },
+          "unit_assumed": {
+            "type": "boolean"
           }
         }
       }
@@ -1142,6 +1159,9 @@
                       "null"
                     ],
                     "minimum": 0
+                  },
+                  "unit_assumed": {
+                    "type": "boolean"
                   }
                 }
               }
