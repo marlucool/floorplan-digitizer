@@ -414,7 +414,9 @@ def test_generated_dxf_is_readable_by_ezdxf_and_preserves_typed_layers() -> None
     exported = export_manual_geometry_dxf(request).decode("ascii")
     document = ezdxf.read(io.StringIO(exported))
     modelspace = document.modelspace()
+    auditor = document.audit()
 
+    assert not auditor.errors, [str(error) for error in auditor.errors]
     assert document.dxfversion == "AC1015"
     assert document.layers.has_entry("WALLS")
     assert document.layers.has_entry("DIMENSIONS")
