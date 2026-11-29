@@ -241,13 +241,18 @@ def export_manual_geometry_dxf(request: ManualGeometryDXFRequest) -> bytes:
         _pair(0, "ENDSEC"),
         _pair(0, "SECTION"), _pair(2, "TABLES"),
         _pair(0, "TABLE"), _pair(2, "LAYER"), _pair(70, 7),
-        _pair(0, "LAYER"), _pair(2, "WALLS"), _pair(70, 0), _pair(62, 7), _pair(6, "CONTINUOUS"),
-        _pair(0, "LAYER"), _pair(2, "DETECTED_WALL_DRAFT"), _pair(70, 0), _pair(62, 4), _pair(6, "CONTINUOUS"),
-        _pair(0, "LAYER"), _pair(2, "ROOMS"), _pair(70, 0), _pair(62, 3), _pair(6, "CONTINUOUS"),
-        _pair(0, "LAYER"), _pair(2, "DOORS"), _pair(70, 0), _pair(62, 2), _pair(6, "CONTINUOUS"),
-        _pair(0, "LAYER"), _pair(2, "WINDOWS"), _pair(70, 0), _pair(62, 5), _pair(6, "CONTINUOUS"),
-        _pair(0, "LAYER"), _pair(2, "OPENINGS"), _pair(70, 0), _pair(62, 6), _pair(6, "CONTINUOUS"),
-        _pair(0, "LAYER"), _pair(2, "DIMENSIONS"), _pair(70, 0), _pair(62, 1), _pair(6, "CONTINUOUS"),
+        _pair(0, "LAYER"), _pair(100, "AcDbSymbolTableRecord"), _pair(100, "AcDbLayerTableRecord"), _pair(2, "WALLS"), _pair(70, 0), _pair(62, 7), _pair(6, "CONTINUOUS"),
+        _pair(0, "LAYER"), _pair(100, "AcDbSymbolTableRecord"), _pair(100, "AcDbLayerTableRecord"), _pair(2, "DETECTED_WALL_DRAFT"), _pair(70, 0), _pair(62, 4), _pair(6, "CONTINUOUS"),
+        _pair(0, "LAYER"), _pair(100, "AcDbSymbolTableRecord"), _pair(100, "AcDbLayerTableRecord"), _pair(2, "ROOMS"), _pair(70, 0), _pair(62, 3), _pair(6, "CONTINUOUS"),
+        _pair(0, "LAYER"), _pair(100, "AcDbSymbolTableRecord"), _pair(100, "AcDbLayerTableRecord"), _pair(2, "DOORS"), _pair(70, 0), _pair(62, 2), _pair(6, "CONTINUOUS"),
+        _pair(0, "LAYER"), _pair(100, "AcDbSymbolTableRecord"), _pair(100, "AcDbLayerTableRecord"), _pair(2, "WINDOWS"), _pair(70, 0), _pair(62, 5), _pair(6, "CONTINUOUS"),
+        _pair(0, "LAYER"), _pair(100, "AcDbSymbolTableRecord"), _pair(100, "AcDbLayerTableRecord"), _pair(2, "OPENINGS"), _pair(70, 0), _pair(62, 6), _pair(6, "CONTINUOUS"),
+        _pair(0, "LAYER"), _pair(100, "AcDbSymbolTableRecord"), _pair(100, "AcDbLayerTableRecord"), _pair(2, "DIMENSIONS"), _pair(70, 0), _pair(62, 1), _pair(6, "CONTINUOUS"),
+        _pair(0, "ENDTAB"),
+        _pair(0, "TABLE"), _pair(2, "STYLE"), _pair(70, 1),
+        _pair(0, "STYLE"), _pair(100, "AcDbSymbolTableRecord"), _pair(100, "AcDbTextStyleTableRecord"),
+        _pair(2, "STANDARD"), _pair(70, 0), _pair(40, "0"), _pair(41, "1"),
+        _pair(50, "0"), _pair(71, 0), _pair(42, "2.5"), _pair(3, "txt"), _pair(4, ""),
         _pair(0, "ENDTAB"), _pair(0, "ENDSEC"),
         _pair(0, "SECTION"), _pair(2, "ENTITIES"),
     ]
@@ -256,14 +261,14 @@ def export_manual_geometry_dxf(request: ManualGeometryDXFRequest) -> bytes:
         x1, y1 = cad_point(segment.start_px)
         x2, y2 = cad_point(segment.end_px)
         chunks.extend([
-            _pair(0, "LINE"), _pair(8, "DETECTED_WALL_DRAFT" if segment.source_detection_id else "WALLS"),
+            _pair(0, "LINE"), _pair(100, "AcDbEntity"), _pair(8, "DETECTED_WALL_DRAFT" if segment.source_detection_id else "WALLS"), _pair(100, "AcDbLine"),
             _pair(10, x1), _pair(20, y1), _pair(30, "0"),
             _pair(11, x2), _pair(21, y2), _pair(31, "0"),
         ])
 
     for room in request.rooms:
         chunks.extend([
-            _pair(0, "LWPOLYLINE"), _pair(8, "ROOMS"),
+            _pair(0, "LWPOLYLINE"), _pair(100, "AcDbEntity"), _pair(8, "ROOMS"), _pair(100, "AcDbPolyline"),
             _pair(90, len(room.vertices_px)), _pair(70, 1),
         ])
         for point in room.vertices_px:
@@ -275,7 +280,7 @@ def export_manual_geometry_dxf(request: ManualGeometryDXFRequest) -> bytes:
         x2, y2 = cad_point(opening.end_px)
         layer = {"door": "DOORS", "window": "WINDOWS", "unknown": "OPENINGS"}[opening.opening_type]
         chunks.extend([
-            _pair(0, "LINE"), _pair(8, layer),
+            _pair(0, "LINE"), _pair(100, "AcDbEntity"), _pair(8, layer), _pair(100, "AcDbLine"),
             _pair(10, x1), _pair(20, y1), _pair(30, "0"),
             _pair(11, x2), _pair(21, y2), _pair(31, "0"),
         ])
@@ -285,12 +290,12 @@ def export_manual_geometry_dxf(request: ManualGeometryDXFRequest) -> bytes:
         x2, y2 = cad_point(dimension.end_px)
         label_x, label_y = cad_point(dimension.label_px)
         chunks.extend([
-            _pair(0, "LINE"), _pair(8, "DIMENSIONS"),
+            _pair(0, "LINE"), _pair(100, "AcDbEntity"), _pair(8, "DIMENSIONS"), _pair(100, "AcDbLine"),
             _pair(10, x1), _pair(20, y1), _pair(30, "0"),
             _pair(11, x2), _pair(21, y2), _pair(31, "0"),
         ])
         chunks.extend([
-            _pair(0, "TEXT"), _pair(8, "DIMENSIONS"),
+            _pair(0, "TEXT"), _pair(100, "AcDbEntity"), _pair(8, "DIMENSIONS"), _pair(100, "AcDbText"),
             _pair(10, label_x), _pair(20, label_y), _pair(30, "0"),
             _pair(40, "2.5"), _pair(1, _dxf_text(dimension.label)),
             _pair(50, "0"), _pair(7, "STANDARD"),
