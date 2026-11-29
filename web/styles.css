@@ -2610,3 +2610,5 @@ html[data-theme="dark"] .primary-button{color:#101910}
   .advanced-workflow-tools>summary small{width:100%;margin:0;text-align:left}
   .advanced-workflow-content{padding:0 10px 10px}
 }
+
+#previewImage{user-select:none;-webkit-user-drag:none;touch-action:none;cursor:crosshair}
