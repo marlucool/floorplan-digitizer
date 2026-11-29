@@ -60,7 +60,8 @@ class DimensionConstraintGraphRequest(BaseModel):
         identifiers = [item.id for item in self.constraints]
         if len(identifiers) != len(set(identifiers)):
             raise ValueError("Constraint IDs must be unique.")
-        if any(not node.strip() for node in self.nodes):
+        self.nodes = [node.strip() for node in self.nodes]
+        if any(not node for node in self.nodes):
             raise ValueError("Node IDs cannot be empty.")
         if len(self.nodes) != len(set(self.nodes)):
             raise ValueError("Node IDs must be unique.")
