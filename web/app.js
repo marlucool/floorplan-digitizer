@@ -1122,6 +1122,7 @@ function renderGeometryControls() {
   const manualCount = wallCount - reconstructedCount;
   const roomCount = geometry?.rooms?.length || 0;
   const openingCount = geometry?.openings?.length || 0;
+  const dimensionCount = collectReviewedDimensionAnnotations().length;
   if (!$("#geometryCount")) return;
   const geometryLabels = [];
   if (manualCount) geometryLabels.push(manualCount + " manual wall" + (manualCount === 1 ? "" : "s"));
@@ -1141,7 +1142,8 @@ function renderGeometryControls() {
   $("#deleteRoom").disabled = !geometry.selectedRoomId;
   $("#clearRooms").disabled = roomCount === 0;
   $("#exportGeometry").disabled = wallCount === 0 && roomCount === 0 && openingCount === 0;
-  $("#exportDxf").disabled = wallCount === 0 && roomCount === 0 && openingCount === 0;
+  $("#exportDxf").disabled = wallCount === 0 && roomCount === 0 &&
+    openingCount === 0 && dimensionCount === 0;
   $("#drawWallTool").classList.toggle("active-tool", geometry.mode === "draw_wall");
   $("#drawRoomTool").classList.toggle("active-tool", geometry.mode === "draw_room");
   $("#selectWallTool").classList.toggle("active-tool", geometry.mode === "select");
