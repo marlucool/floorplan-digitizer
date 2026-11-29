@@ -580,8 +580,11 @@ function getSegmentLengthMm(segment) {
   if (!segment) return null;
   const dx = segment.end_px.x - segment.start_px.x;
   const dy = segment.end_px.y - segment.start_px.y;
-  const scaleX = state.reconstruction?.scale?.pixels_per_mm_x;
-  const scaleY = state.reconstruction?.scale?.pixels_per_mm_y;
+  // Confirmed dimension matches remain a valid scale reference even when the
+  // user clears generated wall geometry and continues with manual linework.
+  const derivedScales = getVerifiedDimensionAxisScales();
+  const scaleX = state.reconstruction?.scale?.pixels_per_mm_x || derivedScales.x;
+  const scaleY = state.reconstruction?.scale?.pixels_per_mm_y || derivedScales.y;
   if (Number.isFinite(scaleX) && scaleX > 0 && Number.isFinite(scaleY) && scaleY > 0) {
     // Apply the independent axis transforms before measuring diagonal geometry.
     return Math.hypot(dx / scaleX, dy / scaleY);
