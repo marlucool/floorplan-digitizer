@@ -50,6 +50,7 @@ class DimensionConstraintGraphRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     constraints: list[DimensionConstraint] = Field(min_length=1, max_length=500)
+    nodes: list[str] = Field(default_factory=list, max_length=1000)
     tolerance_mm: Decimal = Field(default=Decimal("0.5"), ge=0)
 
     @model_validator(mode="after")
@@ -59,6 +60,10 @@ class DimensionConstraintGraphRequest(BaseModel):
         identifiers = [item.id for item in self.constraints]
         if len(identifiers) != len(set(identifiers)):
             raise ValueError("Constraint IDs must be unique.")
+        if any(not node.strip() for node in self.nodes):
+            raise ValueError("Node IDs cannot be empty.")
+        if len(self.nodes) != len(set(self.nodes)):
+            raise ValueError("Node IDs must be unique.")
         return self
 
 
@@ -70,16 +75,19 @@ def _solve_axis(
     axis: Axis,
     constraints: list[DimensionConstraint],
     tolerance: Decimal,
+    declared_nodes: list[str],
 ) -> dict[str, Any]:
     axis_constraints = [item for item in constraints if item.axis == axis]
-    # Every endpoint needs both X and Y coordinates eventually. Nodes that do
-    # not participate in this axis remain isolated and are reported as
-    # underconstrained instead of silently disappearing from the result.
-    nodes = sorted({
-        node
-        for item in constraints
-        for node in (item.start_node, item.end_node)
-    })
+    # An explicit node inventory lets callers request complete X/Y coverage.
+    # Without one, only endpoints represented by this axis are evaluated.
+    nodes = sorted(
+        set(declared_nodes)
+        | {
+            node
+            for item in axis_constraints
+            for node in (item.start_node, item.end_node)
+        }
+    )
     adjacency: dict[str, list[tuple[str, Decimal, str]]] = {node: [] for node in nodes}
     unverified_ids: list[str] = []
     unresolved_ids: list[str] = []
@@ -209,7 +217,9 @@ def solve_dimension_constraints(
 ) -> dict[str, Any]:
     """Solve independent X/Y measurement graphs without guessing missing data."""
     axes = {
-        axis: _solve_axis(axis, request.constraints, request.tolerance_mm)
+        axis: _solve_axis(
+            axis, request.constraints, request.tolerance_mm, request.nodes
+        )
         for axis in ("x", "y")
     }
     conflicts = [
@@ -244,6 +254,11 @@ def solve_dimension_constraints(
         "axes": axes,
         "conflicts": conflicts,
         "unresolved_constraint_ids": unresolved,
+        "unverified_constraint_ids": sorted({
+            identifier
+            for result in axes.values()
+            for identifier in result["unverified_constraint_ids"]
+        }),
         "underconstrained_axes": underconstrained_axes,
         "proposals": proposals,
         "available_proposal_count": len(available_proposals),
