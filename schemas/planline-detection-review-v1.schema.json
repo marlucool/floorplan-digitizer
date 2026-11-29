@@ -1159,6 +1159,9 @@
                       "null"
                     ],
                     "minimum": 0
+                  },
+                  "unit_assumed": {
+                    "type": "boolean"
                   }
                 }
               }
