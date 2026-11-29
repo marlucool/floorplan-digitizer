@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const PREVIEW_MODE = window.PLANLINE_PREVIEW === true;
-const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressNextClick: false, lastSnap: null } };
+const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressNextClick: false, lastSnap: null } };
 
 function updateWorkflow(stage) {
   const order = ["upload", "analyse", "review", "draw"];
@@ -32,13 +32,21 @@ function formatBytes(bytes) {
   return (bytes / (1024 * 1024)).toFixed(1) + " MB";
 }
 
+function invalidateOcrRequest() {
+  state.ocrRequestId += 1;
+  state.ocrRunning = false;
+  state.ocrPredictions = {};
+}
+
 function resetWorkspace() {
+  invalidateOcrRequest();
   updateWorkflow("upload");
   if (state.controller) { state.controller.abort(); state.controller = null; }
   if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
   if (state.resizeObserver) state.resizeObserver.disconnect();
   if (state.resizeHandler) window.removeEventListener("resize", state.resizeHandler);
   state.file = null; state.objectUrl = null; state.result = null; state.previewUrl = null;
+  updateOcrControls();
   state.reconstruction = null;
   $("#reconstructionStatus").textContent = "Analyse a drawing, verify horizontal and vertical dimensions, and confirm their wall pairs.";
   $("#reconstructionStatus").dataset.state = "";
@@ -134,6 +142,8 @@ function setFile(file) {
   state.objectUrl = URL.createObjectURL(file);
   state.result = null;
   state.previewUrl = null;
+  invalidateOcrRequest();
+  updateOcrControls();
   clearCalibration();
   state.geometry = { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1 };
   renderGeometryControls();
@@ -2645,19 +2655,29 @@ async function loadOcrCapabilities() {
 
 async function runOcrOnCandidates() {
   if (!state.file || !state.result || !state.ocrReady || state.ocrRunning || !$("#ocrModelSelect").value) return;
+  const requestId = ++state.ocrRequestId;
+  const requestFile = state.file;
+  const requestResult = state.result;
+  const isCurrentRequest = () =>
+    requestId === state.ocrRequestId &&
+    state.file === requestFile &&
+    state.result === requestResult;
   state.ocrRunning = true;
   document.querySelectorAll(".ocr-suggestion").forEach((node) => node.remove());
   updateOcrControls();
   state.ocrModelId = $("#ocrModelSelect").value;
   state.ocrDevice = $("#ocrDeviceSelect").value;
   const form = new FormData();
-  form.append("file", state.file);
+  form.append("file", requestFile);
   form.append("review_json", JSON.stringify(buildReviewObject()));
   form.append("model_id", state.ocrModelId);
   form.append("device", state.ocrDevice);
   try {
     const response = await fetch("/api/ocr/recognize-review", { method: "POST", body: form });
     const payload = await response.json().catch(() => ({}));
+    // Detection IDs can repeat between drawings; the exact file and analysis
+    // that launched this request must still be active before applying results.
+    if (!isCurrentRequest()) return;
     if (!response.ok) throw new Error(payload.detail || "OCR failed (HTTP " + response.status + ").");
     state.ocrPredictions = {};
     (payload.predictions || []).forEach((prediction) => {
@@ -2670,11 +2690,14 @@ async function runOcrOnCandidates() {
     $("#ocrAssistStatus").textContent = recognised + " text suggestions returned. None are verified automatically.";
     showNotice("OCR suggestions ready", recognised + " candidates returned text. Check the original crops before accepting or verifying them.");
   } catch (error) {
+    if (!isCurrentRequest()) return;
     showNotice("OCR could not complete", error.message || "Check the optional PaddleOCR runtime.");
     $("#ocrAssistStatus").textContent = error.message || "OCR failed.";
   } finally {
-    state.ocrRunning = false;
-    updateOcrControls();
+    if (isCurrentRequest()) {
+      state.ocrRunning = false;
+      updateOcrControls();
+    }
   }
 }
 
@@ -2755,6 +2778,7 @@ $("#overlayToggle").addEventListener("click", () => {
 
 async function analyse() {
   if (!state.file) return;
+  invalidateOcrRequest();
   const file = state.file;
   const isPdf = /\.pdf$/i.test(file.name);
   const pageNumber = Number($("#pdfPageNumber").value);
@@ -2777,6 +2801,7 @@ async function analyse() {
   button.textContent = "Analysing…";
   // Do not leave results from an earlier run visible if this run fails.
   state.result = null; state.previewUrl = null; state.detections = []; state.selectedId = null;
+  updateOcrControls();
   $("#exportReview").disabled = true;
   $("#saveProject").disabled = true;
   $("#overlay").classList.add("hidden");
