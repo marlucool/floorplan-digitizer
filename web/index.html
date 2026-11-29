@@ -33,8 +33,8 @@
   <main id="mainContent">
     <nav class="workspace-nav" aria-label="Workspace sections"><a class="workspace-nav-item active" href="#sourceDrawing"><span>01</span> Drawing</a><a class="workspace-nav-item" href="#candidateReview"><span>02</span> Review</a><a class="workspace-nav-item" href="#manualGeometry"><span>03</span> Draw walls &amp; rooms</a><a class="workspace-nav-item" href="#chainChecker"><span>04</span> Dimension checks</a><span class="workspace-nav-hint">Ctrl + O · Ctrl + Enter</span></nav>
     <section class="intro">
-      <div><p class="eyebrow">SCAN TO CAD · EARLY INTEGRATION</p><h1>Turn a scanned plan<br><em>into editable geometry.</em></h1></div>
-      <p class="intro-copy">Upload a scan or PDF. Planline finds candidate walls and written dimensions for you to review; you then trace your own walls and rooms. Measurements are never inferred from pixels.</p>
+      <div><p class="eyebrow">DRAWING WORKSPACE</p><h1>Start with your floor plan.</h1></div>
+      <p class="intro-copy">Upload a floor-plan image or PDF. Review the detected walls and written dimensions, then create editable geometry. Planline keeps every measurement under your control.</p>
     </section>
 
     <section class="workflow-guide" aria-label="Drawing workflow">
@@ -85,6 +85,7 @@
           <small>Adjusts pixel intensity before detection and crop generation. It does not rotate, crop or move any coordinates.</small>
         </section>
         </details>
+        <details class="advanced-workflow-tools" id="advancedGeometryTools"><summary><span>Scale &amp; geometry tools</span><small>Calibration · wall editing · rooms · CAD export</small></summary><div class="advanced-workflow-content">
         <section class="calibration-panel" aria-labelledby="calibrationHeading">
           <div class="calibration-heading"><strong id="calibrationHeading">Drawing scale</strong><span class="calibration-state" id="calibrationState">Not set</span></div>
           <output id="calibrationResult" aria-live="polite">Confirm a dimension's text and wall-span match below to derive scale.</output>
@@ -184,7 +185,7 @@
           </div>
           <output id="roomArea" aria-live="polite">Select a room to view its area.</output>
           </details>
-        </section>
+        </section></div></details>
         <div class="privacy-note"><span class="lock">▣</span><span><strong>Local-first processing</strong><br>Nothing is saved automatically. Use Save project to create a local .planline file containing the source drawing and review state. Multipart uploads may use temporary storage during receipt; request files are closed after processing.</span></div>
         <details class="pipeline-details">
           <summary class="panel-heading section-gap"><span>Pipeline status</span><span class="disclosure-mark" aria-hidden="true">+</span></summary>
