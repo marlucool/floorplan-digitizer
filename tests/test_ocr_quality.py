@@ -20,7 +20,7 @@ def _make_dataset(tmp_path: Path) -> Path:
         ("plan-a", "writer-a", "4200"),
     ]):
         image_path = crops / f"crop-{index}.png"
-        Image.new("RGB", (80, 24), "white").save(image_path)
+        Image.new("RGB", (80, 24), (20 + index * 47, 30 + index * 39, 40 + index * 31)).save(image_path)
         rows.append({
             "image": str(image_path),
             "text": label,
