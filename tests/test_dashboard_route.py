@@ -19,7 +19,7 @@ def test_application_root_and_dashboard_route_open_dashboard() -> None:
 def test_drawing_has_its_own_route() -> None:
     response = TestClient(app).get("/drawing")
     assert response.status_code == 200
-    assert "Turn a scanned plan" in response.text
+    assert "Start with your floor plan." in response.text
     assert 'href="/" aria-label="Planline dashboard"' in response.text
 
 
