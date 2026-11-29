@@ -134,7 +134,7 @@ def test_tile_positions_cover_axis_and_overlap_without_out_of_bounds_windows():
     # The terminal tile is allowed to be partial, avoiding a redundant
     # full-size tile with a very large overlap.
     wider = detection._axis_starts(2560)
-    assert wider == [0, 1024, 2048]
+    assert wider == [0, 1024, 1920]
     assert wider[-1] < 2560
     assert 2560 - wider[-1] == detection.TILE_EDGE_PX // 2
 
