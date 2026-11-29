@@ -2307,7 +2307,7 @@ async function interpretDimensionForRow(input, output, button) {
   } finally {
     button.textContent = originalText;
     button.disabled = !input.value.trim();
-
+    renderGeometryControls();
   }
 }
 
