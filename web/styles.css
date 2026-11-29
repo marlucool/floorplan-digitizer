@@ -2255,6 +2255,9 @@ body{overflow-x:clip}
 
 
 /* Advanced endpoint-based dimension constraint network. */
+.dimension-network-settings{display:flex;align-items:end;gap:14px;flex-wrap:wrap}
+.dimension-network-tolerance{display:grid;gap:6px;width:190px;font-size:11px;color:var(--muted)}
+.dimension-network-tolerance input{width:100%;height:38px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink);font:12px 'DM Mono'}
 .dimension-network-nodes{display:grid;gap:6px;max-width:560px;margin:14px 0;font-size:11px;color:var(--muted)}
 .dimension-network-nodes input{width:100%;min-width:0;padding:10px 11px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink);font:12px 'DM Mono'}
 .dimension-constraint-rows{display:grid;gap:9px}
