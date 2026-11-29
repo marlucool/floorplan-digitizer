@@ -167,6 +167,8 @@ def test_api_endpoint_returns_graph_diagnostics_without_touching_drawing_geometr
         [constraint("bad", "A", "A", "1000")],
         [constraint("bad", "A", "B", "0")],
         [constraint("bad", "A", "B", None, verified=True)],
+        [constraint("bad", "A", "B", "1000000001")],
+        [constraint("bad", "A", "B", "1.1234567891")],
         [
             constraint("same", "A", "B", "1000"),
             constraint("same", "B", "C", "2000"),
@@ -179,3 +181,15 @@ def test_rejects_invalid_constraint_graphs(constraints):
         json={"constraints": constraints},
     )
     assert request.status_code == 422
+
+
+@pytest.mark.parametrize("tolerance", ["-0.1", "1000000.000001", "1.1234567"])
+def test_rejects_out_of_range_or_over_precision_graph_tolerance(tolerance):
+    response = TestClient(api.app).post(
+        "/api/solve-dimension-constraints",
+        json={
+            "constraints": [constraint("ab", "A", "B", "3000")],
+            "tolerance_mm": tolerance,
+        },
+    )
+    assert response.status_code == 422
