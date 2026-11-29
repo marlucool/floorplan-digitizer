@@ -194,3 +194,22 @@ def test_rejects_out_of_range_or_over_precision_graph_tolerance(tolerance):
         },
     )
     assert response.status_code == 422
+
+
+def test_does_not_propose_missing_span_from_a_contradictory_graph():
+    request = DimensionConstraintGraphRequest(
+        constraints=[
+            constraint("ab", "A", "B", "3000"),
+            constraint("bc", "B", "C", "4500"),
+            constraint("ac", "A", "C", "8000"),
+            constraint("ac-missing", "A", "C", None, verified=False),
+        ]
+    )
+
+    result = solve_dimension_constraints(request)
+
+    proposal = next(item for item in result["proposals"] if item["constraint_id"] == "ac-missing")
+    assert result["status"] == "contradiction"
+    assert proposal["available"] is False
+    assert proposal["candidate_value_mm"] is None
+    assert "contradiction" in proposal["reason"]
