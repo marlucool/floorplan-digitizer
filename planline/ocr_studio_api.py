@@ -115,7 +115,7 @@ def _dataset_summary(dataset_dir: Path) -> dict[str, Any]:
         "writers": len({item.get("writer_id") for item in entries if item.get("writer_id")}),
         "by_text_style": {},
         "splits_present": (dataset_dir / SPLITS_NAME).is_file(),
-        "independent_groups": len(_connected_group_ids(entries)) if entries else 0,
+        "independent_groups": len(_connected_group_ids(entries, dataset_dir=dataset_dir)) if entries else 0,
         "verified_samples": sum(item.get("verified") is True for item in entries),
     }
     for item in entries:
