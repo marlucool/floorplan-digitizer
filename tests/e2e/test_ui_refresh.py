@@ -82,6 +82,7 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 page.get_by_role("button", name="Switch to light theme").click()
                 expect(page.locator("html")).to_have_attribute("data-theme", "light")
                 expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#f3f5f1")
+                page.wait_for_function("getComputedStyle(document.body).backgroundColor === 'rgb(243, 245, 241)'")
                 light_background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
                 assert light_background == "rgb(243, 245, 241)", f"Unexpected light theme background: {light_background}"
                 expect(page.get_by_role("button", name="Switch to dark theme")).to_be_visible()
