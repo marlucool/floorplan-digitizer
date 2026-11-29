@@ -416,6 +416,13 @@ html[data-theme="dark"] .workspace-links a:hover{background:#29372a}
 .benchmark-metric span{margin-top:4px;color:var(--muted);font:8px 'DM Mono'}
 .metrics-note{grid-column:1/-1;margin:0;color:var(--muted);font:9px 'DM Mono'}
 .metrics-warning{grid-column:1/-1;margin:0;padding:8px 10px;border-left:2px solid var(--line);background:var(--panel);color:var(--ink);font:10px 'DM Sans';line-height:1.45}
+.benchmark-style-breakdown{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;margin-top:3px}
+.benchmark-style-heading{grid-column:1/-1;color:var(--ink);font:600 10px 'DM Sans'}
+.benchmark-style-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:7px 0;border-top:1px solid var(--line);font:10px 'DM Sans'}
+.benchmark-style-row strong{color:var(--ink)}
+.benchmark-style-row span{color:var(--muted);font:9px 'DM Mono';text-align:right}
+@media(max-width:480px){.benchmark-style-breakdown{grid-template-columns:1fr}.benchmark-style-row{align-items:start;flex-direction:column}.benchmark-style-row span{text-align:left}}
+
 @media(max-width:980px){.studio-workspace{grid-template-columns:280px minmax(0,1fr)}.training-settings{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.view-nav{margin:0 auto}.topbar{gap:12px}.repo-link{display:none}.studio-hero{display:block}.studio-hero>p{margin-top:13px}.studio-workspace{grid-template-columns:1fr}.training-heading{display:block}.training-readiness{display:inline-block;margin-top:12px}.crop-canvas-wrap{min-height:240px}.studio-card{padding:14px}}
 @media(max-width:480px){.view-nav-button{padding:7px 8px;font-size:9px}.training-settings{grid-template-columns:1fr}.training-links{grid-column:auto}.samples-toolbar{align-items:start;flex-direction:column}.samples-filter{width:100%;justify-content:space-between}.samples-filter select{max-width:none;flex:1}.sample-row{grid-template-columns:50px minmax(0,1fr) auto;gap:7px}.sample-row img{width:50px}.benchmark-metrics{grid-template-columns:1fr}.metrics-note{grid-column:auto}.training-actions .primary-button{flex:1}}
