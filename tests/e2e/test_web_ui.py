@@ -1370,6 +1370,7 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             page.wait_for_selector("#dimensionNetworkResult[data-status='needs_review']")
             assert "B → C = 3000 mm" in page.locator("#dimensionNetworkResult").inner_text()
             assert requests["dimension_graph"]["nodes"] == ["A", "B", "C"]
+            assert requests["dimension_graph"]["tolerance_mm"] == 0.5
             assert requests["dimension_graph"]["constraints"][1]["value_mm"] is None
             assert requests["dimension_graph"]["constraints"][1]["verified"] is False
             assert requests["dimension_graph"]["constraints"][0]["value_mm"] == 4000
