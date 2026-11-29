@@ -855,11 +855,18 @@ internal sealed class SetupForm : Form
             }
 
             string appDirectory = Path.Combine(installDirectory, "app");
-            if (Directory.Exists(appDirectory))
-            {
-                Directory.Delete(appDirectory, recursive: true);
-            }
-            Directory.CreateDirectory(appDirectory);
+            string stagingAppDirectory = Path.Combine(installDirectory, "app.staging");
+            string backupAppDirectory = Path.Combine(installDirectory, "app.previous");
+
+            // Recover the previous app folder if Windows interrupted an earlier
+            // promotion between the two directory renames.
+            if (!Directory.Exists(appDirectory) && Directory.Exists(backupAppDirectory))
+                Directory.Move(backupAppDirectory, appDirectory);
+
+            if (Directory.Exists(stagingAppDirectory))
+                Directory.Delete(stagingAppDirectory, recursive: true);
+            Directory.CreateDirectory(stagingAppDirectory);
+            appDirectory = stagingAppDirectory;
 
             await SetStatusAsync("Unpacking Planline…");
             using (Stream? source = Assembly.GetExecutingAssembly().GetManifestResourceStream("Planline.Source.zip"))
@@ -968,6 +975,32 @@ internal sealed class SetupForm : Form
                 },
                 appDirectory
             );
+
+            // Do not destroy the currently working application until the new
+            // source archive and its dependency checks have completed.
+            string finalAppDirectory = Path.Combine(installDirectory, "app");
+            string backupDirectory = Path.Combine(installDirectory, "app.previous");
+            if (Directory.Exists(backupDirectory))
+                Directory.Delete(backupDirectory, recursive: true);
+
+            bool hadPreviousApp = Directory.Exists(finalAppDirectory);
+            if (hadPreviousApp)
+                Directory.Move(finalAppDirectory, backupDirectory);
+
+            try
+            {
+                Directory.Move(appDirectory, finalAppDirectory);
+                appDirectory = finalAppDirectory;
+            }
+            catch
+            {
+                if (hadPreviousApp && !Directory.Exists(finalAppDirectory) && Directory.Exists(backupDirectory))
+                    Directory.Move(backupDirectory, finalAppDirectory);
+                throw;
+            }
+
+            if (Directory.Exists(backupDirectory))
+                Directory.Delete(backupDirectory, recursive: true);
 
             await SetStatusAsync("Creating shortcuts and registering Planline…");
             string setupExecutable = Environment.ProcessPath ?? Application.ExecutablePath;
