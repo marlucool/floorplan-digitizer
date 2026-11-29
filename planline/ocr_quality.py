@@ -102,7 +102,11 @@ def audit_dataset(dataset_dir: Path) -> dict[str, Any]:
         }
         if set(assignments) != {str(item.get("crop_id")) for item in entries}:
             warn("stale_splits", "Split assignments do not cover exactly the current dataset samples.")
-        for key in ("source_id", "writer_id"):
+        for key, label in (
+            ("source_id", "source drawing"),
+            ("writer_id", "writer"),
+            ("crop_sha256", "identical crop image"),
+        ):
             owners: dict[str, set[str]] = defaultdict(set)
             for item in entries:
                 value = item.get(key)
@@ -111,7 +115,10 @@ def audit_dataset(dataset_dir: Path) -> dict[str, Any]:
                     owners[str(value)].add(str(split))
             leaking = [value for value, split_set in owners.items() if len(split_set) > 1]
             if leaking:
-                warn("split_leakage", f"{len(leaking)} {key} group(s) occur in more than one split.")
+                warn(
+                    "split_leakage",
+                    f"{len(leaking)} {label} group(s) occur in more than one split.",
+                )
         if not any(value == "test" for value in assignments.values()):
             warn("missing_test_split", "No held-out test samples are assigned.")
     else:

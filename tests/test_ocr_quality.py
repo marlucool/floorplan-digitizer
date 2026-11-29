@@ -20,7 +20,7 @@ def _make_dataset(tmp_path: Path) -> Path:
         ("plan-a", "writer-a", "4200"),
     ]):
         image_path = crops / f"crop-{index}.png"
-        Image.new("RGB", (80, 24), "white").save(image_path)
+        Image.new("RGB", (80, 24), (20 + index * 47, 30 + index * 39, 40 + index * 31)).save(image_path)
         rows.append({
             "image": str(image_path),
             "text": label,
@@ -75,3 +75,51 @@ def test_audit_reports_split_leakage_instead_of_aborting(tmp_path: Path) -> None
     assert report["valid"] is False
     assert any(item["code"] == "split_leakage" for item in report["warnings"])
     assert any(item["code"] == "dataset_validation_failed" for item in report["warnings"])
+
+
+def test_audit_detects_identical_crop_images_split_across_partitions(tmp_path: Path) -> None:
+    crops = tmp_path / "crops"
+    crops.mkdir()
+    Image.new("RGB", (24, 12), "white").save(crops / "duplicate-a.png")
+    Image.new("RGB", (24, 12), "white").save(crops / "duplicate-b.png")
+    Image.new("RGB", (24, 12), (220, 30, 30)).save(crops / "unique-a.png")
+    Image.new("RGB", (24, 12), (30, 220, 30)).save(crops / "unique-b.png")
+    rows = [
+        ("duplicate-a.png", "plan-a", "4200"),
+        ("duplicate-b.png", "plan-b", "4200"),
+        ("unique-a.png", "plan-c", "3100"),
+        ("unique-b.png", "plan-d", "2900"),
+    ]
+    annotations = tmp_path / "labels.csv"
+    with annotations.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(
+            handle, fieldnames=["image", "text", "source_id", "text_style", "verified"]
+        )
+        writer.writeheader()
+        for image, source_id, text in rows:
+            writer.writerow({
+                "image": str(crops / image),
+                "text": text,
+                "source_id": source_id,
+                "text_style": "handwritten",
+                "verified": "true",
+            })
+    dataset = tmp_path / "dataset"
+    import_crop_csv(annotations, dataset)
+    split = create_grouped_splits(dataset, seed=61)
+    entries = [__import__("json").loads(line) for line in (dataset / "manifest.jsonl").read_text().splitlines()]
+    duplicate_ids = [item["crop_id"] for item in entries if item["source_id"] in {"plan-a", "plan-b"}]
+    assert len({split["assignments"][crop_id] for crop_id in duplicate_ids}) == 1
+
+    split["assignments"][duplicate_ids[1]] = (
+        "test" if split["assignments"][duplicate_ids[0]] != "test" else "train"
+    )
+    (dataset / "splits.json").write_text(
+        __import__("json").dumps(split), encoding="utf-8"
+    )
+    report = audit_dataset(dataset)
+    assert report["valid"] is False
+    assert any(
+        item["code"] == "split_leakage" and "identical crop image" in item["message"]
+        for item in report["warnings"]
+    )

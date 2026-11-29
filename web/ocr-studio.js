@@ -90,6 +90,9 @@
     else if (!state.paddleReady) readiness.textContent = "PaddlePaddle runtime not installed";
     else if (!assetsReady) readiness.textContent = "Prepare official training files";
     else if (!summary || !summary.samples) readiness.textContent = "Add verified crops to begin";
+    else if (summary.valid === false) readiness.textContent =
+      `${summary.samples} crops · dataset needs attention` +
+      (summary.validation_error ? ` · ${summary.validation_error}` : "");
     else if (summary.independent_groups < 3) readiness.textContent = `${summary.samples} crops · need 3 independent groups`;
     else if (!splitReady) readiness.textContent = `${summary.samples} crops · build splits before training`;
     else readiness.textContent = `${summary.samples} crops · split plan ready`;
@@ -652,7 +655,7 @@
       });
       state.dataset = result.dataset; renderDataset();
       const split = result.splits.sample_counts;
-      message(`Splits built: train ${split.train}, validation ${split.validation}, test ${split.test}. No shared source/writer groups cross splits.`, "success");
+      message(`Splits built: train ${split.train}, validation ${split.validation}, test ${split.test}. Shared source, writer and identical crop-image groups stay together.`, "success");
     } catch (error) { message(error.message, "error"); }
     finally { setBusy(false); }
   });
