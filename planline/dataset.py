@@ -2,7 +2,8 @@
 
 The dataset is kept separate from the source repository by default. Each sample
 stores the exact transcription, crop image, source drawing group and optional
-writer group so train/validation/test splits cannot leak related handwriting.
+writer group. Splits also keep byte-identical crop images together so duplicates
+cannot leak between training, validation and held-out evaluation.
 """
 from __future__ import annotations
 
@@ -142,7 +143,14 @@ def _write_entries(dataset_dir: Path, new_entries: list[tuple[dict[str, Any], by
     for item in existing:
         digest = item.get("crop_sha256")
         if isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest):
-            labels_by_image.setdefault(digest, str(item.get("text", "")).strip())
+            label = str(item.get("text", "")).strip()
+            previous_label = labels_by_image.get(digest)
+            if previous_label is not None and previous_label != label:
+                raise ValueError(
+                    "Existing dataset contains identical crop images with conflicting transcriptions. "
+                    "Correct the labels before importing more samples."
+                )
+            labels_by_image[digest] = label
     for entry, _image_bytes in new_entries:
         digest = entry.get("crop_sha256")
         if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
@@ -593,7 +601,7 @@ def create_grouped_splits(dataset_dir: Path, *, seed: int = 42, force: bool = Fa
     result = {
         "dataset_schema_version": DATASET_SCHEMA,
         "seed": seed,
-        "grouping_policy": "connected components: samples sharing either source_id or writer_id stay in the same split",
+        "grouping_policy": "connected components: samples sharing source_id, writer_id or identical crop_sha256 stay in the same split",
         "target_ratios": ratios,
         "sample_counts": counts,
         "group_counts": group_counts,
