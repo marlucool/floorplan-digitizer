@@ -74,7 +74,7 @@ A detector score is **not** OCR confidence or a probability that a measurement i
 
 No system Python, package installation commands, PATH edits, or administrator account are required. The Settings → Updates page checks the latest stable GitHub Release and can verify, download and install its Windows installer. Updates keep the private Python, PyTorch and PaddleOCR runtimes in place. The installer does not silently install or replace NVIDIA display drivers. If CUDA cannot initialise, it installs the CPU runtime instead.
 
-The installer is built automatically by the Windows installer workflow. The latest published release is **v0.1.1**; download the released installer from the repository's [Releases page](https://github.com/marlucool/floorplan-digitizer/releases). Test builds remain available from the repository's **Actions → Windows installer → Planline-Setup-windows-x64** artifact.
+The installer is built automatically by the Windows installer workflow. The latest published release is **v0.1.2**; download the released installer from the repository's [Releases page](https://github.com/marlucool/floorplan-digitizer/releases). Test builds remain available from the repository's **Actions → Windows installer → Planline-Setup-windows-x64** artifact.
 
 Your OCR crops and labels are kept outside the application folder at %LOCALAPPDATA%/Planline/ocr. Normal updates and uninstalling Planline keep this data; the uninstaller asks separately before deleting it.
 
