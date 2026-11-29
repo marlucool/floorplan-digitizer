@@ -149,7 +149,7 @@ def evaluate_dataset(
     split: str = "test",
 ) -> dict[str, Any]:
     """Score crop_id predictions against one held-out dataset split."""
-    from .dataset import SPLITS_NAME, _read_manifest, validate_dataset
+    from .dataset import SPLITS_NAME, _connected_group_ids, _read_manifest, validate_dataset
 
     if not isinstance(predictions, dict):
         raise ValueError("Prediction input must be a JSON object.")
@@ -231,21 +231,55 @@ def evaluate_dataset(
     by_style: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for sample in samples:
         by_style[str(sample["text_style"])].append(sample)
+
+    # Report the actual independent units behind the percentage. A hundred
+    # crops from one drawing are not a hundred independent test cases.
+    independent_groups = _connected_group_ids(selected_entries, dataset_dir=dataset_dir)
+    source_count = len({
+        str(item.get("source_id")).strip()
+        for item in selected_entries
+        if isinstance(item.get("source_id"), str) and item["source_id"].strip()
+    })
+    writer_count = len({
+        str(item.get("writer_id")).strip()
+        for item in selected_entries
+        if isinstance(item.get("writer_id"), str) and item["writer_id"].strip()
+    })
+    evaluation_scope = {
+        "sample_count": len(samples),
+        "independent_group_count": len(independent_groups),
+        "source_count": source_count,
+        "writer_count": writer_count,
+    }
+    notes = [
+        "Only manually verified dataset labels are scored.",
+        "Only leading/trailing whitespace is trimmed; punctuation, decimal separators and units are compared exactly.",
+        "Missing predictions count as empty strings and contribute their full reference length to character error rate.",
+        "These metrics evaluate transcription only; they do not validate dimension-to-wall association, scale or geometry.",
+        "Independent groups are connected components of source drawings, writers and identical crop images.",
+    ]
+    if split == "test":
+        notes.append("The test split is held out from training when the saved dataset split plan is respected.")
+    if len(independent_groups) < 3:
+        notes.append(
+            f"The {split!r} evaluation contains only {len(independent_groups)} independent group(s). "
+            "Treat these metrics as a small-sample check, not evidence of generalisation to unseen drawings or handwriting."
+        )
+    if writer_count < 2:
+        notes.append(
+            "Fewer than two writer IDs are represented in this evaluation split; "
+            "it cannot measure generalisation to unseen handwriting authors."
+        )
     return {
         "engine": predictions.get("engine", "unspecified"),
         "model": predictions.get("model", "unspecified"),
         "dataset_dir": str(dataset_dir),
         "split": split,
+        "evaluation_scope": evaluation_scope,
         "metrics": _metrics(samples),
         "by_text_style": {style: _metrics(items) for style, items in sorted(by_style.items())},
         "samples": samples,
-        "notes": [
-            "Only manually verified dataset labels are scored.",
-            "Only leading/trailing whitespace is trimmed; punctuation, decimal separators and units are compared exactly.",
-            "Missing predictions count as empty strings and contribute their full reference length to character error rate.",
-            "These metrics evaluate transcription only; they do not validate dimension-to-wall association, scale or geometry.",
-            "The default test split is source/writer-grouped and held out from training when the dataset split plan is respected.",
-        ],
+        "notes": notes,
     }
 
 
