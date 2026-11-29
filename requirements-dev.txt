@@ -11,3 +11,4 @@ httpx2>=2.0,<3.0
 pytest>=8.0,<10.0
 Markdown>=3.7,<4.0
 jsonschema>=4.20,<5.0
+ezdxf>=1.4.3,<2.0
