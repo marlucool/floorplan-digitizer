@@ -653,7 +653,7 @@ async def analyze_drawing(
         "Geometric association candidates rank dimension-value boxes against dimension lines and wall pairs; they are unconfirmed hypotheses, not verified measurements.",
         "Association scores are relative geometric-fit rankings, not probabilities or measurement confidence.",
         "No pixel-to-millimetre scale has been inferred.",
-        "DXF export is disabled until dimensions and geometry are verified.",
+        "DXF export includes only editable wall, room and opening geometry plus explicitly reviewed dimension annotations; raw detections and OCR suggestions are never exported.",
         "The bundled detector was trained on a small dataset of simplified plans; review all detections.",
     ]
     if inference_info["strategy"] == "overlapping_tiles":
