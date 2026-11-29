@@ -65,3 +65,44 @@ def test_dimension_interpreter_api_is_conservative() -> None:
     missing = client.post("/api/interpret-dimension", json={"text": "4200"})
     assert missing.json()["value_mm"] is None
     assert client.post("/api/interpret-dimension", json={"text": ""}).status_code == 422
+
+@pytest.mark.parametrize(
+    ("raw_text", "default_unit", "expected_mm"),
+    [
+        ("4200", "mm", "4200"),
+        ("420", "cm", "4200"),
+        ("4.2", "m", "4200"),
+        ("12", "in", "304.8"),
+        ("4", "ft", "1219.2"),
+        ("1/2", "in", "12.7"),
+    ],
+)
+def test_bare_dimension_uses_only_explicitly_selected_drawing_unit(
+    raw_text: str, default_unit: str, expected_mm: str
+) -> None:
+    result = interpret_dimension_text(raw_text, default_unit)
+    assert result["status"] == "parsed"
+    assert result["value_mm"] == expected_mm
+    assert result["unit"] == default_unit
+    assert result["unit_assumed"] is True
+    assert result["requires_review"] is True
+
+
+def test_written_unit_overrides_drawing_default() -> None:
+    result = interpret_dimension_text("4.2 m", "mm")
+    assert result["status"] == "parsed"
+    assert result["value_mm"] == "4200"
+    assert result["unit"] == "m"
+    assert result["unit_assumed"] is False
+
+
+def test_drawing_default_does_not_resolve_ambiguous_separator() -> None:
+    result = interpret_dimension_text("4.200", "mm")
+    assert result["status"] == "ambiguous"
+    assert result["value_mm"] is None
+    assert result["unit_assumed"] is False
+
+
+def test_default_unit_is_validated() -> None:
+    with pytest.raises(ValueError, match="default_unit must be"):
+        interpret_dimension_text("4200", "yd")
