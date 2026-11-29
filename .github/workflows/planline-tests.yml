@@ -2,9 +2,10 @@ name: Planline API tests
 
 on:
   push:
-    branches: [main, "feat/planline-web-integration"]
+    branches: ["**"]
   pull_request:
     branches: [main, "feat/geometry-snapping"]
+  workflow_dispatch:
 
 permissions:
   contents: read
