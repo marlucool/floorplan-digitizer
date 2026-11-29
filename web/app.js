@@ -2051,10 +2051,14 @@ function endWallEndpointDrag(event) {
   if (state.previewUrl) drawDetections(state.previewUrl, state.detections, state.result.image);
 }
 
-$("#previewImage").addEventListener("pointerdown", beginWallEndpointDrag);
-$("#previewImage").addEventListener("pointermove", moveWallEndpointDrag);
-$("#previewImage").addEventListener("pointerup", endWallEndpointDrag);
-$("#previewImage").addEventListener("pointercancel", endWallEndpointDrag);
+const drawingSurface = $("#canvasWrap");
+drawingSurface.addEventListener("pointerdown", (event) => {
+  if (event.target !== $("#previewImage")) return;
+  beginWallEndpointDrag(event);
+});
+drawingSurface.addEventListener("pointermove", moveWallEndpointDrag);
+drawingSurface.addEventListener("pointerup", endWallEndpointDrag);
+drawingSurface.addEventListener("pointercancel", endWallEndpointDrag);
 
 
 function renderResults(payload) {
