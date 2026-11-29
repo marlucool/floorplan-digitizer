@@ -1749,9 +1749,7 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             page.wait_for_function("document.querySelector('#notice b')?.textContent === 'Project opened'")
             assert page.locator("#undoDimensionNetwork").is_visible()
             assert page.locator("#undoDimensionNetwork").is_enabled()
-            assert wall_face_coordinates({
-                "geometry": json.loads(adjusted_project and json.dumps(adjusted_project))["geometry"]
-            }, "det-006", "y") == [230.0, 240.0]
+            assert wall_face_coordinates(adjusted_project, "det-006", "y") == [230.0, 240.0]
             page.locator("#undoDimensionNetwork").click()
             with page.expect_download() as undone_download_info:
                 page.locator("#saveProject").click()
