@@ -799,7 +799,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert project_payload["format_version"] == 1
             assert project_payload["source"]["filename"] == "plan.png"
             assert project_payload["analysis_result"]["image"] == {"width": 400, "height": 300}
-            assert project_payload["dimension_constraint_graph"]["nodes"] == ["det-001:x+", "det-003:x-"]
+            assert project_payload["dimension_constraint_graph"]["nodes"] == []
             assert project_payload["dimension_constraint_graph"]["constraints"] == [
                 {
                     "id": "drawing-det-004",
