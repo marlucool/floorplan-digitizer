@@ -1685,6 +1685,9 @@ function collectReviewedDimensionAnnotations() {
       return;
     }
     if (Math.hypot(endPx.x - startPx.x, endPx.y - startPx.y) < 1) return;
+    const unitAssumed = row.dataset.dimensionUnitAssumed === "true";
+    const assumedUnit = unitAssumed ? ($("#drawingDimensionUnit")?.value || null) : null;
+    if (unitAssumed && !assumedUnit) return;
     annotations.push({
       id: "dimension-" + region.id,
       label,
@@ -1696,7 +1699,9 @@ function collectReviewedDimensionAnnotations() {
         x: (region.bbox.x1 + region.bbox.x2) / 2,
         y: (region.bbox.y1 + region.bbox.y2) / 2
       },
-      source_detection_id: region.id
+      source_detection_id: region.id,
+      unit_assumed: unitAssumed,
+      assumed_unit: assumedUnit
     });
   });
   return annotations;
