@@ -138,7 +138,7 @@ def test_solves_x_and_y_coordinates_independently_and_respects_direction():
     }
     assert result["axes"]["y"]["coordinates_mm_relative"] == {"A": "0", "C": "4000"}
     assert result["status"] == "needs_review"
-    assert result["underconstrained_axes"] == ["x", "y"]
+    assert result["underconstrained_axes"] == ["y"]
 
 
 def test_api_endpoint_returns_graph_diagnostics_without_touching_drawing_geometry():
