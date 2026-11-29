@@ -1153,6 +1153,7 @@ def test_ocr_studio_ignores_stale_training_asset_and_dataset_responses() -> None
             page = browser.new_page()
             with page.expect_request(lambda request: "/api/ocr/training-assets?model_variant=mobile" in request.url):
                 page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html", wait_until="domcontentloaded")
+            page.locator("#modelTraining > summary").click()
             page.locator("#modelVariant").select_option("server")
             page.wait_for_function("document.querySelector('#pretrainedPath')?.value === '/models/server'")
 
