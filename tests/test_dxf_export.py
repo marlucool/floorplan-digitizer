@@ -425,3 +425,63 @@ def test_generated_dxf_is_readable_by_ezdxf_and_preserves_typed_layers() -> None
     assert len(dimension_lines) == 1
     assert len(dimension_text) == 1
     assert dimension_text[0].dxf.text == "2685 mm"
+
+def test_dxf_adds_explicitly_assumed_drawing_unit_to_dimension_label() -> None:
+    request = sample_request(
+        segments=[],
+        rooms=[],
+        dimensions=[{
+            "id": "dimension-det-004",
+            "label": "4200",
+            "value_mm": 4200,
+            "axis": "x",
+            "start_px": {"x": 20, "y": 15},
+            "end_px": {"x": 180, "y": 15},
+            "label_px": {"x": 100, "y": 30},
+            "source_detection_id": "det-004",
+            "unit_assumed": True,
+            "assumed_unit": "mm",
+        }],
+    )
+    text = export_manual_geometry_dxf(request).decode("ascii")
+    pairs = list(zip(text.splitlines()[0::2], text.splitlines()[1::2]))
+    text_index = pairs.index(("0", "TEXT"))
+    text_entity = entity_fields(pairs, text_index)
+
+    # The annotation now carries the explicit drawing-unit declaration while
+    # the calibrated DXF header still declares millimetre coordinates.
+    assert text_entity["1"] == ["4200 mm"]
+    insunits = pairs.index(("9", "$INSUNITS"))
+    assert pairs[insunits + 1] == ("70", "4")
+    assert "Metric coordinates are millimetres" in text
+
+
+@pytest.mark.parametrize(
+    ("unit_assumed", "assumed_unit", "message"),
+    [
+        (True, None, "does not identify it"),
+        (False, "mm", "without assumption provenance"),
+    ],
+)
+def test_dxf_requires_consistent_assumed_unit_provenance(
+    unit_assumed: bool,
+    assumed_unit: str | None,
+    message: str,
+) -> None:
+    with pytest.raises(ValidationError, match=message):
+        sample_request(
+            segments=[],
+            rooms=[],
+            dimensions=[{
+                "id": "dimension-det-004",
+                "label": "4200",
+                "value_mm": 4200,
+                "axis": "x",
+                "start_px": {"x": 20, "y": 15},
+                "end_px": {"x": 180, "y": 15},
+                "label_px": {"x": 100, "y": 30},
+                "source_detection_id": "det-004",
+                "unit_assumed": unit_assumed,
+                "assumed_unit": assumed_unit,
+            }],
+        )

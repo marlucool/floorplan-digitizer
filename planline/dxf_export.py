@@ -45,6 +45,8 @@ class DimensionAnnotationInput(BaseModel):
     end_px: PointPx
     label_px: PointPx
     source_detection_id: str | None = Field(default=None, max_length=100)
+    unit_assumed: bool = False
+    assumed_unit: Literal["mm", "cm", "m", "in", "ft"] | None = None
 
 
 class ManualGeometryDXFRequest(BaseModel):
@@ -123,6 +125,14 @@ class ManualGeometryDXFRequest(BaseModel):
                 raise ValueError(f"Opening {opening.id} has zero length.")
 
         for dimension in self.dimensions:
+            if dimension.unit_assumed and dimension.assumed_unit is None:
+                raise ValueError(
+                    f"Dimension annotation {dimension.id} records an assumed unit but does not identify it."
+                )
+            if not dimension.unit_assumed and dimension.assumed_unit is not None:
+                raise ValueError(
+                    f"Dimension annotation {dimension.id} has an assumed unit without assumption provenance."
+                )
             for point in (dimension.start_px, dimension.end_px, dimension.label_px):
                 check_point(point)
             if not math.isfinite(dimension.value_mm) or dimension.value_mm <= 0:
@@ -237,7 +247,7 @@ def export_manual_geometry_dxf(request: ManualGeometryDXFRequest) -> bytes:
         _pair(9, "$MEASUREMENT"), _pair(70, 1 if calibrated else 0),
         _pair(9, "$LUNITS"), _pair(70, 2),
         _pair(9, "$LUPREC"), _pair(70, 3),
-        _pair(999, "Metric coordinates use a supplied scale or confirmed dimension-derived X/Y scales; review all geometry."),
+        _pair(999, "Metric coordinates are millimetres. Suffixes added to dimensions record explicitly assumed drawing units; review all geometry."),
         _pair(0, "ENDSEC"),
         _pair(0, "SECTION"), _pair(2, "TABLES"),
         _pair(0, "TABLE"), _pair(2, "LAYER"), _pair(70, 7),
@@ -302,7 +312,12 @@ def export_manual_geometry_dxf(request: ManualGeometryDXFRequest) -> bytes:
         chunks.extend([
             _pair(0, "TEXT"), _pair(100, "AcDbEntity"), _pair(8, "DIMENSIONS"), _pair(100, "AcDbText"),
             _pair(10, label_x), _pair(20, label_y), _pair(30, "0"),
-            _pair(40, "2.5"), _pair(1, _dxf_text(dimension.label)),
+            _pair(40, "2.5"),
+            _pair(1, _dxf_text(
+                f"{dimension.label} {dimension.assumed_unit}"
+                if dimension.unit_assumed and dimension.assumed_unit
+                else dimension.label
+            )),
             _pair(50, "0"), _pair(7, "STANDARD"),
         ])
 
