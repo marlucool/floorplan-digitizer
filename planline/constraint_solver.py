@@ -84,6 +84,33 @@ def _decimal_text(value: Decimal) -> str:
     return format(value.normalize(), "f")
 
 
+def _verified_path(
+    adjacency: dict[str, list[tuple[str, Decimal, str]]],
+    start: str,
+    end: str,
+) -> list[str]:
+    """Return one deterministic verified path between two graph nodes."""
+    parents: dict[str, tuple[str, str] | None] = {start: None}
+    queue: deque[str] = deque([start])
+    while queue and end not in parents:
+        current = queue.popleft()
+        for neighbour, _delta, constraint_id in adjacency[current]:
+            if neighbour in parents:
+                continue
+            parents[neighbour] = (current, constraint_id)
+            queue.append(neighbour)
+    if end not in parents:
+        return []
+    path: list[str] = []
+    current = end
+    while parents[current] is not None:
+        previous, constraint_id = parents[current]
+        path.append(constraint_id)
+        current = previous
+    path.reverse()
+    return path
+
+
 def _solve_axis(
     axis: Axis,
     constraints: list[DimensionConstraint],
@@ -168,6 +195,7 @@ def _solve_axis(
             "start_node": item.start_node,
             "end_node": item.end_node,
             "candidate_value_mm": None,
+            "supporting_constraint_ids": [],
             "available": False,
             "requires_confirmation": True,
             "reason": None,
@@ -182,7 +210,13 @@ def _solve_axis(
                     "The verified path does not establish a positive span in the selected direction."
                 )
             else:
+                supporting_ids = _verified_path(adjacency, item.start_node, item.end_node)
+                if not supporting_ids:
+                    proposal["reason"] = "No verified path could be reconstructed between the endpoints."
+                    proposals.append(proposal)
+                    continue
                 proposal["candidate_value_mm"] = _decimal_text(directed_value)
+                proposal["supporting_constraint_ids"] = supporting_ids
                 proposal["available"] = True
                 proposal["reason"] = (
                     "Calculated from an independent path of verified dimensions; "
