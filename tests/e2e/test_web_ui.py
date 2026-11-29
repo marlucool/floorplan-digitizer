@@ -402,7 +402,67 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             def solve_dimension_graph(route) -> None:
                 request = json.loads(route.request.post_data or "{}")
                 dimension_graph_request.update(request)
-                has_missing_span = len(request.get("constraints", [])) > 1
+                constraints = request.get("constraints", [])
+                axes = {item.get("axis") for item in constraints}
+                mapped_wall_face_pair = (
+                    len(constraints) == 2 and
+                    axes == {"x", "y"} and
+                    all(item.get("verified") is True for item in constraints) and
+                    all(re.fullmatch(r"det-\\d{3}:[xy][+-]", node)
+                        for item in constraints
+                        for node in (item.get("start_node", ""), item.get("end_node", "")))
+                )
+                if mapped_wall_face_pair:
+                    route.fulfill(json={
+                        "status": "consistent",
+                        "axes": {
+                            "x": {
+                                "status": "consistent",
+                                "coordinates_mm_relative": {
+                                    "det-001:x+": "0",
+                                    "det-002:x-": "5000"
+                                },
+                                "components": [{
+                                    "id": "x-001",
+                                    "nodes": ["det-001:x+", "det-002:x-"]
+                                }],
+                                "underconstrained": False,
+                                "conflicts": [],
+                                "proposals": [],
+                                "unresolved_constraint_ids": [],
+                                "unverified_constraint_ids": []
+                            },
+                            "y": {
+                                "status": "consistent",
+                                "coordinates_mm_relative": {
+                                    "det-005:y+": "0",
+                                    "det-006:y-": "3500"
+                                },
+                                "components": [{
+                                    "id": "y-001",
+                                    "nodes": ["det-005:y+", "det-006:y-"]
+                                }],
+                                "underconstrained": False,
+                                "conflicts": [],
+                                "proposals": [],
+                                "unresolved_constraint_ids": [],
+                                "unverified_constraint_ids": []
+                            }
+                        },
+                        "conflicts": [],
+                        "unresolved_constraint_ids": [],
+                        "unverified_constraint_ids": [],
+                        "underconstrained_axes": [],
+                        "proposals": [],
+                        "available_proposal_count": 0,
+                        "tolerance_mm": "0.5",
+                        "geometry_modified": False,
+                        "all_proposals_require_confirmation": True,
+                        "coordinate_reference": "relative",
+                        "notes": []
+                    })
+                    return
+                has_missing_span = len(constraints) > 1
                 route.fulfill(json={
                     "status": "needs_review" if has_missing_span else "consistent",
                     "axes": {
