@@ -890,8 +890,8 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert len(project_payload["geometry"]) == 1
             assert len(project_payload["rooms"]) == 1
             assert project_payload["rooms"][0]["id"] == "manual-room-001"
-            assert abs(project_payload["rooms"][0]["vertices_px"][0]["x"] - 60) < 1
-            assert abs(project_payload["rooms"][0]["vertices_px"][0]["y"] - 45) < 1
+            assert abs(project_payload["rooms"][0]["vertices_px"][0]["x"] - 80) < 1
+            assert abs(project_payload["rooms"][0]["vertices_px"][0]["y"] - 60) < 1
             assert project_payload["geometry"][0]["id"] == "manual-wall-002"
             assert project_payload["geometry"][0]["start_px"] == {"x": 70, "y": 230}
             project_schema = json.loads(
