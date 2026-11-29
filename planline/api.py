@@ -18,7 +18,7 @@ import warnings
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
-from typing import Any
+from typing import Any, Literal
 
 import cv2
 import numpy as np
@@ -436,12 +436,13 @@ def validate_wall_dimension_endpoint(request: WallDimensionCheckRequest) -> dict
 
 class DimensionTextRequest(BaseModel):
     text: str = Field(min_length=1, max_length=128)
+    default_unit: Literal["mm", "cm", "m", "in", "ft"] | None = None
 
 
 @app.post("/api/interpret-dimension")
 def interpret_dimension_endpoint(request: DimensionTextRequest) -> dict[str, Any]:
     """Interpret explicitly written dimension syntax without assuming missing units."""
-    return interpret_dimension_text(request.text)
+    return interpret_dimension_text(request.text, request.default_unit)
 
 
 @app.post("/api/validate-dimension-chain")
