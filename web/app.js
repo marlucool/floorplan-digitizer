@@ -3217,6 +3217,9 @@ function importReviewedDimensionsToGraph() {
     if (!line || !span || !Array.isArray(span.wall_ids) || span.wall_ids.length !== 2 ||
         span.wall_ids[0] === span.wall_ids[1]) return;
 
+    const axis = line.orientation === "horizontal" ? "x" :
+      line.orientation === "vertical" ? "y" : null;
+    if (!axis) return;
     const wallPoints = span.wall_ids.map((id) => {
       const wall = detections.get(id);
       const box = wall?.bbox;
@@ -3224,19 +3227,25 @@ function importReviewedDimensionsToGraph() {
           ![box.x1, box.y1, box.x2, box.y2].every(Number.isFinite)) return null;
       return {
         id,
-        coordinate: line.orientation === "horizontal"
-          ? (box.x1 + box.x2) / 2
-          : (box.y1 + box.y2) / 2
+        low: axis === "x" ? box.x1 : box.y1,
+        high: axis === "x" ? box.x2 : box.y2,
+        centre: axis === "x" ? (box.x1 + box.x2) / 2 : (box.y1 + box.y2) / 2
       };
     });
     if (wallPoints.some((point) => !point)) return;
-    wallPoints.sort((left, right) => left.coordinate - right.coordinate || left.id.localeCompare(right.id));
-    if (Math.abs(wallPoints[1].coordinate - wallPoints[0].coordinate) < 1) return;
-
-    const axis = line.orientation === "horizontal" ? "x" :
-      line.orientation === "vertical" ? "y" : null;
-    if (!axis) return;
-    const [start, end] = wallPoints;
+    wallPoints.sort((left, right) => left.centre - right.centre || left.id.localeCompare(right.id));
+    const [firstWall, secondWall] = wallPoints;
+    // Dimension strings span the clear distance between facing wall faces,
+    // not the distance between wall-box centres.
+    const start = {
+      id: firstWall.id + (axis === "x" ? ":x+" : ":y+"),
+      coordinate: firstWall.high
+    };
+    const end = {
+      id: secondWall.id + (axis === "x" ? ":x-" : ":y-"),
+      coordinate: secondWall.low
+    };
+    if (end.coordinate - start.coordinate < 1) return;
     importedNodes.add(start.id);
     importedNodes.add(end.id);
     imported.push({
