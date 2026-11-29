@@ -602,6 +602,21 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             page.locator(".dimension-wall-span-select").select_option("0")
             page.locator(".dimension-association-verified-input").check()
 
+            page.locator("#dimensionNetworkDetails > summary").click()
+            page.locator("#importReviewedDimensions").click()
+            assert page.locator(".dimension-constraint-row").count() == 1
+            assert page.locator(".constraint-id").input_value() == "drawing-det-004"
+            assert page.locator(".constraint-start").input_value() == "det-001"
+            assert page.locator(".constraint-end").input_value() == "det-003"
+            assert page.locator(".constraint-axis").input_value() == "x"
+            assert page.locator(".constraint-value").input_value() == "2685"
+            assert page.locator(".constraint-verified").is_checked()
+            page.locator("#solveDimensionNetwork").click()
+            page.wait_for_selector('#dimensionNetworkResult[data-status="needs_review"]')
+            assert "det-001 = 0 mm" in page.locator("#dimensionNetworkResult").inner_text()
+            assert "det-003 = 2685 mm" in page.locator("#dimensionNetworkResult").inner_text()
+            assert "Y axis" in page.locator("#dimensionNetworkResult").inner_text()
+
             page.locator("#chainChecker > summary").click()
             page.locator(".segment-value").nth(0).fill("3000")
             page.locator(".segment-verified").nth(0).check()
