@@ -71,6 +71,8 @@ class ManualGeometryDXFRequest(BaseModel):
             raise ValueError("Both X and Y scales are required for axis-specific DXF export.")
         if axis_scales_provided and self.pixels_per_mm is not None:
             raise ValueError("Use either one uniform scale or separate X/Y scales, not both.")
+        if self.dimensions and self.pixels_per_mm is None and not axis_scales_provided:
+            raise ValueError("Reviewed dimension annotations require a metric scale.")
         for name, value in (
             ("pixels_per_mm", self.pixels_per_mm),
             ("pixels_per_mm_x", self.pixels_per_mm_x),
