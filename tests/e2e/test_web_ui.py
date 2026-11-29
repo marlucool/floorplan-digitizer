@@ -1271,7 +1271,7 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             assert requests["reconstruction"]["dimensions"][0]["association_confirmed"] is True
             assert requests["reconstruction"]["dimensions"][0]["wall_ids"]==["det-001","det-002"]
             assert requests["reconstruction"]["dimensions"][1]["wall_ids"]==["det-005","det-006"]
-            assert page.locator("#geometryCount").inner_text() == "8 detected draft · 1 opening marker"
+            assert page.locator("#geometryCount").inner_text().endswith("8 detected draft")
             assert page.locator("#undoWall").is_disabled()
             junction_buttons = page.locator("#junctionCandidateList button")
             assert junction_buttons.count() == 4
@@ -1348,7 +1348,7 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
                 "() => document.querySelector('#reconstructionStatus')?.textContent.startsWith('Restored 8 generated wall-face edges') || !document.querySelector('#notice')?.classList.contains('hidden')"
             )
             assert page.locator("#reconstructionStatus").inner_text().startswith("Restored 8 generated wall-face edges"), page.locator("#notice span").inner_text()
-            assert page.locator("#geometryCount").inner_text().endswith("8 detected draft")
+            assert page.locator("#geometryCount").inner_text() == "8 detected draft · 1 opening marker"
             assert "Restored 8 generated wall-face edges" in page.locator("#reconstructionStatus").inner_text()
             assert page.locator("#calibrationState").inner_text()=="X/Y scales"
             restored_junction_button = page.locator("#junctionCandidateList button").first
