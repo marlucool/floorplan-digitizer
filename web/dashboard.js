@@ -38,3 +38,71 @@ async function refreshHealth() {
 }
 $("#refreshHealth").addEventListener("click", refreshHealth);
 refreshHealth();
+
+
+function renderRecentProjects() {
+  const list = $("#recentProjectsList");
+  const clearButton = $("#clearRecentProjects");
+  if (!list) return;
+  const recent = window.PlanlineRecentProjects?.read?.() || [];
+  list.replaceChildren();
+  clearButton.hidden = recent.length === 0;
+  if (!recent.length) {
+    const empty = document.createElement("p");
+    empty.className = "recent-projects-empty";
+    empty.textContent = "No recent projects yet. Save or open a .planline project in the Drawing workspace.";
+    list.append(empty);
+    return;
+  }
+  recent.forEach((project) => {
+    const row = document.createElement("article");
+    row.className = "recent-project-row";
+    const copy = document.createElement("div");
+    copy.className = "recent-project-copy";
+    const title = document.createElement("strong");
+    title.textContent = project.sourceName;
+    const meta = document.createElement("span");
+    const date = new Date(project.openedAt);
+    meta.textContent = Number.isNaN(date.getTime())
+      ? project.fileName
+      : project.fileName + " · " + new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+    copy.append(title, meta);
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "toolbar-button recent-project-open";
+    open.textContent = "Choose file…";
+    open.setAttribute("aria-label", "Choose " + project.fileName + " to reopen");
+    open.addEventListener("click", () => {
+      if (window.PLANLINE_PREVIEW === true) {
+        const note = $("#recentProjectStatus");
+        if (note) note.textContent = "Opening project files is disabled in this static preview. Run Planline locally to open a saved project.";
+        return;
+      }
+      const input = $("#recentProjectInput");
+      if (input) {
+        input.value = "";
+        input.click();
+      }
+    });
+    row.append(copy, open);
+    list.append(row);
+  });
+}
+
+const recentInput = $("#recentProjectInput");
+recentInput?.addEventListener("change", async () => {
+  const file = recentInput.files?.[0];
+  if (!file) return;
+  const status = $("#recentProjectStatus");
+  try {
+    await window.PlanlineRecentProjects.queueFile(file);
+    window.location.href = "/drawing";
+  } catch (error) {
+    if (status) status.textContent = error.message || "Could not prepare that project file.";
+  }
+});
+$("#clearRecentProjects")?.addEventListener("click", () => {
+  window.PlanlineRecentProjects?.clear?.();
+  renderRecentProjects();
+});
+renderRecentProjects();
