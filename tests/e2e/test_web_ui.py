@@ -649,7 +649,8 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             # endpoint at (50, 50), so drag from its actual snapped position.
             page.mouse.move(room_box["x"] + 50, room_box["y"] + 50)
             page.mouse.down()
-            page.mouse.move(room_box["x"] + 60, room_box["y"] + 45, steps=10)
+            page.mouse.move(room_box["x"] + 80, room_box["y"] + 40, steps=10)
+            # Move clearly outside the 10 px endpoint snap radius.
             page.mouse.up()
             page.wait_for_timeout(100)
             assert "m²" in page.locator("#roomArea").inner_text()
@@ -661,8 +662,8 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             room_polygon = next(line for line in room_svg_text.splitlines() if '<polygon id="manual-room-001"' in line)
             room_points = room_polygon.split('points="', 1)[1].split('"', 1)[0].split()
             moved_x, moved_y = (float(value) for value in room_points[0].split(","))
-            assert abs(moved_x - 60) < 1
-            assert abs(moved_y - 45) < 1
+            assert abs(moved_x - 80) < 1
+            assert abs(moved_y - 40) < 1
 
             with page.expect_download() as dxf_download_info:
                 page.locator("#exportDxf").click()
