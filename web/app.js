@@ -3449,6 +3449,8 @@ function renderDimensionNetworkResult(result) {
     proposalHeading.textContent = "Missing-span proposals (not verified)";
     box.append(proposalHeading);
     proposals.forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "dimension-proposal-row";
       const line = document.createElement("p");
       const evidence = (item.supporting_constraint_ids || []).length
         ? " Supported by verified measurements: " + item.supporting_constraint_ids.join(", ") + "."
@@ -3456,7 +3458,24 @@ function renderDimensionNetworkResult(result) {
       line.textContent = item.constraint_id + ": " + item.start_node + " → " +
         item.end_node + " = " + item.candidate_value_mm + " mm." + evidence +
         " Check the original drawing before entering and verifying this value.";
-      box.append(line);
+      const fill = document.createElement("button");
+      fill.type = "button";
+      fill.className = "toolbar-button use-dimension-proposal";
+      fill.textContent = "Fill candidate";
+      fill.addEventListener("click", () => {
+        const target = [...document.querySelectorAll(".dimension-constraint-row")]
+          .find((candidate) => candidate.querySelector(".constraint-id")?.value === item.constraint_id);
+        if (!target) return;
+        const valueInput = target.querySelector(".constraint-value");
+        const verifiedInput = target.querySelector(".constraint-verified");
+        valueInput.value = item.candidate_value_mm;
+        verifiedInput.checked = false;
+        valueInput.focus();
+        fill.textContent = "Candidate filled";
+        fill.disabled = true;
+      });
+      row.append(line, fill);
+      box.append(row);
     });
   }
   const unresolved = (result.unresolved_constraint_ids || []).length;
