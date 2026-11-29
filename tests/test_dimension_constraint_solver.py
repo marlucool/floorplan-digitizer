@@ -85,6 +85,7 @@ def test_proposes_one_missing_span_only_when_an_independent_path_connects_its_en
     assert result["status"] == "needs_review"
     assert proposal["available"] is True
     assert proposal["candidate_value_mm"] == "3000"
+    assert proposal["supporting_constraint_ids"] == ["ac", "bc"]
     assert proposal["requires_confirmation"] is True
 
 
