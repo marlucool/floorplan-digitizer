@@ -72,9 +72,12 @@ def _solve_axis(
     tolerance: Decimal,
 ) -> dict[str, Any]:
     axis_constraints = [item for item in constraints if item.axis == axis]
+    # Every endpoint needs both X and Y coordinates eventually. Nodes that do
+    # not participate in this axis remain isolated and are reported as
+    # underconstrained instead of silently disappearing from the result.
     nodes = sorted({
         node
-        for item in axis_constraints
+        for item in constraints
         for node in (item.start_node, item.end_node)
     })
     adjacency: dict[str, list[tuple[str, Decimal, str]]] = {node: [] for node in nodes}
