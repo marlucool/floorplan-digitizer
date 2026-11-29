@@ -432,5 +432,5 @@ def test_reconstruction_does_not_use_drawing_unit_to_resolve_ambiguous_number() 
     dimensions[0]["raw_text"] = "4.000"
     request = sample_request(dimensions=dimensions, default_unit="mm")
 
-    with pytest.raises(ValueError, match="ambiguous"):
+    with pytest.raises(ValueError, match="decimal or a thousands separator"):
         reconstruct_wall_edges(request)
