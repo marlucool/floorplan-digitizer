@@ -123,3 +123,72 @@ def test_audit_detects_identical_crop_images_split_across_partitions(tmp_path: P
         item["code"] == "split_leakage" and "identical crop image" in item["message"]
         for item in report["warnings"]
     )
+
+
+def test_legacy_manifest_audit_hashes_images_for_duplicates_and_split_leakage(tmp_path: Path) -> None:
+    import json
+
+    crops = tmp_path / "crops"
+    crops.mkdir()
+    Image.new("RGB", (24, 12), "white").save(crops / "duplicate-a.png")
+    Image.new("RGB", (24, 12), "white").save(crops / "duplicate-b.png")
+    Image.new("RGB", (24, 12), (220, 30, 30)).save(crops / "unique-a.png")
+    Image.new("RGB", (24, 12), (30, 220, 30)).save(crops / "unique-b.png")
+    rows = [
+        ("duplicate-a.png", "plan-a", "4200"),
+        ("duplicate-b.png", "plan-b", "4200"),
+        ("unique-a.png", "plan-c", "3100"),
+        ("unique-b.png", "plan-d", "2900"),
+    ]
+    annotations = tmp_path / "labels.csv"
+    with annotations.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(
+            handle, fieldnames=["image", "text", "source_id", "text_style", "verified"]
+        )
+        writer.writeheader()
+        for image, source_id, label in rows:
+            writer.writerow({
+                "image": str(crops / image),
+                "text": label,
+                "source_id": source_id,
+                "text_style": "handwritten",
+                "verified": "true",
+            })
+
+    dataset = tmp_path / "dataset"
+    import_crop_csv(annotations, dataset)
+    split = create_grouped_splits(dataset, seed=73)
+    manifest_path = dataset / "manifest.jsonl"
+    entries = [json.loads(line) for line in manifest_path.read_text(encoding="utf-8").splitlines()]
+    for item in entries:
+        item.pop("crop_sha256", None)
+    manifest_path.write_text(
+        "".join(json.dumps(item, sort_keys=True) + "\n" for item in entries),
+        encoding="utf-8",
+    )
+
+    assignments = split["assignments"]
+    duplicate_ids = [
+        item["crop_id"] for item in entries if item["source_id"] in {"plan-a", "plan-b"}
+    ]
+    unique_test_id = next(
+        item["crop_id"] for item in entries if item["source_id"] == "plan-c"
+    )
+    unique_train_id = next(
+        item["crop_id"] for item in entries if item["source_id"] == "plan-d"
+    )
+    assignments[duplicate_ids[0]] = "train"
+    assignments[duplicate_ids[1]] = "validation"
+    assignments[unique_test_id] = "test"
+    assignments[unique_train_id] = "train"
+    (dataset / "splits.json").write_text(json.dumps(split), encoding="utf-8")
+
+    report = audit_dataset(dataset)
+
+    assert report["duplicate_crop_count"] == 1
+    assert report["conflicting_duplicate_image_count"] == 0
+    assert report["valid"] is False
+    assert any(
+        item["code"] == "split_leakage" and "identical crop image" in item["message"]
+        for item in report["warnings"]
+    )

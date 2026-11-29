@@ -9,10 +9,10 @@ import argparse
 import json
 import sys
 from collections import Counter, defaultdict
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
-from .dataset import SPLITS_NAME, _read_manifest, validate_dataset
+from .dataset import SPLITS_NAME, _read_manifest, _sha256_file, validate_dataset
 
 
 def audit_dataset(dataset_dir: Path) -> dict[str, Any]:
@@ -35,6 +35,32 @@ def audit_dataset(dataset_dir: Path) -> dict[str, Any]:
     if not entries:
         warn("empty_dataset", "No labelled crops have been collected yet.")
 
+    def crop_image_digest(item: dict[str, Any]) -> str:
+        """Use stored content identity, or hash a safe image path for legacy v1 data."""
+        digest = item.get("crop_sha256")
+        if isinstance(digest, str) and len(digest) == 64 and all(
+            character in "0123456789abcdef" for character in digest
+        ):
+            return digest
+        crop_id = str(item.get("crop_id", "unknown"))
+        image_rel = item.get("image_path")
+        if not isinstance(image_rel, str) or not image_rel:
+            return f"unavailable:{crop_id}"
+        relative = PurePosixPath(image_rel)
+        if relative.is_absolute() or ".." in relative.parts:
+            return f"unsafe:{crop_id}"
+        image_path = (dataset_dir / Path(*relative.parts)).resolve()
+        if not image_path.is_relative_to(dataset_dir) or not image_path.is_file():
+            return f"missing:{crop_id}"
+        try:
+            return _sha256_file(image_path)
+        except OSError:
+            return f"unreadable:{crop_id}"
+
+    image_digest_by_crop_id = {
+        str(item.get("crop_id", "")): crop_image_digest(item)
+        for item in entries
+    }
     labels = [str(item.get("text", "")) for item in entries]
     styles = Counter(str(item.get("text_style", "unknown")) for item in entries)
     sources = Counter(str(item.get("source_id", "")) for item in entries if item.get("source_id"))
@@ -43,9 +69,10 @@ def audit_dataset(dataset_dir: Path) -> dict[str, Any]:
     image_labels: dict[str, set[str]] = defaultdict(set)
     image_ids: dict[str, list[str]] = defaultdict(list)
     for item in entries:
-        digest = str(item.get("crop_sha256", ""))
+        crop_id = str(item.get("crop_id", ""))
+        digest = image_digest_by_crop_id.get(crop_id, f"unavailable:{crop_id}")
         image_labels[digest].add(str(item.get("text", "")))
-        image_ids[digest].append(str(item.get("crop_id", "")))
+        image_ids[digest].append(crop_id)
 
     exact_duplicate_images = sum(max(0, len(ids) - 1) for ids in image_ids.values())
     conflicting_duplicate_images = [
@@ -105,11 +132,15 @@ def audit_dataset(dataset_dir: Path) -> dict[str, Any]:
         for key, label in (
             ("source_id", "source drawing"),
             ("writer_id", "writer"),
-            ("crop_sha256", "identical crop image"),
+            ("__crop_image_digest__", "identical crop image"),
         ):
             owners: dict[str, set[str]] = defaultdict(set)
             for item in entries:
-                value = item.get(key)
+                value = (
+                    image_digest_by_crop_id.get(str(item.get("crop_id", "")))
+                    if key == "__crop_image_digest__"
+                    else item.get(key)
+                )
                 split = assignments.get(item.get("crop_id"))
                 if value and split:
                     owners[str(value)].add(str(split))
