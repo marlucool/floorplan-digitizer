@@ -2008,6 +2008,7 @@ function renderDimensionTextReview(regions) {
       refreshWallDimensionOptions();
       updateDatasetCaptureButtons();
       updateUseScaleButton();
+      renderGeometryControls();
     });
     interpretButton.addEventListener("click", () => interpretDimensionForRow(textInput, interpretation, interpretButton));
 
@@ -2130,6 +2131,7 @@ function renderDimensionTextReview(regions) {
     lineSelect.addEventListener("change", () => {
       updateWallSpanOptions();
       updateUseScaleButton();
+      renderGeometryControls();
     });
     spanSelect.addEventListener("change", () => {
       associationVerified.checked = false;
@@ -2139,6 +2141,7 @@ function renderDimensionTextReview(regions) {
         (candidate) => candidate.dimension_line_id === lineSelect.value
       );
       const selectedSpan = selectedLine?.wall_spans?.[Number(spanSelect.value)];
+      renderGeometryControls();
       associationHelp.textContent = !selectedSpan
         ? "Choose a wall gap. A dimension-line detection may be shared by several labels in a chain."
         : selectedSpan.globally_assigned
@@ -2193,7 +2196,10 @@ function renderDimensionTextReview(regions) {
         spanPx: selectedSpan?.span_px
       });
     });
-    associationVerified.addEventListener("change", updateUseScaleButton);
+    associationVerified.addEventListener("change", () => {
+      updateUseScaleButton();
+      renderGeometryControls();
+    });
     updateUseScaleButton();
     associationPanel.append(associationHeading, associationHelp, lineLabel, spanLabel, associationVerifiedLabel);
     associationDetails.append(associationPanel);
@@ -2209,6 +2215,7 @@ function renderDimensionTextReview(regions) {
       refreshWallDimensionOptions();
       updateDatasetCaptureButtons();
       updateUseScaleButton();
+      renderGeometryControls();
     });
 
     fields.append(meta, textLabel, interpretButton, interpretation, styleLabel, verifiedLabel, useScaleButton, associationDetails, saveCropButton);
