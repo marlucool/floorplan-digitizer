@@ -110,27 +110,37 @@
         </div>
       </div>
 
-      <section class="studio-card training-card" id="modelTraining">
-        <div class="training-heading"><div><p class="eyebrow">04 / MODEL TRAINING</p><h2>Fine-tune the dimension recogniser</h2><p>Start from an official PaddleOCR recognition checkpoint, then fine-tune on your verified crop labels. The held-out test group is kept out of training.</p></div><div class="training-readiness" id="trainingReadiness">Collecting labelled crops</div></div>
-        <p id="ocrDependencyNote" class="studio-hint dependency-note">Checking local OCR dependencies…</p>
-        <div class="training-settings">
-          <input id="paddleSourcePath" type="hidden">
-          <input id="pretrainedPath" type="hidden">
-          <div class="training-assets">
-            <button id="prepareTrainingAssetsButton" class="toolbar-button" type="button">Prepare official training files</button>
-            <p id="trainingAssetsStatus" class="studio-hint">Planline will download the pinned PaddleOCR source and matching pretrained weights automatically.</p>
+      <details class="studio-card training-card" id="modelTraining">
+        <summary class="training-summary">
+          <span class="training-summary-copy">
+            <span class="eyebrow">04 / OPTIONAL MODEL TRAINING</span>
+            <span class="training-summary-title" role="heading" aria-level="2">Fine-tune the dimension recogniser</span>
+            <span class="training-summary-description">Only after your dataset is ready. You do not need to train a model to use the Drawing workspace.</span>
+          </span>
+          <span class="training-readiness" id="trainingReadiness">Collecting labelled crops</span>
+        </summary>
+        <div class="training-content">
+          <p class="training-intro">Start from an official PaddleOCR recognition checkpoint, then fine-tune on your verified crop labels. The held-out test group is kept out of training.</p>
+          <p id="ocrDependencyNote" class="studio-hint dependency-note">Checking local OCR dependencies…</p>
+          <div class="training-settings">
+            <input id="paddleSourcePath" type="hidden">
+            <input id="pretrainedPath" type="hidden">
+            <div class="training-assets">
+              <button id="prepareTrainingAssetsButton" class="toolbar-button" type="button">Prepare official training files</button>
+              <p id="trainingAssetsStatus" class="studio-hint">Planline will download the pinned PaddleOCR source and matching pretrained weights automatically.</p>
+            </div>
+            <label>Base recogniser<select id="modelVariant"><option value="mobile">PP-OCRv5 mobile · recommended for 11 GB GPUs</option><option value="server">PP-OCRv5 server · higher memory use</option></select></label>
+            <label>Epochs<input id="trainingEpochs" type="number" min="1" max="500" value="30"></label>
+            <label>Batch size<input id="trainingBatch" type="number" min="1" max="32" step="1" value="8"></label>
+            <label class="gpu-toggle"><input id="useGpu" type="checkbox" disabled> Use Paddle GPU</label><p id="gpuAvailabilityNote" class="studio-hint">Checking PaddlePaddle GPU support…</p>
           </div>
-          <label>Base recogniser<select id="modelVariant"><option value="mobile">PP-OCRv5 mobile · recommended for 11 GB GPUs</option><option value="server">PP-OCRv5 server · higher memory use</option></select></label>
-          <label>Epochs<input id="trainingEpochs" type="number" min="1" max="500" value="30"></label>
-          <label>Batch size<input id="trainingBatch" type="number" min="1" max="32" step="1" value="8"></label>
-          <label class="gpu-toggle"><input id="useGpu" type="checkbox" disabled> Use Paddle GPU</label><p id="gpuAvailabilityNote" class="studio-hint">Checking PaddlePaddle GPU support…</p>
+          <label class="saved-model-select">Fine-tuned model<select id="trainedModelSelect"><option value="">Select an exported fine-tuned model</option></select></label>
+          <div class="training-actions"><button id="auditDatasetButton" class="toolbar-button" type="button">Audit dataset quality</button><button id="buildSplitsButton" class="toolbar-button" type="button">Build drawing-safe splits</button><button id="trainButton" class="primary-button" type="button" disabled>Start fine-tuning <span>→</span></button><button id="benchmarkBaseButton" class="toolbar-button" type="button" disabled>Benchmark base OCR</button><button id="benchmarkTrainedButton" class="toolbar-button" type="button" disabled>Benchmark trained model</button><button id="cancelJobButton" class="toolbar-button danger-button hidden" type="button">Cancel job</button></div>
+          <p class="studio-hint training-warning">A few crops are enough to test the workflow, not to train a reliable handwriting model. Collect examples from different drawings and, where possible, different handwriting styles before trusting results. The same source drawing and handwriting author are deliberately kept in one split; if that joins every sample into one group, collect additional independent examples or omit writer IDs when testing generalisation to new drawings by the same writer.</p>
+          <div id="qualityPanel" class="quality-panel hidden"><div class="quality-heading"><strong id="qualityTitle">Dataset quality report</strong><span id="qualityReadiness">—</span></div><div id="qualityStats" class="quality-stats"></div><div class="quality-columns"><div><strong>Checks and warnings</strong><div id="qualityWarnings" class="quality-warnings"></div></div><div><strong>Character coverage</strong><div id="qualityCharacters" class="quality-characters"></div></div></div><p id="qualityNotes" class="studio-hint"></p></div>
+          <div id="jobPanel" class="job-panel hidden"><div class="job-panel-heading"><strong id="jobTitle">OCR job</strong><span id="jobStatus">QUEUED</span></div><div class="job-progress"><span id="jobProgressBar"></span></div><pre id="jobLog" aria-live="polite"></pre><div id="benchmarkMetrics" class="benchmark-metrics hidden"></div></div>
         </div>
-        <label class="saved-model-select">Fine-tuned model<select id="trainedModelSelect"><option value="">Select an exported fine-tuned model</option></select></label>
-        <div class="training-actions"><button id="auditDatasetButton" class="toolbar-button" type="button">Audit dataset quality</button><button id="buildSplitsButton" class="toolbar-button" type="button">Build drawing-safe splits</button><button id="trainButton" class="primary-button" type="button" disabled>Start fine-tuning <span>→</span></button><button id="benchmarkBaseButton" class="toolbar-button" type="button" disabled>Benchmark base OCR</button><button id="benchmarkTrainedButton" class="toolbar-button" type="button" disabled>Benchmark trained model</button><button id="cancelJobButton" class="toolbar-button danger-button hidden" type="button">Cancel job</button></div>
-        <p class="studio-hint training-warning">A few crops are enough to test the workflow, not to train a reliable handwriting model. Collect examples from different drawings and, where possible, different handwriting styles before trusting results. The same source drawing and handwriting author are deliberately kept in one split; if that joins every sample into one group, collect additional independent examples or omit writer IDs when testing generalisation to new drawings by the same writer.</p>
-        <div id="qualityPanel" class="quality-panel hidden"><div class="quality-heading"><strong id="qualityTitle">Dataset quality report</strong><span id="qualityReadiness">—</span></div><div id="qualityStats" class="quality-stats"></div><div class="quality-columns"><div><strong>Checks and warnings</strong><div id="qualityWarnings" class="quality-warnings"></div></div><div><strong>Character coverage</strong><div id="qualityCharacters" class="quality-characters"></div></div></div><p id="qualityNotes" class="studio-hint"></p></div>
-        <div id="jobPanel" class="job-panel hidden"><div class="job-panel-heading"><strong id="jobTitle">OCR job</strong><span id="jobStatus">QUEUED</span></div><div class="job-progress"><span id="jobProgressBar"></span></div><pre id="jobLog" aria-live="polite"></pre><div id="benchmarkMetrics" class="benchmark-metrics hidden"></div></div>
-      </section>
+      </details>
     </section>
     <footer><span>PLANLINE · LOCAL OCR TRAINING WORKBENCH</span><span><a href="/documentation">Documentation</a> · data stays in datasets/ocr</span></footer>
   </main>
