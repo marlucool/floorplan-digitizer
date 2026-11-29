@@ -48,12 +48,17 @@
     return new Promise((resolve, reject) => {
       const transaction = db.transaction("pending", "readwrite");
       transaction.objectStore("pending").put(file, "project");
-      transaction.oncomplete = () => { db.close(); resolve(); };
+      transaction.oncomplete = () => {
+        db.close();
+        try { sessionStorage.setItem("planline-project-handoff-pending", "1"); } catch (_) { /* Same-tab navigation still normally preserves the handoff. */ }
+        resolve();
+      };
       transaction.onerror = () => { db.close(); reject(transaction.error || new Error("Could not prepare the selected project.")); };
       transaction.onabort = () => { db.close(); reject(transaction.error || new Error("Project handoff was cancelled.")); };
     });
   }
   async function takeQueuedFile() {
+    try { if (sessionStorage.getItem("planline-project-handoff-pending") !== "1") return null; } catch (_) { return null; }
     const db = await openDatabase();
     return new Promise((resolve, reject) => {
       const transaction = db.transaction("pending", "readwrite");
@@ -64,7 +69,11 @@
         file = request.result || null;
         store.delete("project");
       };
-      transaction.oncomplete = () => { db.close(); resolve(file); };
+      transaction.oncomplete = () => {
+        db.close();
+        try { sessionStorage.removeItem("planline-project-handoff-pending"); } catch (_) { /* Ignore unavailable session storage. */ }
+        resolve(file);
+      };
       transaction.onerror = () => { db.close(); reject(transaction.error || new Error("Could not restore the selected project.")); };
       transaction.onabort = () => { db.close(); reject(transaction.error || new Error("Project restore was cancelled.")); };
     });
