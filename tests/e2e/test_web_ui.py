@@ -1759,7 +1759,8 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             assert page.locator("#openingReviewSummary").inner_text() == "1 added · 0 to review"
 
             # Exercise the shared dimension graph using reviewer-named points.
-            page.locator("#dimensionNetworkDetails > summary").click()
+            if not page.locator("#dimensionNetworkDetails").evaluate("(element) => element.open"):
+                page.locator("#dimensionNetworkDetails > summary").click()
             page.locator("#dimensionGraphNodes").fill("A, B, C")
             graph_rows = page.locator(".dimension-constraint-row")
             graph_rows.nth(0).locator(".constraint-id").fill("dim-1")
