@@ -3154,7 +3154,7 @@ function collectDimensionGraphForm() {
         end_node: row.querySelector(".constraint-end").value.trim(),
         axis: row.querySelector(".constraint-axis").value,
         direction: row.querySelector(".constraint-direction").value,
-        value_mm: valueText === "" ? null : valueText,
+        value_mm: valueText === "" ? null : Number(valueText),
         verified: row.querySelector(".constraint-verified").checked
       };
     })
@@ -3352,7 +3352,7 @@ async function solveDimensionNetwork() {
 
 $("#addDimensionConstraint").addEventListener("click", () => {
   const count = $("#dimensionConstraintRows").querySelectorAll(".dimension-constraint-row").length;
-  addDimensionConstraintRow({ id: "dim-" + (count + 1) });
+  addDimensionConstraintRow({});
   renumberDimensionConstraintRows();
 });
 $("#dimensionConstraintRows").addEventListener("click", (event) => {
