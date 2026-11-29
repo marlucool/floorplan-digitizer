@@ -3259,7 +3259,11 @@ function importReviewedDimensionsToGraph() {
   }
 
   const current = collectDimensionGraphForm();
-  const merged = new Map(current.constraints.map((item) => [item.id, item]));
+  // Ignore the untouched starter row; preserve partially completed user entries.
+  const existingConstraints = current.constraints.filter((item) =>
+    item.start_node || item.end_node || item.value_mm !== null || item.verified
+  );
+  const merged = new Map(existingConstraints.map((item) => [item.id, item]));
   imported.forEach((item) => merged.set(item.id, item));
   const nodes = new Set(current.nodes);
   importedNodes.forEach((node) => nodes.add(node));
