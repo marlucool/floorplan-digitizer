@@ -1629,6 +1629,17 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             page.locator("#dimensionGraphTolerance").fill("0.5")
             assert apply_dimension_network.is_enabled()
 
+            # A graph can be internally consistent and still contradict a
+            # confirmed drawing dimension used to establish the pixel scale.
+            graph_rows.nth(0).locator(".constraint-value").fill("4500")
+            page.locator("#solveDimensionNetwork").click()
+            page.wait_for_selector('#dimensionNetworkResult[data-status="consistent"]')
+            assert apply_dimension_network.is_disabled()
+            assert "conflicts with confirmed drawing dimension det-004" in page.locator("#dimensionNetworkGeometryStatus").inner_text()
+            graph_rows.nth(0).locator(".constraint-value").fill("4000")
+            page.locator("#solveDimensionNetwork").click()
+            page.wait_for_function("document.querySelector('#applyDimensionNetwork')?.disabled === false")
+
             apply_dimension_network.click()
             assert page.locator("#undoDimensionNetwork").is_visible()
             assert "Dimension network applied" in page.locator("#notice").inner_text()
