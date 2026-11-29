@@ -59,8 +59,7 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 expect(page.get_by_text("Kitchen renovation plan.pdf")).to_be_visible()
                 recent_open = page.get_by_role("button", name="Choose kitchen.planline to reopen")
                 expect(recent_open).to_be_visible()
-                recent_open.click()
-                expect(page.locator("#recentProjectStatus")).to_contain_text("disabled in this static preview")
+                expect(recent_open).to_be_disabled()
                 page.get_by_role("button", name="Clear history").click()
                 expect(page.locator(".recent-projects-empty")).to_be_visible()
                 handoff = page.evaluate("""async () => {
