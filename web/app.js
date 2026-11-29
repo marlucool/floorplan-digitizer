@@ -3738,10 +3738,12 @@ function importReviewedDimensionsToGraph() {
   );
   const merged = new Map(existingConstraints.map((item) => [item.id, item]));
   imported.forEach((item) => merged.set(item.id, item));
-  const nodes = new Set(current.nodes);
-  importedNodes.forEach((node) => nodes.add(node));
+  // Imported wall-face IDs are scalar coordinates on the constraint's
+  // axis (for example an X-facing wall face). They must not be added to the
+  // shared point inventory, which is intentionally applied to both axes.
+  // The solver already infers each axis's nodes from that axis's constraints.
   const graph = {
-    nodes: [...nodes].sort(),
+    nodes: [...new Set(current.nodes)].sort(),
     constraints: [...merged.values()],
     tolerance_mm: current.tolerance_mm
   };
@@ -3749,7 +3751,7 @@ function importReviewedDimensionsToGraph() {
   output.classList.remove("hidden");
   output.dataset.status = "needs_review";
   output.textContent = "Imported " + imported.length + " verified drawing dimension(s) and " +
-    importedNodes.size + " wall endpoint(s) into the global network. Review the generated point links and solve the network; these measurements still do not automatically alter CAD geometry.";
+    importedNodes.size + " axis-specific wall-face endpoint reference(s). The solver keeps X and Y endpoint networks separate; shared known-point IDs remain reserved for points that have both coordinates. Review the links before solving. Solved coordinates do not automatically alter CAD geometry.";
 }
 
 function restoreDimensionGraphForm(graph) {
