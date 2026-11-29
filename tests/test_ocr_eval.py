@@ -176,6 +176,14 @@ def test_evaluate_dataset_scores_only_the_grouped_test_split(tmp_path) -> None:
     assert {sample["crop_id"] for sample in report["samples"]} == expected_test_ids
     assert report["metrics"]["exact_match_rate"] == 1.0
     assert report["by_text_style"]["handwritten"]["sample_count"] == len(expected_test_ids)
+    assert report["evaluation_scope"] == {
+        "sample_count": len(expected_test_ids),
+        "independent_group_count": 1,
+        "source_count": 1,
+        "writer_count": 1,
+    }
+    assert any("only 1 independent group" in note for note in report["notes"])
+    assert any("Fewer than two writer IDs" in note for note in report["notes"])
 
 def test_evaluate_dataset_rejects_duplicate_crop_predictions(tmp_path) -> None:
     annotations = tmp_path / "labels.csv"

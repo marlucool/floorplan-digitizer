@@ -773,9 +773,56 @@
       const small = document.createElement("span"); small.textContent = label;
       card.append(strong, small); box.append(card);
     });
+    const styleResults = Object.entries(report.by_text_style || {})
+      .sort(([left], [right]) => left.localeCompare(right));
+    if (styleResults.length) {
+      const section = document.createElement("section");
+      section.className = "benchmark-style-breakdown";
+      const heading = document.createElement("strong");
+      heading.className = "benchmark-style-heading";
+      heading.textContent = "Results by writing style";
+      section.append(heading);
+      styleResults.forEach(([style, result]) => {
+        const row = document.createElement("div");
+        row.className = "benchmark-style-row";
+        const name = document.createElement("strong");
+        name.textContent = style.charAt(0).toUpperCase() + style.slice(1);
+        const detail = document.createElement("span");
+        const exact = result.exact_match_rate == null ? "—" : (result.exact_match_rate * 100).toFixed(1) + "%";
+        const cer = result.character_error_rate == null ? "—" : (result.character_error_rate * 100).toFixed(1) + "%";
+        detail.textContent = (result.sample_count ?? 0) + " samples · " + exact + " exact · " + cer + " char. error";
+        row.append(name, detail);
+        section.append(row);
+      });
+      box.append(section);
+    }
+    const scope = report.evaluation_scope || {};
+    const groupCount = Number.isInteger(scope.independent_group_count) ? scope.independent_group_count : null;
+    const sourceCount = Number.isInteger(scope.source_count) ? scope.source_count : null;
+    const writerCount = Number.isInteger(scope.writer_count) ? scope.writer_count : null;
     const note = document.createElement("p"); note.className = "metrics-note";
-    note.textContent = `${metrics.sample_count ?? "—"} held-out samples · ${report.model || "OCR model"} · transcription only`;
+    const scopeText = groupCount === null
+      ? "independent group count unavailable"
+      : groupCount + " independent group" + (groupCount === 1 ? "" : "s");
+    const sourcesText = sourceCount === null ? "source count unavailable" : sourceCount + " drawing" + (sourceCount === 1 ? "" : "s");
+    const writersText = writerCount === null
+      ? "writer count unavailable"
+      : writerCount ? writerCount + " writer" + (writerCount === 1 ? "" : "s") : "no writer IDs";
+    note.textContent = `${metrics.sample_count ?? "—"} held-out samples · ${scopeText} · ${sourcesText} · ${writersText} · ${report.model || "OCR model"} · transcription only`;
     box.append(note);
+    if (report.split === "test" && groupCount !== null && groupCount < 3) {
+      const warning = document.createElement("p");
+      warning.className = "metrics-warning";
+      warning.textContent = "Small held-out sample: only " + groupCount +
+        " independent group(s). Treat this as a workflow check, not evidence of generalisation.";
+      box.append(warning);
+    }
+    if (report.split === "test" && writerCount !== null && writerCount < 2) {
+      const warning = document.createElement("p");
+      warning.className = "metrics-warning";
+      warning.textContent = "This test split does not represent multiple writers, so it cannot measure performance on unseen handwriting authors.";
+      box.append(warning);
+    }
   }
 
   async function runBenchmark(trained) {

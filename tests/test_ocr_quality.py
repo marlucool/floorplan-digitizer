@@ -46,8 +46,10 @@ def test_audit_reports_valid_dataset_and_grouped_splits(tmp_path: Path) -> None:
     assert report["sample_count"] == 4
     assert report["verified_count"] == 4
     assert report["splits"]["present"] is True
+    assert report["splits"]["test_independent_groups"] == 1
     assert "4" in report["character_frequencies"]
     assert any(item["code"] == "small_dataset" for item in report["warnings"])
+    assert any(item["code"] == "few_test_groups" for item in report["warnings"])
 
 
 def test_audit_warns_when_split_plan_is_missing(tmp_path: Path) -> None:
