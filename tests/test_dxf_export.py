@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import io
+
+import ezdxf
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -379,3 +382,30 @@ def test_dwg_export_returns_clear_message_when_converter_is_missing(monkeypatch)
     )
     assert response.status_code == 503
     assert "ODA File Converter is not installed" in response.json()["detail"]
+
+
+def test_generated_dxf_is_readable_by_ezdxf_and_preserves_typed_layers() -> None:
+    request = sample_request(
+        dimensions=[{
+            "id": "dimension-det-004",
+            "label": "2685 mm",
+            "value_mm": 2685,
+            "axis": "x",
+            "start_px": {"x": 110, "y": 15},
+            "end_px": {"x": 190, "y": 15},
+            "label_px": {"x": 150, "y": 30},
+            "source_detection_id": "det-004",
+        }],
+    )
+    exported = export_manual_geometry_dxf(request).decode("ascii")
+    document = ezdxf.read(io.StringIO(exported))
+    modelspace = document.modelspace()
+
+    assert document.dxfversion == "AC1015"
+    assert document.layers.has_entry("WALLS")
+    assert document.layers.has_entry("DIMENSIONS")
+    dimension_lines = list(modelspace.query('LINE[layer=="DIMENSIONS"]'))
+    dimension_text = list(modelspace.query('TEXT[layer=="DIMENSIONS"]'))
+    assert len(dimension_lines) == 1
+    assert len(dimension_text) == 1
+    assert dimension_text[0].dxf.text == "2685 mm"
