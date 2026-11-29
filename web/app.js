@@ -3160,14 +3160,14 @@ function collectDimensionGraphForm() {
     })
     .filter((item) => item.id || item.start_node || item.end_node || item.value_mm !== null || item.verified);
   const toleranceText = $("#dimensionGraphTolerance").value.trim();
-  return { nodes, constraints, tolerance_mm: toleranceText === "" ? null : Number(toleranceText) };
+  return { nodes, constraints, tolerance_mm: toleranceText === "" ? 0.5 : Number(toleranceText) };
 }
 
 function isValidDimensionGraph(graph) {
   if (!graph || typeof graph !== "object" || Array.isArray(graph) ||
       !Array.isArray(graph.nodes) || graph.nodes.length > 1000 ||
       !Array.isArray(graph.constraints) || graph.constraints.length > 500 ||
-      !Number.isFinite(Number(graph.tolerance_mm)) || Number(graph.tolerance_mm) < 0) return false;
+      typeof graph.tolerance_mm !== "number" || !Number.isFinite(graph.tolerance_mm) || graph.tolerance_mm < 0) return false;
   if (!graph.nodes.every((node) => typeof node === "string" && node.trim().length > 0 && node.length <= 80)) return false;
   if (new Set(graph.nodes.map((node) => node.trim())).size !== graph.nodes.length) return false;
   const ids = new Set();
@@ -3331,7 +3331,7 @@ async function solveDimensionNetwork() {
     box.textContent = "Each point ID must be 80 characters or fewer.";
     return;
   }
-  if (graph.tolerance_mm === null || !Number.isFinite(graph.tolerance_mm) || graph.tolerance_mm < 0) {
+  if (typeof graph.tolerance_mm !== "number" || !Number.isFinite(graph.tolerance_mm) || graph.tolerance_mm < 0) {
     box.dataset.status = "unresolved";
     box.textContent = "Enter a non-negative consistency tolerance in millimetres.";
     return;
