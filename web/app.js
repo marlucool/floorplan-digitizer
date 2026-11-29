@@ -3797,11 +3797,19 @@ function restoreDimensionGraphForm(graph) {
 }
 
 function dimensionGeometrySignature() {
-  return JSON.stringify((state.geometry.segments || []).map((segment) => ({
-    id: segment.id,
-    start_px: segment.start_px,
-    end_px: segment.end_px
-  })));
+  return JSON.stringify({
+    segments: (state.geometry.segments || []).map((segment) => ({
+      id: segment.id,
+      start_px: segment.start_px,
+      end_px: segment.end_px
+    })),
+    rooms: state.geometry.rooms || [],
+    openings: state.geometry.openings || [],
+    pendingPoint: state.geometry.pendingPoint || null,
+    pendingRoom: state.geometry.pendingRoom || [],
+    junctionCandidates: state.reconstruction?.junction_candidates || [],
+    openingCandidates: state.reconstruction?.opening_candidates || []
+  });
 }
 
 function buildDimensionNetworkGeometryPlan() {
@@ -3836,14 +3844,23 @@ function buildDimensionNetworkGeometryPlan() {
     const axis = measurement.axis;
     const wallIds = measurement.wall_ids || [];
     if (!["x", "y"].includes(axis) || wallIds.length !== 2) continue;
-    const expectedNodes = new Set(axis === "x"
-      ? [wallIds[0] + ":x+", wallIds[1] + ":x-"]
-      : [wallIds[0] + ":y+", wallIds[1] + ":y-"]);
-    const linkedConstraint = currentGraph.constraints.find((constraint) =>
-      constraint.axis === axis &&
-      new Set([constraint.start_node, constraint.end_node]).size === 2 &&
-      [constraint.start_node, constraint.end_node].every((node) => expectedNodes.has(node))
-    );
+    const possibleNodePairs = axis === "x"
+      ? [
+          new Set([wallIds[0] + ":x+", wallIds[1] + ":x-"]),
+          new Set([wallIds[1] + ":x+", wallIds[0] + ":x-"])
+        ]
+      : [
+          new Set([wallIds[0] + ":y+", wallIds[1] + ":y-"]),
+          new Set([wallIds[1] + ":y+", wallIds[0] + ":y-"])
+        ];
+    const linkedConstraint = currentGraph.constraints.find((constraint) => {
+      if (constraint.axis !== axis) return false;
+      const nodes = new Set([constraint.start_node, constraint.end_node]);
+      return nodes.size === 2 && possibleNodePairs.some((expectedNodes) =>
+        nodes.size === expectedNodes.size &&
+        [...nodes].every((node) => expectedNodes.has(node))
+      );
+    });
     if (linkedConstraint &&
         Math.abs(Number(linkedConstraint.value_mm) - Number(measurement.value_mm)) > scaleConsistencyTolerance) {
       return reject(
@@ -3857,7 +3874,7 @@ function buildDimensionNetworkGeometryPlan() {
     return reject("Apply is available only to a draft containing detected wall-face geometry and no manually drawn wall segments.");
   }
   if ((state.geometry.rooms || []).length || (state.geometry.openings || []).length ||
-      (state.geometry.pendingRoom || []).length) {
+      state.geometry.pendingPoint || (state.geometry.pendingRoom || []).length) {
     return reject("Remove room outlines and opening markers before adjusting the measured wall draft.");
   }
   if ((state.reconstruction.junction_candidates || []).some((item) => item.review_status === "joined")) {
