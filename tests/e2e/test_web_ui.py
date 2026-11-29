@@ -818,9 +818,9 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert page.locator("#contrastControl").input_value() == "1.25"
             assert page.locator("#geometryCount").inner_text() == "1 manual wall"
             assert page.locator("#roomCount").inner_text() == "1 room"
-            assert page.locator(".constraint-id").input_value() == "drawing-det-004"
-            assert page.locator(".constraint-start").input_value() == "det-001:x+"
-            assert page.locator(".constraint-end").input_value() == "det-003:x-"
+            assert page.locator(".constraint-id").first.input_value() == "drawing-det-004"
+            assert page.locator(".constraint-start").first.input_value() == "det-001:x+"
+            assert page.locator(".constraint-end").first.input_value() == "det-003:x-"
             assert page.locator(".constraint-verified").first.is_checked()
             assert page.locator(".constraint-id").nth(1).input_value() == "missing-span"
             assert page.locator(".constraint-value").nth(1).input_value() == "2685"
