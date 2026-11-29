@@ -2282,3 +2282,6 @@ body{overflow-x:clip}
 .dimension-proposal-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--line)}
 .dimension-proposal-row p{flex:1 1 280px;margin:0}
 .dimension-proposal-row button{flex:none;min-height:34px}
+
+.dwg-status{display:block;margin:8px 0 14px;color:var(--muted);font-size:12px;line-height:1.5}
+.dwg-status a{margin-left:6px;color:var(--accent);text-decoration:underline}
