@@ -22,16 +22,25 @@ DUPLICATE_CONTAINMENT_THRESHOLD = 0.90
 
 
 def _axis_starts(length: int, tile_edge: int = TILE_EDGE_PX, overlap: int = TILE_OVERLAP_PX) -> list[int]:
-    """Return deterministic tile starts that cover an axis with overlap."""
-    if length <= tile_edge:
-        return [0]
+    """Return starts with bounded overlap and a useful partial final tile."""
     if tile_edge <= 0 or overlap < 0 or overlap >= tile_edge:
         raise ValueError("Tile overlap must be non-negative and smaller than the tile edge.")
+    if length <= tile_edge:
+        return [0]
+
     stride = tile_edge - overlap
-    starts = list(range(0, max(1, length - tile_edge + 1), stride))
-    final_start = length - tile_edge
-    if not starts or starts[-1] != final_start:
-        starts.append(final_start)
+    minimum_tail = max(1, tile_edge // 2)
+    starts = [0]
+    current = 0
+    while current + tile_edge < length:
+        next_start = current + stride
+        # Keep the last tile large enough to retain context. Moving it back
+        # slightly is cheaper than adding a mostly redundant, heavily
+        # overlapping full-size tile near the right/bottom boundary.
+        if length - next_start < minimum_tail:
+            next_start = max(current + 1, length - minimum_tail)
+        starts.append(next_start)
+        current = next_start
     return starts
 
 
