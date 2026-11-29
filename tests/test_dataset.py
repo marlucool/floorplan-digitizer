@@ -440,7 +440,7 @@ def test_legacy_manifest_without_crop_hash_still_groups_identical_images(tmp_pat
     for item in entries:
         item.pop("crop_sha256", None)
     manifest_path.write_text(
-        "".join(json.dumps(item, sort_keys=True) + "\\n" for item in entries),
+        "".join(json.dumps(item, sort_keys=True) + "\n" for item in entries),
         encoding="utf-8",
     )
 
