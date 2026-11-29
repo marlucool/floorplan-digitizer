@@ -15,7 +15,7 @@ from planline.dataset import (
 )
 
 
-def _png_bytes(color: str = "white") -> bytes:
+def _png_bytes(color: str | tuple[int, int, int] = "white") -> bytes:
     import io
     stream = io.BytesIO()
     Image.new("RGB", (24, 12), color).save(stream, format="PNG")
@@ -26,7 +26,7 @@ def test_desktop_crop_add_edit_delete_and_split_invalidation(tmp_path: Path) -> 
     dataset = tmp_path / "dataset"
     for index, writer in enumerate(("writer-a", "writer-b", "writer-c")):
         result = add_crop_sample(
-            dataset, _png_bytes(), "crop.png", text=f"{index + 1},200 mm",
+            dataset, _png_bytes((20 + index * 61, 30 + index * 43, 40 + index * 29)), "crop.png", text=f"{index + 1},200 mm",
             source_id=f"plan-{index}", writer_id=writer,
         )
         assert result["added"] == 1
@@ -48,7 +48,7 @@ def test_paddle_export_excludes_held_out_test_samples(tmp_path: Path) -> None:
     dataset = tmp_path / "dataset"
     for index, writer in enumerate(("writer-a", "writer-b", "writer-c")):
         add_crop_sample(
-            dataset, _png_bytes("white"), "crop.png", text=f"{index + 1}000",
+            dataset, _png_bytes((25 + index * 57, 35 + index * 41, 45 + index * 31)), "crop.png", text=f"{index + 1}000",
             source_id=f"plan-{index}", writer_id=writer,
         )
     split = create_grouped_splits(dataset, seed=12)
