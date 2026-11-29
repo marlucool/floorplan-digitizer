@@ -690,11 +690,14 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert page.locator(".constraint-value").input_value() == "2685"
             assert page.locator(".constraint-verified").is_checked()
             page.locator("#solveDimensionNetwork").click()
-            page.wait_for_selector('#dimensionNetworkResult[data-status="needs_review"]')
+            page.wait_for_selector('#dimensionNetworkResult[data-status="consistent"]')
             assert "det-001:x+ = 0 mm" in page.locator("#dimensionNetworkResult").inner_text()
             assert "det-003:x- = 2685 mm" in page.locator("#dimensionNetworkResult").inner_text()
             assert "Y axis" in page.locator("#dimensionNetworkResult").inner_text()
-            assert dimension_graph_request["nodes"] == ["det-001:x+", "det-003:x-"]
+            assert "No verified relative coordinates are available." in page.locator("#dimensionNetworkResult").inner_text()
+            # Imported wall-face endpoints belong to the constraint's axis.
+            # They must not be treated as shared points with an unknown Y coordinate.
+            assert dimension_graph_request["nodes"] == []
             assert dimension_graph_request["constraints"][0]["value_mm"] == 2685
             assert dimension_graph_request["constraints"][0]["verified"] is True
             page.locator("#addDimensionConstraint").click()
