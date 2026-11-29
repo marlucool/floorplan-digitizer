@@ -3246,6 +3246,12 @@ function collectDimensionGraphForm() {
   return { nodes, constraints, tolerance_mm: toleranceText === "" ? 0.5 : Number(toleranceText) };
 }
 
+function hasAtMostDecimalPlaces(value, maximum) {
+  const [coefficient, exponentText] = String(value).toLowerCase().split("e");
+  const decimalPlaces = (coefficient.split(".")[1] || "").length - Number(exponentText || 0);
+  return decimalPlaces <= maximum;
+}
+
 function isValidDimensionGraph(graph) {
   if (!graph || typeof graph !== "object" || Array.isArray(graph) ||
       !Array.isArray(graph.nodes) || graph.nodes.length > 1000 ||
@@ -3268,7 +3274,8 @@ function isValidDimensionGraph(graph) {
     if (!["x", "y"].includes(item.axis) || !["forward", "reverse"].includes(item.direction) ||
         typeof item.verified !== "boolean") return false;
     if (item.value_mm !== null && item.value_mm !== undefined &&
-        (!Number.isFinite(Number(item.value_mm)) || Number(item.value_mm) <= 0)) return false;
+        (!Number.isFinite(Number(item.value_mm)) || Number(item.value_mm) <= 0 ||
+         Number(item.value_mm) > 1_000_000_000 || !hasAtMostDecimalPlaces(Number(item.value_mm), 9))) return false;
     if (item.verified && (item.value_mm === null || item.value_mm === undefined || item.value_mm === "")) return false;
     return true;
   });
@@ -3520,9 +3527,11 @@ async function solveDimensionNetwork() {
       box.textContent = "A measurement can be marked Verified only when it has a positive length.";
       return;
     }
-    if (item.value_mm !== null && (!Number.isFinite(Number(item.value_mm)) || Number(item.value_mm) <= 0)) {
+    if (item.value_mm !== null && (!Number.isFinite(Number(item.value_mm)) ||
+        Number(item.value_mm) <= 0 || Number(item.value_mm) > 1_000_000_000 ||
+        !hasAtMostDecimalPlaces(Number(item.value_mm), 9))) {
       box.dataset.status = "unresolved";
-      box.textContent = "Enter a positive length in millimetres, or leave it blank for an unknown span.";
+      box.textContent = "Enter a positive length up to 1,000,000,000 mm with at most nine decimal places, or leave it blank for an unknown span.";
       return;
     }
   }
@@ -3536,9 +3545,11 @@ async function solveDimensionNetwork() {
     box.textContent = "Each point ID must be 80 characters or fewer.";
     return;
   }
-  if (typeof graph.tolerance_mm !== "number" || !Number.isFinite(graph.tolerance_mm) || graph.tolerance_mm < 0) {
+  if (typeof graph.tolerance_mm !== "number" || !Number.isFinite(graph.tolerance_mm) ||
+      graph.tolerance_mm < 0 || graph.tolerance_mm > 1_000_000 ||
+      !hasAtMostDecimalPlaces(graph.tolerance_mm, 6)) {
     box.dataset.status = "unresolved";
-    box.textContent = "Enter a non-negative consistency tolerance in millimetres.";
+    box.textContent = "Enter a tolerance from 0 to 1,000,000 mm with at most six decimal places.";
     return;
   }
   state.dimensionGraph = graph;
