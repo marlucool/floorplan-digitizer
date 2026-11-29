@@ -682,6 +682,16 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert project_payload["format_version"] == 1
             assert project_payload["source"]["filename"] == "plan.png"
             assert project_payload["analysis_result"]["image"] == {"width": 400, "height": 300}
+            assert project_payload["dimension_constraint_graph"]["nodes"] == ["det-001", "det-003"]
+            assert project_payload["dimension_constraint_graph"]["constraints"] == [{
+                "id": "drawing-det-004",
+                "start_node": "det-001",
+                "end_node": "det-003",
+                "axis": "x",
+                "direction": "forward",
+                "value_mm": 2685,
+                "verified": True,
+            }]
             assert len(project_payload["geometry"]) == 1
             assert len(project_payload["rooms"]) == 1
             assert project_payload["rooms"][0]["id"] == "manual-room-001"
@@ -714,6 +724,10 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert page.locator("#contrastControl").input_value() == "1.25"
             assert page.locator("#geometryCount").inner_text() == "1 manual wall"
             assert page.locator("#roomCount").inner_text() == "1 room"
+            assert page.locator(".constraint-id").input_value() == "drawing-det-004"
+            assert page.locator(".constraint-start").input_value() == "det-001"
+            assert page.locator(".constraint-end").input_value() == "det-003"
+            assert page.locator(".constraint-verified").is_checked()
 
             page.locator("#fitView").click()
             assert page.locator("#zoomLevel").inner_text() == "100%"
