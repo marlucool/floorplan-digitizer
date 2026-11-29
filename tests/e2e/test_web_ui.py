@@ -1983,3 +1983,206 @@ def test_ocr_result_is_discarded_after_loading_another_drawing() -> None:
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_verified_ocr_crop_can_be_corrected_in_existing_dataset_sample() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    handler = partial(QuietHandler, directory=str(web_dir))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page()
+            page.route("**/api/health", lambda route: route.fulfill(json={
+                "status": "ok",
+                "detector_weights_present": True,
+                "ocr_available": False,
+                "dimension_association_available": True,
+            }))
+            page.route("**/api/ocr/status", lambda route: route.fulfill(json={
+                "paddle_installed": False,
+                "paddleocr_installed": False,
+                "inference_runtime_ready": False,
+                "training_runtime_ready": False,
+                "paddle_cuda_available": False,
+            }))
+            page.route("**/api/ocr/models", lambda route: route.fulfill(json={"models": []}))
+            page.route("**/api/ocr/datasets", lambda route: route.fulfill(json={"datasets": [{
+                "dataset_id": "training-dataset",
+                "summary": {"samples": 0, "splits_present": False},
+            }]}))
+            page.route("**/api/dwg-capability", lambda route: route.fulfill(json={
+                "available": False,
+                "message": "DXF export remains available.",
+            }))
+
+            def interpret(route) -> None:
+                raw_text = json.loads(route.request.post_data or "{}").get("text", "")
+                value = "4200" if raw_text == "4,200 mm" else "4250"
+                route.fulfill(json={
+                    "raw_text": raw_text,
+                    "status": "parsed",
+                    "dimension_type": "linear",
+                    "value": value,
+                    "unit": "mm",
+                    "value_mm": value,
+                    "reason": None,
+                    "requires_review": True,
+                })
+
+            page.route("**/api/interpret-dimension", interpret)
+            sample_png = make_png(400, 300)
+            preview_data_url = "data:image/png;base64," + base64.b64encode(sample_png).decode("ascii")
+            bbox = {
+                "x1": 120, "y1": 80, "x2": 200, "y2": 112,
+                "width": 80, "height": 32,
+            }
+            page.route("**/api/analyze", lambda route: route.fulfill(json={
+                "filename": "plan.png",
+                "source": {"source_type": "image", "page_count": 1, "page_index": 0},
+                "image": {"width": 400, "height": 300},
+                "preprocessing": {"brightness": 0, "contrast": 1, "method": "linear_intensity_only"},
+                "counts": {"dimension_value": 1},
+                "confidence_threshold": 0.25,
+                "detections": [{
+                    "id": "det-001", "class_name": "dimension_value",
+                    "confidence": 0.94, "bbox": bbox,
+                    "centre": {"x": 160, "y": 96},
+                }],
+                "dimension_regions": [{
+                    "id": "det-001", "class_name": "dimension_value",
+                    "confidence": 0.94, "bbox": bbox,
+                    "association": {
+                        "dimension_value_id": "det-001",
+                        "status": "unmatched",
+                        "candidate_lines": [],
+                        "confirmed": False,
+                    },
+                    "crop_bbox": {
+                        "x1": 115, "y1": 75, "x2": 205, "y2": 117,
+                        "width": 90, "height": 42,
+                    },
+                    "crop_data_url": preview_data_url,
+                }],
+                "preview_data_url": preview_data_url,
+                "notes": [],
+            }))
+
+            post_requests: list[dict[str, object]] = []
+            patch_requests: list[dict[str, object]] = []
+
+            def add_sample(route) -> None:
+                post_requests.append({"method": route.request.method})
+                route.fulfill(json={
+                    "crop_id": "crop-001",
+                    "dataset": {
+                        "dataset_id": "training-dataset",
+                        "summary": {
+                            "samples": 1,
+                            "sources": 1,
+                            "writers": 1,
+                            "by_text_style": {"unknown": 1},
+                            "splits_present": False,
+                            "split_counts": {},
+                            "split_group_counts": {},
+                            "verified_samples": 1,
+                            "valid": True,
+                        },
+                        "samples": [],
+                        "available_models": [],
+                    },
+                })
+
+            def update_sample(route) -> None:
+                patch_requests.append(json.loads(route.request.post_data or "{}"))
+                route.fulfill(json={
+                    "crop_id": "crop-001",
+                    "updated": True,
+                    "samples": 1,
+                    "dataset": {
+                        "dataset_id": "training-dataset",
+                        "summary": {
+                            "samples": 1,
+                            "sources": 1,
+                            "writers": 1,
+                            "by_text_style": {"unknown": 1},
+                            "splits_present": False,
+                            "split_counts": {},
+                            "split_group_counts": {},
+                            "verified_samples": 1,
+                            "valid": True,
+                        },
+                        "samples": [],
+                        "available_models": [],
+                    },
+                })
+
+            page.route("**/api/ocr/datasets/training-dataset/samples", add_sample)
+            page.route("**/api/ocr/datasets/training-dataset/samples/crop-001", update_sample)
+            page.goto(f"http://127.0.0.1:{server.server_port}/", wait_until="domcontentloaded")
+            page.set_input_files("#fileInput", {
+                "name": "plan.png",
+                "mimeType": "image/png",
+                "buffer": sample_png,
+            })
+            page.locator("#analyzeButton").click()
+            page.wait_for_function(
+                "document.querySelector('#resultStatus')?.textContent === 'DETECTION COMPLETE'"
+            )
+
+            row = page.locator(".dimension-text-item").first
+            transcription = row.locator(".dimension-text-value")
+            interpret = row.locator(".interpret-dimension-button")
+            verified = row.locator(".dimension-text-verified-input")
+            save = row.locator(".save-dimension-crop")
+            transcription.fill("4,200 mm")
+            interpret.click()
+            page.wait_for_function(
+                "document.querySelector('.dimension-text-item')?.dataset.parsedValueMm === '4200'"
+            )
+            verified.check()
+
+            page.locator(".dataset-capture-details > summary").click()
+            page.locator("#drawingDatasetSelect").select_option("training-dataset")
+            page.locator("#drawingWriterId").fill("writer-a")
+            save.click()
+            page.wait_for_function(
+                "document.querySelector('.dimension-text-item')?.dataset.savedCropId === 'crop-001'"
+            )
+            assert len(post_requests) == 1
+            assert len(patch_requests) == 0
+            assert save.is_disabled()
+            assert "Saved to training-dataset" in save.inner_text()
+
+            # A corrected transcription is not silently appended as a duplicate.
+            # It must be reinterpreted and reverified before updating the same sample.
+            transcription.fill("4,250 mm")
+            assert not verified.is_checked()
+            assert save.is_disabled()
+            assert "Update saved dataset crop" in save.inner_text()
+            interpret.click()
+            page.wait_for_function(
+                "document.querySelector('.dimension-text-item')?.dataset.parsedValueMm === '4250'"
+            )
+            verified.check()
+            assert save.is_enabled()
+            save.click()
+            page.wait_for_function("document.querySelector('.save-dimension-crop')?.textContent.includes('Saved to training-dataset')")
+            assert len(post_requests) == 1
+            assert len(patch_requests) == 1
+            assert patch_requests[0] == {
+                "text": "4,250 mm",
+                "source_id": "plan",
+                "writer_id": "writer-a",
+                "text_style": "unknown",
+                "verified": True,
+            }
+            assert "Rebuild splits in OCR Studio" in page.locator("#datasetCaptureStatus").inner_text()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)

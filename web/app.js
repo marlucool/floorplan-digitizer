@@ -133,7 +133,7 @@ function setFile(file) {
   $("#reconstructionStatus").textContent = "Analyse a drawing, verify horizontal and vertical dimensions, and confirm their wall pairs.";
   $("#reconstructionStatus").dataset.state = "";
   updateWorkflow("analyse");
-  if ($("#drawingSourceId")) $("#drawingSourceId").value = (file.name.replace(/\\.[^.]+$/, "") || "drawing").slice(0, 128);
+  if ($("#drawingSourceId")) $("#drawingSourceId").value = (file.name.replace(/\.[^.]+$/, "") || "drawing").slice(0, 128);
   updateDatasetCaptureButtons();
   $("#brightnessControl").value = "0";
   $("#contrastControl").value = "1";
@@ -2194,6 +2194,7 @@ function renderDimensionTextReview(regions) {
       styleSelect.append(option);
     });
     styleLabel.append(styleSelect);
+    styleSelect.addEventListener("change", updateDatasetCaptureButtons);
 
     const verifiedLabel = document.createElement("label");
     verifiedLabel.className = "dimension-text-verified";
@@ -2517,21 +2518,48 @@ function renderDrawingDatasetOptions() {
 function updateDatasetCaptureButtons() {
   const selectedDataset = $("#drawingDatasetSelect")?.value || "";
   const sourceId = $("#drawingSourceId")?.value.trim() || "";
+  const writerId = $("#drawingWriterId")?.value.trim() || "";
   const ready = Boolean(selectedDataset && sourceId);
   document.querySelectorAll(".dimension-text-item").forEach((row) => {
     const button = row.querySelector(".save-dimension-crop");
-    if (!button || row.dataset.savedCropId) return;
+    if (!button) return;
     const text = row.querySelector(".dimension-text-value")?.value.trim() || "";
-    const verified = row.querySelector(".dimension-text-verified-input")?.checked;
+    const style = row.querySelector(".dimension-text-style")?.value || "unknown";
+    const verified = Boolean(row.querySelector(".dimension-text-verified-input")?.checked);
     const hasCrop = Boolean(row.querySelector(".dimension-text-crop"));
+    const savedCropId = row.dataset.savedCropId || "";
+    const savedDatasetId = row.dataset.savedCropDataset || "";
+
+    if (savedCropId && selectedDataset !== savedDatasetId) {
+      button.textContent = "Saved in " + savedDatasetId;
+      button.disabled = true;
+      button.title = "Select " + savedDatasetId + " to update this saved crop.";
+      return;
+    }
+
+    const unchanged = savedCropId &&
+      row.dataset.savedCropText === text &&
+      row.dataset.savedCropSourceId === sourceId &&
+      row.dataset.savedCropWriterId === writerId &&
+      row.dataset.savedCropStyle === style;
+    if (unchanged) {
+      button.textContent = "Saved to " + savedDatasetId;
+      button.disabled = true;
+      button.title = "This verified crop already matches the saved dataset sample.";
+      return;
+    }
+
+    button.textContent = savedCropId ? "Update saved dataset crop" : "Save verified crop to dataset";
     button.disabled = !ready || !text || !verified || !hasCrop;
     button.title = !selectedDataset
       ? "Choose or create an OCR dataset first."
-      : !sourceId
-        ? "Enter a source drawing ID so related crops stay grouped."
-        : !verified
-          ? "Verify the transcription against the source drawing first."
-          : "";
+      : savedCropId && selectedDataset !== savedDatasetId
+        ? "Select the dataset where this crop was originally saved."
+        : !sourceId
+          ? "Enter a source drawing ID so related crops stay grouped."
+          : !verified
+            ? "Verify the transcription against the source drawing first."
+            : "";
   });
 }
 
@@ -2541,43 +2569,107 @@ async function saveDimensionCropToDataset(region, row, button) {
   const verified = row.querySelector(".dimension-text-verified-input").checked;
   const sourceId = $("#drawingSourceId").value.trim();
   const writerId = $("#drawingWriterId").value.trim();
-  if (!region.crop_data_url || !datasetId || !text || !verified || !sourceId) {
+  const textStyle = row.querySelector(".dimension-text-style").value;
+  const savedCropId = row.dataset.savedCropId || "";
+  const savedDatasetId = row.dataset.savedCropDataset || "";
+  const updating = Boolean(savedCropId);
+  if (!region.crop_data_url || !datasetId || !text || !verified || !sourceId ||
+      (updating && savedDatasetId !== datasetId)) {
     updateDatasetCaptureButtons();
     return;
   }
-  button.disabled = true;
+
+  const controls = [
+    row.querySelector(".dimension-text-value"),
+    row.querySelector(".dimension-text-style"),
+    row.querySelector(".dimension-text-verified-input"),
+    $("#drawingDatasetSelect"),
+    $("#drawingSourceId"),
+    $("#drawingWriterId"),
+  ].filter(Boolean);
+  const previousDisabled = controls.map((control) => control.disabled);
+  controls.forEach((control) => { control.disabled = true; });
   const originalText = button.textContent;
-  button.textContent = "Saving crop…";
-  $("#datasetCaptureStatus").textContent = "Saving only this verified dimension crop to the selected local dataset…";
+  button.disabled = true;
+  button.textContent = updating ? "Updating saved crop…" : "Saving crop…";
+  $("#datasetCaptureStatus").textContent = updating
+    ? "Updating the verified label in the existing OCR sample…"
+    : "Saving only this verified crop to the selected local dataset…";
   try {
-    const cropResponse = await fetch(region.crop_data_url);
-    if (!cropResponse.ok) throw new Error("The dimension crop could not be read.");
-    const cropBlob = await cropResponse.blob();
-    const form = new FormData();
-    form.append("file", cropBlob, "dimension-crop.png");
-    form.append("text", text);
-    form.append("source_id", sourceId);
-    form.append("writer_id", writerId);
-    form.append("text_style", row.querySelector(".dimension-text-style").value);
-    form.append("verified", "true");
-    const response = await fetch("/api/ocr/datasets/" + encodeURIComponent(datasetId) + "/samples", {
-      method: "POST",
-      body: form
-    });
+    let response;
+    if (updating) {
+      response = await fetch(
+        "/api/ocr/datasets/" + encodeURIComponent(datasetId) +
+        "/samples/" + encodeURIComponent(savedCropId),
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text,
+            source_id: sourceId,
+            writer_id: writerId,
+            text_style: textStyle,
+            verified: true,
+          }),
+        }
+      );
+    } else {
+      const cropResponse = await fetch(region.crop_data_url);
+      if (!cropResponse.ok) throw new Error("The dimension crop could not be read.");
+      const cropBlob = await cropResponse.blob();
+      const form = new FormData();
+      form.append("file", cropBlob, "dimension-crop.png");
+      form.append("text", text);
+      form.append("source_id", sourceId);
+      form.append("writer_id", writerId);
+      form.append("text_style", textStyle);
+      form.append("verified", "true");
+      response = await fetch(
+        "/api/ocr/datasets/" + encodeURIComponent(datasetId) + "/samples",
+        { method: "POST", body: form }
+      );
+    }
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.detail || "The crop could not be saved.");
-    row.dataset.savedCropId = payload.crop_id || "saved";
-    button.textContent = "Saved to " + datasetId;
-    button.disabled = true;
-    $("#datasetCaptureStatus").textContent = "Saved one verified crop. The source drawing was not uploaded; source ID " + sourceId + " keeps related crops grouped.";
-    state.ocrDatasets = state.ocrDatasets.map((dataset) => dataset.dataset_id === datasetId
-      ? { ...dataset, summary: { ...dataset.summary, samples: (dataset.summary?.samples || 0) + 1 } }
-      : dataset);
+    if (!response.ok) throw new Error(payload.detail || (updating
+      ? "The saved crop could not be updated."
+      : "The crop could not be saved."));
+
+    row.dataset.savedCropId = payload.crop_id || savedCropId;
+    row.dataset.savedCropDataset = datasetId;
+    row.dataset.savedCropText = text;
+    row.dataset.savedCropSourceId = sourceId;
+    row.dataset.savedCropWriterId = writerId;
+    row.dataset.savedCropStyle = textStyle;
+    const splitsPresent = payload.dataset?.summary?.splits_present === true;
+    const captureStatusMessage = (updating
+      ? "Updated the existing verified OCR sample."
+      : "Saved one verified OCR crop.") +
+      " The full drawing was not uploaded. " +
+      (splitsPresent
+        ? "The dataset split plan is still present."
+        : "The dataset's previous train/validation/test split plan was invalidated. Rebuild splits in OCR Studio before training or benchmarking.");
+
+    if (payload.dataset?.summary) {
+      state.ocrDatasets = state.ocrDatasets.map((dataset) =>
+        dataset.dataset_id === datasetId
+          ? { ...dataset, summary: payload.dataset.summary }
+          : dataset
+      );
+    } else if (!updating) {
+      state.ocrDatasets = state.ocrDatasets.map((dataset) => dataset.dataset_id === datasetId
+        ? { ...dataset, summary: { ...dataset.summary, samples: (dataset.summary?.samples || 0) + 1, splits_present: false } }
+        : dataset);
+    }
     renderDrawingDatasetOptions();
     $("#drawingDatasetSelect").value = datasetId;
+    $("#datasetCaptureStatus").textContent = captureStatusMessage;
   } catch (error) {
     button.textContent = originalText;
-    $("#datasetCaptureStatus").textContent = "Could not save crop: " + (error.message || "Local OCR dataset unavailable.");
+    $("#datasetCaptureStatus").textContent = "Could not " +
+      (updating ? "update the saved crop: " : "save crop: ") +
+      (error.message || "Local OCR dataset unavailable.");
+  } finally {
+    controls.forEach((control, index) => { control.disabled = previousDisabled[index]; });
     updateDatasetCaptureButtons();
   }
 }
@@ -4001,5 +4093,6 @@ if (PREVIEW_MODE) {
 
 $("#drawingDatasetSelect").addEventListener("change", updateDatasetCaptureButtons);
 $("#drawingSourceId").addEventListener("input", updateDatasetCaptureButtons);
+$("#drawingWriterId").addEventListener("input", updateDatasetCaptureButtons);
 state.ocrCapabilitiesPromise = loadOcrCapabilities();
 state.dwgCapabilitiesPromise = loadDwgCapability();
