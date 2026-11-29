@@ -1313,12 +1313,12 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             "source":"confirmed_dimension_to_wall_associations"
         },
         "measurements":[
-            {"detection_id":"det-004","raw_text":"4000 mm","value_mm":4000,
-             "unit":"mm","dimension_line_id":"det-003","wall_ids":["det-001","det-002"],
+            {"detection_id":"det-004","raw_text":"4000","value_mm":4000,
+             "unit":"mm","unit_assumed":True,"dimension_line_id":"det-003","wall_ids":["det-001","det-002"],
              "orientation":"horizontal","axis":"x","span_px":160,
              "pixels_per_mm":0.04,"association_score":0.93},
-            {"detection_id":"det-008","raw_text":"3000 mm","value_mm":3000,
-             "unit":"mm","dimension_line_id":"det-007","wall_ids":["det-005","det-006"],
+            {"detection_id":"det-008","raw_text":"3000","value_mm":3000,
+             "unit":"mm","unit_assumed":True,"dimension_line_id":"det-007","wall_ids":["det-005","det-006"],
              "orientation":"vertical","axis":"y","span_px":180,
              "pixels_per_mm":0.06,"association_score":0.92}
         ],
@@ -1326,7 +1326,8 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
         "warnings":[
             "This is editable draft wall-face linework, not a verified construction drawing.",
             "Only individually reviewed wall junction pairs and room loops are suggested; doors, windows and diagonal walls are not reconstructed.",
-            "Inspect every generated edge against the source scan."
+            "Inspect every generated edge against the source scan.",
+            "At least one dimension used the explicitly selected drawing-wide default unit because no suffix was written. Confirm the unit declaration in the source drawing."
         ]
     }
     requests: dict[str, object] = {}
@@ -1372,12 +1373,16 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
                         "preview_data_url":preview_url,"notes":[]
                     })
                 elif path=="/api/interpret-dimension":
-                    text_value=json.loads(request.post_data or "{}").get("text","")
-                    value="4000" if text_value=="4000 mm" else "3000"
+                    interpretation_request=json.loads(request.post_data or "{}")
+                    text_value=interpretation_request.get("text","")
+                    unit=interpretation_request.get("default_unit")
+                    numeric=float(text_value)
+                    unit_factors={"mm":1,"cm":10,"m":1000,"in":25.4,"ft":304.8}
+                    value=str(int(numeric*unit_factors[unit]))
                     route.fulfill(json={
                         "raw_text":text_value,"status":"parsed","dimension_type":"linear",
-                        "value":value,"unit":"mm","value_mm":value,"reason":None,
-                        "requires_review":True
+                        "value":text_value,"unit":unit,"unit_assumed":bool(unit),
+                        "value_mm":value,"reason":None,"requires_review":True
                     })
                 elif path=="/api/reconstruct-wall-draft":
                     requests["reconstruction"]=json.loads(request.post_data or "{}")
@@ -1466,7 +1471,8 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             assert page.locator(".dimension-text-item").count()==2
 
             rows=page.locator(".dimension-text-item")
-            for index,value in enumerate(("4000 mm","3000 mm")):
+            page.locator("#drawingDimensionUnit").select_option("mm")
+            for index,value in enumerate(("4000","3000")):
                 row=rows.nth(index)
                 row.locator(".dimension-text-value").fill(value)
                 row.locator(".interpret-dimension-button").click()
@@ -1474,6 +1480,33 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
                     "(index) => document.querySelectorAll('.dimension-text-item')[index]?.dataset.parsedValueMm !== undefined",
                     arg=index
                 )
+                assert row.get_attribute("data-dimension-unit-assumed") == "true"
+                row.locator(".dimension-text-verified-input").check()
+
+            # Changing the document-wide default recalculates bare readings,
+            # and deliberately invalidates their prior transcription verification.
+            page.locator("#drawingDimensionUnit").select_option("cm")
+            page.wait_for_function("""() => {
+                const rows = [...document.querySelectorAll('.dimension-text-item')];
+                return rows.length === 2 &&
+                    rows[0].dataset.parsedValueMm === '40000' &&
+                    rows[1].dataset.parsedValueMm === '30000';
+            }""")
+            assert not rows.nth(0).locator(".dimension-text-verified-input").is_checked()
+            assert not rows.nth(1).locator(".dimension-text-verified-input").is_checked()
+            assert "assumed from drawing setting: cm" in rows.nth(0).locator(".dimension-interpretation").inner_text()
+
+            # Switching back recalculates again but never silently restores verification.
+            page.locator("#drawingDimensionUnit").select_option("mm")
+            page.wait_for_function("""() => {
+                const rows = [...document.querySelectorAll('.dimension-text-item')];
+                return rows.length === 2 &&
+                    rows[0].dataset.parsedValueMm === '4000' &&
+                    rows[1].dataset.parsedValueMm === '3000';
+            }""")
+            for index in range(2):
+                row = rows.nth(index)
+                assert not row.locator(".dimension-text-verified-input").is_checked()
                 row.locator(".dimension-text-verified-input").check()
                 row.locator(".dimension-association-details").locator("summary").click()
                 assert row.locator(".dimension-line-select").input_value()
@@ -1490,6 +1523,9 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             assert requests["reconstruction"]["dimensions"][0]["association_confirmed"] is True
             assert requests["reconstruction"]["dimensions"][0]["wall_ids"]==["det-001","det-002"]
             assert requests["reconstruction"]["dimensions"][1]["wall_ids"]==["det-005","det-006"]
+            assert requests["reconstruction"]["default_unit"] == "mm"
+            assert requests["reconstruction"]["dimensions"][0]["raw_text"] == "4000"
+            assert requests["reconstruction"]["dimensions"][1]["raw_text"] == "3000"
             assert page.locator("#geometryCount").inner_text().endswith("8 detected draft")
             assert page.locator("#undoWall").is_disabled()
             junction_buttons = page.locator("#junctionCandidateList button")
@@ -1573,6 +1609,8 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             review_schema=json.loads((Path(__file__).resolve().parents[2]/"schemas"/"planline-detection-review-v1.schema.json").read_text())
             Draft202012Validator(review_schema,format_checker=FormatChecker()).validate(review_payload)
             assert review_payload["analysis"]["status"]=="dimension_constrained_wall_edge_draft"
+            assert review_payload["analysis"]["default_dimension_unit"] == "mm"
+            assert [item["unit_assumed"] for item in review_payload["manual_dimension_text_review"]] == [True, True]
             assert len(review_payload["dimension_driven_wall_draft"])==8
             assert review_payload["reconstruction"]["scale"]["pixels_per_mm_y"]==0.06
             assert review_payload["manual_openings"][0]["opening_type"] == "door"
@@ -1586,6 +1624,8 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             Draft202012Validator(project_schema,format_checker=FormatChecker()).validate(project_payload)
             assert len(project_payload["geometry"])==8
             assert project_payload["reconstruction"]["scale"]["pixels_per_mm_x"]==0.04
+            assert project_payload["review"]["analysis"]["default_dimension_unit"] == "mm"
+            assert all(item["unit_assumed"] for item in project_payload["review"]["manual_dimension_text_review"])
             assert all(item["review_status"] == "joined" for item in project_payload["reconstruction"]["junction_candidates"])
             assert project_payload["reconstruction"]["opening_candidates"][0]["review_status"] == "added"
             assert len(project_payload["rooms"]) == 1
@@ -1606,6 +1646,8 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             )
             assert page.locator("#reconstructionStatus").inner_text().startswith("Restored 8 generated wall-face edges"), page.locator("#notice span").inner_text()
             assert page.locator("#geometryCount").inner_text() == "8 detected draft · 1 opening marker"
+            assert page.locator("#drawingDimensionUnit").input_value() == "mm"
+            assert all(rows.nth(index).get_attribute("data-dimension-unit-assumed") == "true" for index in range(2))
             assert "Restored 8 generated wall-face edges" in page.locator("#reconstructionStatus").inner_text()
             assert page.locator("#calibrationState").inner_text()=="X/Y scales"
             restored_junction_button = page.locator("#junctionCandidateList button").first
