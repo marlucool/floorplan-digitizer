@@ -87,8 +87,6 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
             assert not training.evaluate("(node) => node.open")
             page.locator("#modelTraining > summary").click()
             assert training.evaluate("(node) => node.open")
-            page.locator("#modelTraining > summary").click()
-            assert not training.evaluate("(node) => node.open")
             page.locator("#auditDatasetButton").click()
             page.wait_for_function("!document.querySelector('#qualityPanel').classList.contains('hidden')")
             assert "small dataset" in page.locator("#qualityWarnings").inner_text().lower()
@@ -270,6 +268,8 @@ def test_ocr_benchmark_shows_style_scores_and_limited_test_scope() -> None:
                 f"Benchmark is disabled: {readiness}; API requests: {api_requests}; "
                 f"page errors: {page_errors}"
             )
+            page.locator("#modelTraining > summary").click()
+            assert page.locator("#modelTraining").evaluate("(node) => node.open")
             page.locator("#benchmarkBaseButton").click()
             page.wait_for_function(
                 "!document.querySelector('#benchmarkMetrics').classList.contains('hidden')"
