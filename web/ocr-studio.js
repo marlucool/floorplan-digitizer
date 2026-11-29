@@ -49,6 +49,7 @@
       }
       const interrupted = jobs.find((job) => job.status === "interrupted");
       if (interrupted) {
+        $("#modelTraining").open = true;
         $("#jobPanel").classList.remove("hidden");
         $("#jobTitle").textContent = interrupted.kind === "benchmark" ? "OCR benchmark" : "Fine-tuning dimension recogniser";
         $("#jobStatus").textContent = "INTERRUPTED";
@@ -661,6 +662,7 @@
   });
 
   function beginJob(job, title) {
+    $("#modelTraining").open = true;
     if (state.pollTimer) clearInterval(state.pollTimer);
     state.activeJobId = job.job_id;
     state.pollFailures = 0;
