@@ -27,7 +27,13 @@ class DimensionConstraint(BaseModel):
     start_node: str = Field(min_length=1, max_length=80)
     end_node: str = Field(min_length=1, max_length=80)
     axis: Axis
-    value_mm: Decimal | None = None
+    value_mm: Decimal | None = Field(
+        default=None,
+        gt=0,
+        le=Decimal("1000000000"),
+        max_digits=24,
+        decimal_places=9,
+    )
     verified: bool = False
     direction: Direction = "forward"
 
@@ -51,7 +57,13 @@ class DimensionConstraintGraphRequest(BaseModel):
 
     constraints: list[DimensionConstraint] = Field(min_length=1, max_length=500)
     nodes: list[str] = Field(default_factory=list, max_length=1000)
-    tolerance_mm: Decimal = Field(default=Decimal("0.5"), ge=0)
+    tolerance_mm: Decimal = Field(
+        default=Decimal("0.5"),
+        ge=0,
+        le=Decimal("1000000"),
+        max_digits=15,
+        decimal_places=6,
+    )
 
     @model_validator(mode="after")
     def validate_graph(self) -> "DimensionConstraintGraphRequest":
