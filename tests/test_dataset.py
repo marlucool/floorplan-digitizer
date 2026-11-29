@@ -161,8 +161,6 @@ def test_import_csv_accepts_manual_crops_and_skips_unverified(tmp_path: Path) ->
 
 
 def test_grouped_splits_keep_both_sources_and_writers_together(tmp_path: Path) -> None:
-    crop = tmp_path / "crop.png"
-    Image.new("RGB", (12, 8), "white").save(crop)
     csv_path = tmp_path / "labels.csv"
     rows = [
         ("sheet-A", "writer-1", "4000"),
@@ -170,14 +168,17 @@ def test_grouped_splits_keep_both_sources_and_writers_together(tmp_path: Path) -
         ("sheet-C", "writer-2", "3100"),
         ("sheet-D", "writer-3", "2900"),
     ]
+    for index in range(len(rows)):
+        color = (20 + index * 41, 30 + index * 37, 40 + index * 29)
+        Image.new("RGB", (12, 8), color).save(tmp_path / f"crop-{index}.png")
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(
             handle, fieldnames=["image", "text", "source_id", "writer_id", "text_style", "verified"]
         )
         writer.writeheader()
-        for source_id, writer_id, text in rows:
+        for index, (source_id, writer_id, text) in enumerate(rows):
             writer.writerow({
-                "image": "crop.png", "text": text, "source_id": source_id,
+                "image": f"crop-{index}.png", "text": text, "source_id": source_id,
                 "writer_id": writer_id, "text_style": "handwritten", "verified": "true",
             })
 
@@ -193,11 +194,11 @@ def test_grouped_splits_keep_both_sources_and_writers_together(tmp_path: Path) -
     assert sum(split_data["sample_counts"].values()) == 4
     assert validate_dataset(output)["splits_present"] is True
 
-
 def test_split_refuses_too_few_independent_sources(tmp_path: Path) -> None:
-    crop = tmp_path / "crop.png"
-    Image.new("RGB", (12, 8), "white").save(crop)
     csv_path = tmp_path / "labels.csv"
+    for index in range(2):
+        color = (30 + index * 60, 40 + index * 45, 50 + index * 35)
+        Image.new("RGB", (12, 8), color).save(tmp_path / f"crop-{index}.png")
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(
             handle, fieldnames=["image", "text", "source_id", "text_style", "verified"]
@@ -205,7 +206,7 @@ def test_split_refuses_too_few_independent_sources(tmp_path: Path) -> None:
         writer.writeheader()
         for index in range(2):
             writer.writerow({
-                "image": "crop.png", "text": str(1000 + index),
+                "image": f"crop-{index}.png", "text": str(1000 + index),
                 "source_id": f"sheet-{index}", "text_style": "handwritten", "verified": "true",
             })
     output = tmp_path / "dataset"
@@ -214,10 +215,7 @@ def test_split_refuses_too_few_independent_sources(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="at least 3 independent"):
         create_grouped_splits(output)
 
-
 def test_same_source_is_grouped_together_even_with_different_writer_ids(tmp_path: Path) -> None:
-    crop = tmp_path / "crop.png"
-    Image.new("RGB", (12, 8), "white").save(crop)
     csv_path = tmp_path / "labels.csv"
     rows = [
         ("sheet-A", "writer-1", "4000"),
@@ -225,14 +223,17 @@ def test_same_source_is_grouped_together_even_with_different_writer_ids(tmp_path
         ("sheet-B", "writer-3", "3100"),
         ("sheet-C", "writer-4", "2900"),
     ]
+    for index in range(len(rows)):
+        color = (25 + index * 47, 35 + index * 31, 45 + index * 23)
+        Image.new("RGB", (12, 8), color).save(tmp_path / f"crop-{index}.png")
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(
             handle, fieldnames=["image", "text", "source_id", "writer_id", "text_style", "verified"]
         )
         writer.writeheader()
-        for source_id, writer_id, text in rows:
+        for index, (source_id, writer_id, text) in enumerate(rows):
             writer.writerow({
-                "image": "crop.png", "text": text, "source_id": source_id,
+                "image": f"crop-{index}.png", "text": text, "source_id": source_id,
                 "writer_id": writer_id, "text_style": "handwritten", "verified": "true",
             })
 
@@ -248,11 +249,11 @@ def test_same_source_is_grouped_together_even_with_different_writer_ids(tmp_path
     assert len(same_source_splits) == 1
     assert validate_dataset(output)["splits_present"] is True
 
-
 def test_adding_samples_invalidates_previous_split_file(tmp_path: Path) -> None:
-    crop = tmp_path / "crop.png"
-    Image.new("RGB", (12, 8), "white").save(crop)
     csv_path = tmp_path / "labels.csv"
+    for index in range(3):
+        color = (15 + index * 55, 25 + index * 43, 35 + index * 31)
+        Image.new("RGB", (12, 8), color).save(tmp_path / f"crop-{index}.png")
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(
             handle, fieldnames=["image", "text", "source_id", "text_style", "verified"]
@@ -260,7 +261,7 @@ def test_adding_samples_invalidates_previous_split_file(tmp_path: Path) -> None:
         writer.writeheader()
         for index in range(3):
             writer.writerow({
-                "image": "crop.png", "text": str(1000 + index),
+                "image": f"crop-{index}.png", "text": str(1000 + index),
                 "source_id": f"sheet-{index}", "text_style": "handwritten", "verified": "true",
             })
 
@@ -270,13 +271,14 @@ def test_adding_samples_invalidates_previous_split_file(tmp_path: Path) -> None:
     assert (output / "splits.json").exists()
 
     next_csv = tmp_path / "next.csv"
+    Image.new("RGB", (12, 8), (230, 110, 45)).save(tmp_path / "next-crop.png")
     with next_csv.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(
             handle, fieldnames=["image", "text", "source_id", "text_style", "verified"]
         )
         writer.writeheader()
         writer.writerow({
-            "image": "crop.png", "text": "7000", "source_id": "sheet-4",
+            "image": "next-crop.png", "text": "7000", "source_id": "sheet-4",
             "text_style": "handwritten", "verified": "true",
         })
     import_crop_csv(next_csv, output)
@@ -284,8 +286,43 @@ def test_adding_samples_invalidates_previous_split_file(tmp_path: Path) -> None:
 
 
 
-def _three_group_dataset(tmp_path: Path) -> Path:
-    crop = tmp_path / "crop.png"
+def test_identical_crop_images_are_grouped_together_across_sources(tmp_path: Path) -> None:
+    csv_path = tmp_path / "labels.csv"
+    Image.new("RGB", (12, 8), "white").save(tmp_path / "duplicate-a.png")
+    # Write identical pixels under another filename to simulate a repeated crop.
+    Image.new("RGB", (12, 8), "white").save(tmp_path / "duplicate-b.png")
+    for index, color in enumerate(((220, 30, 30), (30, 220, 30))):
+        Image.new("RGB", (12, 8), color).save(tmp_path / f"unique-{index}.png")
+    rows = [
+        ("duplicate-a.png", "sheet-A", "writer-A", "4200"),
+        ("duplicate-b.png", "sheet-B", "writer-B", "4200"),
+        ("unique-0.png", "sheet-C", "writer-C", "3100"),
+        ("unique-1.png", "sheet-D", "writer-D", "2900"),
+    ]
+    with csv_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(
+            handle, fieldnames=["image", "text", "source_id", "writer_id", "text_style", "verified"]
+        )
+        writer.writeheader()
+        for image, source_id, writer_id, text in rows:
+            writer.writerow({
+                "image": image, "text": text, "source_id": source_id,
+                "writer_id": writer_id, "text_style": "handwritten", "verified": "true",
+            })
+
+    output = tmp_path / "dataset"
+    import_crop_csv(csv_path, output)
+    split = create_grouped_splits(output, seed=17)
+    entries = [json.loads(line) for line in (output / "manifest.jsonl").read_text().splitlines()]
+    duplicate_ids = [item["crop_id"] for item in entries if item["source_id"] in {"sheet-A", "sheet-B"}]
+
+    assert len(duplicate_ids) == 2
+    assert len({split["assignments"][crop_id] for crop_id in duplicate_ids}) == 1
+    assert all(count > 0 for count in split["sample_counts"].values())
+
+
+def test_identical_crop_image_cannot_be_imported_with_conflicting_labels(tmp_path: Path) -> None:
+    crop = tmp_path / "same-crop.png"
     Image.new("RGB", (12, 8), "white").save(crop)
     csv_path = tmp_path / "labels.csv"
     with csv_path.open("w", newline="", encoding="utf-8") as handle:
@@ -293,9 +330,27 @@ def _three_group_dataset(tmp_path: Path) -> Path:
             handle, fieldnames=["image", "text", "source_id", "text_style", "verified"]
         )
         writer.writeheader()
+        for source_id, text in (("sheet-A", "4200 mm"), ("sheet-B", "4300 mm")):
+            writer.writerow({
+                "image": crop.name, "text": text, "source_id": source_id,
+                "text_style": "handwritten", "verified": "true",
+            })
+
+    with pytest.raises(ValueError, match="Identical crop image already has a different transcription"):
+        import_crop_csv(csv_path, tmp_path / "dataset")
+def _three_group_dataset(tmp_path: Path) -> Path:
+    csv_path = tmp_path / "labels.csv"
+    for index in range(3):
+        color = (30 + index * 62, 40 + index * 41, 50 + index * 37)
+        Image.new("RGB", (12, 8), color).save(tmp_path / f"crop-{index}.png")
+    with csv_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(
+            handle, fieldnames=["image", "text", "source_id", "text_style", "verified"]
+        )
+        writer.writeheader()
         for index in range(3):
             writer.writerow({
-                "image": "crop.png",
+                "image": f"crop-{index}.png",
                 "text": str(1000 + index),
                 "source_id": f"sheet-{index}",
                 "text_style": "handwritten",
@@ -305,7 +360,6 @@ def _three_group_dataset(tmp_path: Path) -> Path:
     import_crop_csv(csv_path, dataset_dir)
     create_grouped_splits(dataset_dir)
     return dataset_dir
-
 
 def test_force_rebuild_recovers_stale_split_assignments(tmp_path: Path) -> None:
     dataset_dir = _three_group_dataset(tmp_path)
