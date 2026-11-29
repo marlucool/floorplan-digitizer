@@ -14,9 +14,15 @@
       return [];
     }
   }
+  function cleanName(value, limit) {
+    return Array.from(String(value || ""))
+      .filter(character => character !== "/" && character !== "\\" && character.charCodeAt(0) >= 32)
+      .join("")
+      .slice(0, limit);
+  }
   function record(fileName, sourceName) {
-    const safeFileName = String(fileName || "").replace(/[\\/]/g, "").replace(/[\\u0000-\\u001f]/g, "").slice(0, 120);
-    const safeSourceName = String(sourceName || "").replace(/[\\/]/g, "").replace(/[\\u0000-\\u001f]/g, "").slice(0, 160);
+    const safeFileName = cleanName(fileName, 120);
+    const safeSourceName = cleanName(sourceName, 160);
     if (!safeFileName || !safeSourceName) return;
     const next = [{ fileName: safeFileName, sourceName: safeSourceName, openedAt: new Date().toISOString() },
       ...read().filter(item => item.fileName !== safeFileName)];
