@@ -62,6 +62,8 @@ function resetWorkspace() {
   if ($("#detectionSearch")) $("#detectionSearch").value = "";
   if ($("#detectionSort")) $("#detectionSort").value = "original";
   $("#fileInput").value = "";
+  $("#drawingDimensionUnit").value = "";
+  $("#drawingDimensionUnit").value = "";
   $("#brightnessControl").value = "0";
   $("#contrastControl").value = "1";
   $("#brightnessValue").textContent = "0";
@@ -1522,6 +1524,7 @@ async function reconstructWallDraft() {
         source_width: state.result.image.width,
         source_height: state.result.image.height,
         source_page_index: state.result.source?.page_index ?? 0,
+        default_unit: $("#drawingDimensionUnit").value || null,
         detections: state.result.detections || [],
         dimensions
       })
@@ -2432,8 +2435,11 @@ function showOcrSuggestion(row, prediction) {
   fields.insertBefore(wrapper, association || null);
 }
 
-async function interpretDimensionForRow(input, output, button) {
+async function interpretDimensionForRow(input, output, button, defaultUnitOverride = undefined) {
   const text = input.value.trim();
+  const defaultUnit = defaultUnitOverride === undefined
+    ? ($("#drawingDimensionUnit")?.value || null)
+    : defaultUnitOverride;
   if (!text) return;
   const row = input.closest(".dimension-text-item");
   const requestId = (Number(row?.dataset.interpretationRequestId) || 0) + 1;
@@ -2451,7 +2457,7 @@ async function interpretDimensionForRow(input, output, button) {
     const response = await fetch("/api/interpret-dimension", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text })
+      body: JSON.stringify({ text, default_unit: defaultUnit })
     });
     const result = await response.json().catch(() => ({}));
     if (!isCurrentRequest()) return;
@@ -2459,14 +2465,20 @@ async function interpretDimensionForRow(input, output, button) {
     if (result.status === "parsed" && result.dimension_type === "linear") {
       row.dataset.parsedValueMm = result.value_mm;
       row.dataset.dimensionType = result.dimension_type;
+      if (result.unit_assumed === true) row.dataset.dimensionUnitAssumed = "true";
+      else delete row.dataset.dimensionUnitAssumed;
     } else {
       delete row.dataset.parsedValueMm;
       delete row.dataset.dimensionType;
+      delete row.dataset.dimensionUnitAssumed;
     }
     refreshWallDimensionOptions();
     if (result.status === "parsed") {
-      output.textContent = "Interpretation: " + result.value_mm + " mm (" + result.dimension_type +
-        ", source unit " + result.unit + "). Check this against the original drawing; it is not verified.";
+      output.textContent = result.unit_assumed
+        ? "Interpretation: " + result.value_mm + " mm (unit assumed from drawing setting: " +
+          result.unit + "). Confirm the drawing's declared units; this reading is not verified."
+        : "Interpretation: " + result.value_mm + " mm (" + result.dimension_type +
+          ", written unit " + result.unit + "). Check this against the original drawing; it is not verified.";
     } else if (result.status === "unit_missing") {
       output.textContent = "Number detected: " + (result.value || text) +
         ". No unit is written, so Planline has not converted it to millimetres.";
@@ -2489,6 +2501,51 @@ async function interpretDimensionForRow(input, output, button) {
     }
   }
 }
+
+async function applyDrawingUnitContext() {
+  const selectedUnit = $("#drawingDimensionUnit").value || null;
+  const affectedRows = [...document.querySelectorAll(".dimension-text-item")].filter((row) => {
+    const output = row.querySelector(".dimension-interpretation");
+    return output?.dataset.status === "unit_missing" || row.dataset.dimensionUnitAssumed === "true";
+  });
+  if (!affectedRows.length) {
+    showNotice(
+      "Drawing unit setting saved",
+      selectedUnit
+        ? "Unitless values entered later will use " + selectedUnit + ". Values with written units are unchanged."
+        : "Unitless values will remain unconverted until a unit is explicitly selected."
+    );
+    return;
+  }
+
+  const button = $("#reconstructWalls");
+  button.disabled = true;
+  const previousText = button.textContent;
+  button.textContent = "Updating dimension units…";
+  try {
+    await Promise.all(affectedRows.map((row) => {
+      const input = row.querySelector(".dimension-text-value");
+      const output = row.querySelector(".dimension-interpretation");
+      const interpretButton = row.querySelector(".interpret-dimension-button");
+      const verified = row.querySelector(".dimension-text-verified-input");
+      if (verified) verified.checked = false;
+      return input && output && interpretButton
+        ? interpretDimensionForRow(input, output, interpretButton, selectedUnit)
+        : Promise.resolve();
+    }));
+    renderGeometryControls();
+    showNotice(
+      "Drawing unit applied",
+      affectedRows.length + " unitless dimension reading(s) were re-interpreted. Check each reading against the source and verify it again before reconstruction."
+    );
+  } finally {
+    button.textContent = previousText;
+    button.disabled = !state.result || PREVIEW_MODE;
+    renderGeometryControls();
+  }
+}
+
+$("#drawingDimensionUnit").addEventListener("change", applyDrawingUnitContext);
 
 function renderDrawingDatasetOptions() {
   const select = $("#drawingDatasetSelect");
@@ -2962,6 +3019,7 @@ function buildReviewObject() {
       confidence_threshold: result.confidence_threshold ?? 0.25,
       status: state.reconstruction ? "dimension_constrained_wall_edge_draft" : "candidate_detection_only",
       preprocessing: result.preprocessing || { brightness: 0, contrast: 1, method: "linear_intensity_only" },
+      default_dimension_unit: $("#drawingDimensionUnit").value || null,
       ocr_model_id: state.ocrModelId,
       ocr_device: state.ocrDevice,
       coordinate_system: "pixel coordinates; origin at top-left; x increases right; y increases down"
@@ -3005,6 +3063,7 @@ function buildReviewObject() {
         raw_text: textInputs[index]?.value || "",
         parsed_value_mm: textInputs[index]?.closest(".dimension-text-item")?.dataset.parsedValueMm || null,
         dimension_type: textInputs[index]?.closest(".dimension-text-item")?.dataset.dimensionType || null,
+        unit_assumed: textInputs[index]?.closest(".dimension-text-item")?.dataset.dimensionUnitAssumed === "true",
         text_style: document.querySelectorAll(".dimension-text-style")[index]?.value || "unknown",
         verified: verifiedInputs[index]?.checked || false,
         detector_confidence: region.confidence,
@@ -3139,6 +3198,8 @@ async function saveProject() {
 
 function restoreProjectReview(review) {
   const entries = review?.manual_dimension_text_review || [];
+  const defaultUnit = review?.analysis?.default_dimension_unit;
+  $("#drawingDimensionUnit").value = ["mm", "cm", "m", "in", "ft"].includes(defaultUnit) ? defaultUnit : "";
   state.ocrModelId = review?.analysis?.ocr_model_id || null;
   state.ocrDevice = review?.analysis?.ocr_device || null;
   if (state.ocrModelId && [...$("#ocrModelSelect").options].some((option) => option.value === state.ocrModelId)) {
@@ -3161,6 +3222,8 @@ function restoreProjectReview(review) {
       const row = textInput.closest(".dimension-text-item");
       row.dataset.parsedValueMm = entry.parsed_value_mm;
       row.dataset.dimensionType = "linear";
+      if (entry.unit_assumed === true) row.dataset.dimensionUnitAssumed = "true";
+      else delete row.dataset.dimensionUnitAssumed;
       const scaleButton = row.querySelector(".use-dimension-scale");
       if (scaleButton) scaleButton.disabled = !verifiedInput?.checked;
     }
