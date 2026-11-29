@@ -37,3 +37,12 @@ The existing Playwright browser suite is the enforcement layer: it checks render
 - Responsive navigation with a real mobile menu, not a squeezed row of links.
 - No page-level horizontal overflow. Long tables and code blocks may scroll inside their own containers.
 - Accessible contrast, visible focus, semantic controls and reduced-motion support.
+
+## Current implementation guardrails
+
+- The canonical dark-first and light theme tokens live at the top of `web/styles.css`: one `:root` block and one `html[data-theme="light"]` block. Do not add page-specific token blocks or append another competing palette.
+- `web/theme.js` is the shared theme controller for every workspace. Keep its saved preference, accessible icon labels and browser `theme-color` metadata aligned with the CSS tokens.
+- Dashboard recent-project history stores file names and timestamps only. Project contents remain in the user's saved `.planline` file; the short-lived Dashboard-to-Drawing handoff uses IndexedDB rather than putting drawing data in localStorage.
+- OCR dataset creation, crop annotation and verification are the normal OCR Studio workflow. Model training is optional and collapsed by default; running or interrupted jobs must automatically reveal their status and controls.
+- The GitHub Pages preview is intentionally static. It may demonstrate navigation, theme changes and layout, but must not imply that upload, OCR, training, project opening or backend operations work there.
+- Preserve the Playwright checks for desktop/mobile layout, theme transitions, recent-project privacy and handoff, OCR training disclosure and job recovery. Update tests when intentional interactions change; do not make real controls pass by removing meaningful assertions.
