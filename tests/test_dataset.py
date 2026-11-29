@@ -451,3 +451,44 @@ def test_legacy_manifest_without_crop_hash_still_groups_identical_images(tmp_pat
     ]
     assert len({split["assignments"][crop_id] for crop_id in duplicate_ids}) == 1
     assert validate_dataset(dataset)["samples"] == 4
+
+
+def test_legacy_manifest_import_rejects_conflicting_identical_crop_label(tmp_path: Path) -> None:
+    crop = tmp_path / "same-crop.png"
+    Image.new("RGB", (12, 8), "white").save(crop)
+    first_csv = tmp_path / "first.csv"
+    with first_csv.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(
+            handle, fieldnames=["image", "text", "source_id", "text_style", "verified"]
+        )
+        writer.writeheader()
+        writer.writerow({
+            "image": crop.name, "text": "4200 mm", "source_id": "sheet-A",
+            "text_style": "handwritten", "verified": "true",
+        })
+    dataset = tmp_path / "dataset"
+    import_crop_csv(first_csv, dataset)
+
+    manifest_path = dataset / "manifest.jsonl"
+    entries = [json.loads(line) for line in manifest_path.read_text(encoding="utf-8").splitlines()]
+    for item in entries:
+        item.pop("crop_sha256", None)
+    manifest_path.write_text(
+        "".join(json.dumps(item, sort_keys=True) + "\n" for item in entries),
+        encoding="utf-8",
+    )
+
+    second_csv = tmp_path / "second.csv"
+    with second_csv.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(
+            handle, fieldnames=["image", "text", "source_id", "text_style", "verified"]
+        )
+        writer.writeheader()
+        writer.writerow({
+            "image": crop.name, "text": "4300 mm", "source_id": "sheet-B",
+            "text_style": "handwritten", "verified": "true",
+        })
+
+    with pytest.raises(ValueError, match="Identical crop image already has a different transcription"):
+        import_crop_csv(second_csv, dataset)
+    assert len(manifest_path.read_text(encoding="utf-8").splitlines()) == 1
