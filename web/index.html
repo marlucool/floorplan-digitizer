@@ -154,8 +154,10 @@
             <button id="clearWalls" class="toolbar-button" type="button" disabled>Clear all</button>
             <button id="exportGeometry" class="toolbar-button" type="button" disabled>Export SVG</button>
             <button id="exportDxf" class="toolbar-button" type="button" disabled>Export DXF</button>
+            <button id="exportDwg" class="toolbar-button" type="button" disabled>Export DWG</button>
           </div>
           <p class="geometry-export-note">DXF contains your manually drawn geometry, generated wall-edge draft, reviewed opening markers and confirmed dimension annotations. Draft edges use DETECTED_WALL_DRAFT; dimension lines and transcription labels use DIMENSIONS. Dimension annotations are editable line/text entities, not associative CAD dimensions, and require a metric scale.</p>
+          <output id="dwgStatus" class="dwg-status" aria-live="polite">Checking optional DWG converter…</output>
           <output id="wallLength" aria-live="polite">Select a wall to view its length.</output>
           <section class="wall-dimension-check" aria-label="Compare a selected wall with a verified dimension">
             <strong>Check a wall against a written dimension</strong>
