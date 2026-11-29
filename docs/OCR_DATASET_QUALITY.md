@@ -24,7 +24,8 @@ Use `--fail-on-warnings` in scripts when warnings should make the command return
 - Duplicate crop images and identical images assigned conflicting labels.
 - Blank labels, leading/trailing whitespace, unusually short or long strings, and non-ASCII letters that may not be represented by the recogniser's character dictionary.
 - Presence and coverage of a train/validation/test split plan.
-- Leakage of a drawing source or writer ID across multiple splits.
+- Leakage of a drawing source, writer ID or byte-identical crop image across multiple splits.
+- Conflicting transcriptions attached to identical crop images; these are rejected during import and dataset validation.
 
 ## Interpreting the report
 
