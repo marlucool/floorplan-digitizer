@@ -1236,6 +1236,7 @@ function renderGeometryControls() {
   renderJunctionReview();
   renderRoomLoopReview();
   renderOpeningReview();
+  updateDimensionNetworkGeometryActions();
 }
 
 function setGeometryMode(mode) {
@@ -3929,7 +3930,6 @@ function buildDimensionNetworkGeometryPlan() {
         faceIndex: parsed.faceIndex,
         currentPixel,
         coordinateMm,
-        targetPixel,
         wallSegments
       });
       axisNodes.set(node, mapped[mapped.length - 1]);
