@@ -1541,8 +1541,87 @@ async function reconstructWallDraft() {
   }
 }
 
+function collectReviewedDimensionAnnotations() {
+  if (!state.result) return [];
+  const hasAxisScale = Boolean(
+    state.reconstruction?.scale?.pixels_per_mm_x &&
+    state.reconstruction?.scale?.pixels_per_mm_y
+  );
+  const uniformScale = state.calibration.applied?.pixels_per_mm;
+  if (!hasAxisScale && !(Number.isFinite(uniformScale) && uniformScale > 0)) return [];
+
+  const detections = new Map((state.result.detections || []).map((item) => [item.id, item]));
+  const rows = [...document.querySelectorAll(".dimension-text-item")];
+  const annotations = [];
+  (state.result.dimension_regions || []).forEach((region) => {
+    const row = rows.find((item) => item.dataset.detectionId === region.id);
+    if (!row ||
+        !row.querySelector(".dimension-text-verified-input")?.checked ||
+        !row.querySelector(".dimension-association-verified-input")?.checked ||
+        row.dataset.dimensionType !== "linear") return;
+    const valueMm = Number(row.dataset.parsedValueMm);
+    const label = row.querySelector(".dimension-text-value")?.value.trim() || "";
+    if (!Number.isFinite(valueMm) || valueMm <= 0 || !label) return;
+
+    const lineId = row.querySelector(".dimension-line-select")?.value || "";
+    const line = (region.association?.candidate_lines || [])
+      .find((item) => item.dimension_line_id === lineId);
+    const spanSelect = row.querySelector(".dimension-wall-span-select");
+    const spanIndex = spanSelect && spanSelect.value !== "" ? Number(spanSelect.value) : -1;
+    const span = Number.isInteger(spanIndex) && spanIndex >= 0 ? line?.wall_spans?.[spanIndex] : null;
+    const lineDetection = detections.get(lineId);
+    if (!line || !span || !lineDetection || lineDetection.class_name !== "dimension_line" ||
+        !Array.isArray(span.wall_ids) || span.wall_ids.length !== 2) return;
+    const boxes = span.wall_ids.map((id) => {
+      const detection = detections.get(id);
+      const box = detection?.bbox;
+      if (!detection || detection.class_name !== "wall" || !box ||
+          ![box.x1, box.y1, box.x2, box.y2].every(Number.isFinite)) return null;
+      return { id, box, centreX: (box.x1 + box.x2) / 2, centreY: (box.y1 + box.y2) / 2 };
+    });
+    if (boxes.some((item) => !item)) return;
+
+    let axis;
+    let startPx;
+    let endPx;
+    if (line.orientation === "horizontal") {
+      axis = "x";
+      boxes.sort((left, right) => left.centreX - right.centreX);
+      const y = (lineDetection.bbox.y1 + lineDetection.bbox.y2) / 2;
+      startPx = { x: boxes[0].box.x2, y };
+      endPx = { x: boxes[1].box.x1, y };
+    } else if (line.orientation === "vertical") {
+      axis = "y";
+      boxes.sort((left, right) => left.centreY - right.centreY);
+      const x = (lineDetection.bbox.x1 + lineDetection.bbox.x2) / 2;
+      startPx = { x, y: boxes[0].box.y2 };
+      endPx = { x, y: boxes[1].box.y1 };
+    } else {
+      return;
+    }
+    if (Math.hypot(endPx.x - startPx.x, endPx.y - startPx.y) < 1) return;
+    annotations.push({
+      id: "dimension-" + region.id,
+      label,
+      value_mm: Number(valueMm.toFixed(6)),
+      axis,
+      start_px: startPx,
+      end_px: endPx,
+      label_px: {
+        x: (region.bbox.x1 + region.bbox.x2) / 2,
+        y: (region.bbox.y1 + region.bbox.y2) / 2
+      },
+      source_detection_id: region.id
+    });
+  });
+  return annotations;
+}
+
 async function exportManualGeometryDxf() {
-  if (!state.result || (!state.geometry.segments.length && !state.geometry.rooms.length)) return;
+  if (!state.result) return;
+  const dimensions = collectReviewedDimensionAnnotations();
+  if (!state.geometry.segments.length && !state.geometry.rooms.length &&
+      !state.geometry.openings.length && !dimensions.length) return;
   const hasReconstructionScale = Boolean(state.reconstruction?.scale?.pixels_per_mm_x && state.reconstruction?.scale?.pixels_per_mm_y);
   const payload = {
     source_width: state.result.image.width,
@@ -1566,7 +1645,8 @@ async function exportManualGeometryDxf() {
       start_px: opening.start_px,
       end_px: opening.end_px,
       source_detection_ids: opening.source_detection_ids
-    }))
+    })),
+    dimensions
   };
   const button = $("#exportDxf");
   button.disabled = true;
@@ -1593,15 +1673,16 @@ async function exportManualGeometryDxf() {
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     $("#geometryStatus").textContent = hasReconstructionScale
-      ? "DXF exported in millimetres using confirmed X/Y dimension scales. Detected wall edges are on DETECTED_WALL_DRAFT; reviewed opening markers are on DOORS, WINDOWS or OPENINGS."
+      ? "DXF exported in millimetres using confirmed X/Y dimension scales. Reviewed dimension lines and text are on DIMENSIONS; detected wall edges remain on DETECTED_WALL_DRAFT."
       : payload.pixels_per_mm
-        ? "DXF exported in millimetres using the user-supplied, unverified scale."
-        : "DXF exported with unitless source-pixel coordinates. Apply scale calibration for metric units.";
+        ? "DXF exported in millimetres using the user-supplied scale. Reviewed dimension annotations are on DIMENSIONS."
+        : "DXF exported with unitless source-pixel coordinates. Apply scale calibration before exporting metric dimension annotations.";
   } catch (error) {
     $("#geometryStatus").textContent = "DXF export failed: " + (error.message || "API unavailable");
   } finally {
     button.textContent = originalText;
-    button.disabled = state.geometry.segments.length === 0 && state.geometry.rooms.length === 0 && state.geometry.openings.length === 0;
+    button.disabled = state.geometry.segments.length === 0 && state.geometry.rooms.length === 0 &&
+      state.geometry.openings.length === 0 && collectReviewedDimensionAnnotations().length === 0;
   }
 }
 
