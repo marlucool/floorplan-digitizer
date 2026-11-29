@@ -1184,7 +1184,7 @@ function renderGeometryControls() {
     const lengthMm = getSegmentLengthMm(selectedWall);
     $("#wallLength").textContent = Number.isFinite(lengthMm)
       ? (lengthMm / 1000).toFixed(3) + " m (" +
-        (hasConfirmedAxisScale ? "confirmed-dimension X/Y scales; review required" : "user-supplied scale; not verified") + ")"
+        (hasConfirmedAxisScale ? "axis-corrected confirmed-dimension X/Y scales; review required" : "user-supplied scale; not verified") + ")"
       : lengthPx.toFixed(1) + " px · apply calibration for metric length";
   } else {
     $("#wallLength").textContent = "Select a wall to view its length.";
