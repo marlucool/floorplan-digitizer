@@ -18,9 +18,9 @@ from PIL import Image
 from planline import ocr_studio_api
 
 
-def _png() -> bytes:
+def _png(color: str | tuple[int, int, int] = "white") -> bytes:
     buffer = io.BytesIO()
-    Image.new("RGB", (28, 16), "white").save(buffer, format="PNG")
+    Image.new("RGB", (28, 16), color).save(buffer, format="PNG")
     return buffer.getvalue()
 
 
@@ -36,7 +36,7 @@ def test_local_ocr_studio_dataset_and_annotation_routes(tmp_path: Path, monkeypa
     for index, writer in enumerate(("writer-a", "writer-b", "writer-c")):
         response = client.post(
             f"/api/ocr/datasets/{dataset_id}/samples",
-            files={"file": ("crop.png", _png(), "image/png")},
+            files={"file": ("crop.png", _png((20 + index * 61, 30 + index * 43, 40 + index * 29)), "image/png")},
             data={"text": f"{index + 1}200 mm", "source_id": f"plan-{index}", "writer_id": writer,
                   "text_style": "handwritten", "verified": "true"},
         )
