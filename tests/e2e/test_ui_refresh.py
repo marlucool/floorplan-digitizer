@@ -48,10 +48,21 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 page = browser.new_page(viewport={"width": 1440, "height": 1000}, color_scheme="dark")
                 page.goto(url, wait_until="networkidle")
                 page.evaluate("localStorage.clear()")
+                page.evaluate("""localStorage.setItem("planline-recent-projects-v1", JSON.stringify([
+                    {fileName: "kitchen.planline", sourceName: "Kitchen renovation plan.pdf", openedAt: "2026-11-29T10:30:00.000Z"}
+                ]))""")
                 page.reload(wait_until="networkidle")
 
                 expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                 expect(page.get_by_role("link", name="Start a drawing")).to_have_attribute("href", "drawing.html")
+                expect(page.get_by_role("heading", name="Recent projects")).to_be_visible()
+                expect(page.get_by_text("Kitchen renovation plan.pdf")).to_be_visible()
+                recent_open = page.get_by_role("button", name="Choose kitchen.planline to reopen")
+                expect(recent_open).to_be_visible()
+                recent_open.click()
+                expect(page.locator("#recentProjectStatus")).to_contain_text("disabled in this static preview")
+                page.get_by_role("button", name="Clear history").click()
+                expect(page.locator(".recent-projects-empty")).to_be_visible()
                 expect(page.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Dashboard")).to_have_attribute("aria-current", "page")
 
                 background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
