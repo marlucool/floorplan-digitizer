@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const PREVIEW_MODE = window.PLANLINE_PREVIEW === true;
-const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressNextClick: false, lastSnap: null } };
+const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressNextClick: false, lastSnap: null } };
 
 function updateWorkflow(stage) {
   const order = ["upload", "analyse", "review", "draw"];
@@ -1142,8 +1142,10 @@ function renderGeometryControls() {
   $("#deleteRoom").disabled = !geometry.selectedRoomId;
   $("#clearRooms").disabled = roomCount === 0;
   $("#exportGeometry").disabled = wallCount === 0 && roomCount === 0 && openingCount === 0;
-  $("#exportDxf").disabled = wallCount === 0 && roomCount === 0 &&
+  const noExportGeometry = wallCount === 0 && roomCount === 0 &&
     openingCount === 0 && dimensionCount === 0;
+  $("#exportDxf").disabled = noExportGeometry;
+  $("#exportDwg").disabled = noExportGeometry || !state.dwgAvailable;
   $("#drawWallTool").classList.toggle("active-tool", geometry.mode === "draw_wall");
   $("#drawRoomTool").classList.toggle("active-tool", geometry.mode === "draw_room");
   $("#selectWallTool").classList.toggle("active-tool", geometry.mode === "select");
@@ -1619,37 +1621,49 @@ function collectReviewedDimensionAnnotations() {
   return annotations;
 }
 
-async function exportManualGeometryDxf() {
-  if (!state.result) return;
+function buildGeometryExportPayload() {
+  if (!state.result) return null;
   const dimensions = collectReviewedDimensionAnnotations();
   if (!state.geometry.segments.length && !state.geometry.rooms.length &&
-      !state.geometry.openings.length && !dimensions.length) return;
-  const hasReconstructionScale = Boolean(state.reconstruction?.scale?.pixels_per_mm_x && state.reconstruction?.scale?.pixels_per_mm_y);
-  const payload = {
-    source_width: state.result.image.width,
-    source_height: state.result.image.height,
-    pixels_per_mm: hasReconstructionScale ? null : state.calibration.applied?.pixels_per_mm ?? null,
-    pixels_per_mm_x: hasReconstructionScale ? state.reconstruction.scale.pixels_per_mm_x : null,
-    pixels_per_mm_y: hasReconstructionScale ? state.reconstruction.scale.pixels_per_mm_y : null,
-    segments: state.geometry.segments.map((segment) => ({
-      id: segment.id,
-      start_px: segment.start_px,
-      end_px: segment.end_px,
-      source_detection_id: segment.created_by_reconstruction ? segment.source_detection_id : null
-    })),
-    rooms: state.geometry.rooms.map((room) => ({
-      id: room.id,
-      vertices_px: room.vertices_px
-    })),
-    openings: state.geometry.openings.map((opening) => ({
-      id: opening.id,
-      opening_type: opening.opening_type,
-      start_px: opening.start_px,
-      end_px: opening.end_px,
-      source_detection_ids: opening.source_detection_ids
-    })),
-    dimensions
+      !state.geometry.openings.length && !dimensions.length) return null;
+  const hasReconstructionScale = Boolean(
+    state.reconstruction?.scale?.pixels_per_mm_x &&
+    state.reconstruction?.scale?.pixels_per_mm_y
+  );
+  return {
+    hasReconstructionScale,
+    payload: {
+      source_width: state.result.image.width,
+      source_height: state.result.image.height,
+      pixels_per_mm: hasReconstructionScale ? null : state.calibration.applied?.pixels_per_mm ?? null,
+      pixels_per_mm_x: hasReconstructionScale ? state.reconstruction.scale.pixels_per_mm_x : null,
+      pixels_per_mm_y: hasReconstructionScale ? state.reconstruction.scale.pixels_per_mm_y : null,
+      segments: state.geometry.segments.map((segment) => ({
+        id: segment.id,
+        start_px: segment.start_px,
+        end_px: segment.end_px,
+        source_detection_id: segment.created_by_reconstruction ? segment.source_detection_id : null
+      })),
+      rooms: state.geometry.rooms.map((room) => ({
+        id: room.id,
+        vertices_px: room.vertices_px
+      })),
+      openings: state.geometry.openings.map((opening) => ({
+        id: opening.id,
+        opening_type: opening.opening_type,
+        start_px: opening.start_px,
+        end_px: opening.end_px,
+        source_detection_ids: opening.source_detection_ids
+      })),
+      dimensions
+    }
   };
+}
+
+async function exportManualGeometryDxf() {
+  const bundle = buildGeometryExportPayload();
+  if (!bundle) return;
+  const { payload, hasReconstructionScale } = bundle;
   const button = $("#exportDxf");
   button.disabled = true;
   const originalText = button.textContent;
@@ -1688,6 +1702,74 @@ async function exportManualGeometryDxf() {
   }
 }
 
+
+async function exportManualGeometryDwg() {
+  const bundle = buildGeometryExportPayload();
+  if (!bundle || !state.dwgAvailable) return;
+  const { payload } = bundle;
+  const button = $("#exportDwg");
+  button.disabled = true;
+  const originalText = button.textContent;
+  button.textContent = "Preparing DWG…";
+  $("#dwgStatus").textContent = "Converting the reviewed DXF geometry to AutoCAD R2018 DWG…";
+  try {
+    const response = await fetch("/api/export-dwg", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (!response.ok) {
+      const detail = await response.json().catch(() => ({}));
+      throw new Error(detail.detail || "The DWG export could not be created.");
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = ((state.file?.name || "drawing").replace(/\\.[^.]+$/, "") || "drawing") + ".dwg";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    $("#dwgStatus").textContent = "DWG exported in AutoCAD R2018 format. Review the file in a CAD application before relying on its measurements.";
+  } catch (error) {
+    $("#dwgStatus").textContent = "DWG export failed: " + (error.message || "ODA converter unavailable");
+  } finally {
+    button.textContent = originalText;
+    button.disabled = !state.dwgAvailable || !buildGeometryExportPayload();
+  }
+}
+
+async function loadDwgCapability() {
+  const status = $("#dwgStatus");
+  if (PREVIEW_MODE) {
+    state.dwgAvailable = false;
+    status.textContent = "DWG export is disabled in the static preview.";
+    renderGeometryControls();
+    return;
+  }
+  try {
+    const response = await fetch("/api/dwg-capability");
+    if (!response.ok) throw new Error("DWG capability check failed.");
+    const result = await response.json();
+    state.dwgAvailable = Boolean(result.available);
+    status.textContent = result.message || (state.dwgAvailable
+      ? "DWG export ready."
+      : "Install ODA File Converter to enable DWG export. DXF export remains available.");
+    if (!state.dwgAvailable) {
+      const link = document.createElement("a");
+      link.href = "https://www.opendesign.com/guestfiles/oda_file_converter";
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "Get ODA File Converter";
+      status.append(" ", link);
+    }
+  } catch (_error) {
+    state.dwgAvailable = false;
+    status.textContent = "DWG converter status unavailable. DXF export remains available.";
+  }
+  renderGeometryControls();
+}
 
 function exportManualGeometrySvg() {
   if (!state.result || (!state.geometry.segments.length && !state.geometry.rooms.length && !state.geometry.openings.length)) return;
@@ -1750,6 +1832,7 @@ $("#clearWalls").addEventListener("click", () => {
 });
 $("#exportGeometry").addEventListener("click", exportManualGeometrySvg);
 $("#exportDxf").addEventListener("click", exportManualGeometryDxf);
+$("#exportDwg").addEventListener("click", exportManualGeometryDwg);
 $("#reconstructWalls").addEventListener("click", reconstructWallDraft);
 $("#wallDimensionSelect").addEventListener("change", updateWallDimensionCheckControls);
 $("#wallDimensionTolerance").addEventListener("input", updateWallDimensionCheckControls);
@@ -3809,3 +3892,4 @@ if (PREVIEW_MODE) {
 $("#drawingDatasetSelect").addEventListener("change", updateDatasetCaptureButtons);
 $("#drawingSourceId").addEventListener("input", updateDatasetCaptureButtons);
 state.ocrCapabilitiesPromise = loadOcrCapabilities();
+state.dwgCapabilitiesPromise = loadDwgCapability();
