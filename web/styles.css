@@ -2611,4 +2611,4 @@ html[data-theme="dark"] .primary-button{color:#101910}
   .advanced-workflow-content{padding:0 10px 10px}
 }
 
-#previewImage{user-select:none;-webkit-user-drag:none;touch-action:none;cursor:crosshair}
+#previewImage{user-select:none;-webkit-user-drag:none;touch-action:none;cursor:default}
