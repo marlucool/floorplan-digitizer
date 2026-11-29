@@ -1669,3 +1669,157 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_dimension_interpretation_discards_stale_response() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    handler = partial(QuietHandler, directory=str(web_dir))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page()
+            page.add_init_script("""
+                window.__pendingInterpretations = [];
+                const nativeFetch = window.fetch.bind(window);
+                window.fetch = (resource, options = {}) => {
+                    const rawUrl = typeof resource === "string" ? resource : resource.url;
+                    const pathname = new URL(rawUrl, window.location.href).pathname;
+                    if (pathname === "/api/interpret-dimension") {
+                        const request = JSON.parse(options.body || "{}");
+                        return new Promise((resolve) => {
+                            window.__pendingInterpretations.push({
+                                text: request.text,
+                                resolve: (payload) => resolve(new Response(JSON.stringify(payload), {
+                                    status: 200,
+                                    headers: { "Content-Type": "application/json" }
+                                }))
+                            });
+                        });
+                    }
+                    return nativeFetch(resource, options);
+                };
+            """)
+            page.route("**/api/health", lambda route: route.fulfill(json={
+                "status": "ok",
+                "detector_weights_present": True,
+                "ocr_available": False,
+                "dimension_association_available": True,
+            }))
+            page.route("**/api/ocr/status", lambda route: route.fulfill(json={
+                "paddle_installed": False,
+                "paddleocr_installed": False,
+                "inference_runtime_ready": False,
+                "training_runtime_ready": False,
+                "paddle_cuda_available": False,
+            }))
+            page.route("**/api/ocr/models", lambda route: route.fulfill(json={"models": []}))
+            page.route("**/api/ocr/datasets", lambda route: route.fulfill(json={"datasets": []}))
+            page.route("**/api/dwg-capability", lambda route: route.fulfill(json={
+                "available": False,
+                "message": "DXF export remains available.",
+            }))
+
+            sample_png = make_png(400, 300)
+            preview_data_url = "data:image/png;base64," + base64.b64encode(sample_png).decode("ascii")
+            bbox = {
+                "x1": 120, "y1": 80, "x2": 200, "y2": 112,
+                "width": 80, "height": 32,
+            }
+            page.route("**/api/analyze", lambda route: route.fulfill(json={
+                "filename": "plan.png",
+                "source": {"source_type": "image", "page_count": 1, "page_index": 0},
+                "image": {"width": 400, "height": 300},
+                "preprocessing": {"brightness": 0, "contrast": 1, "method": "linear_intensity_only"},
+                "counts": {"dimension_value": 1},
+                "confidence_threshold": 0.25,
+                "detections": [{
+                    "id": "det-001", "class_name": "dimension_value",
+                    "confidence": 0.94, "bbox": bbox,
+                    "centre": {"x": 160, "y": 96},
+                }],
+                "dimension_regions": [{
+                    "id": "det-001", "class_name": "dimension_value",
+                    "confidence": 0.94, "bbox": bbox,
+                    "association": {
+                        "dimension_value_id": "det-001",
+                        "status": "unmatched",
+                        "candidate_lines": [],
+                        "confirmed": False,
+                    },
+                    "crop_bbox": {
+                        "x1": 115, "y1": 75, "x2": 205, "y2": 117,
+                        "width": 90, "height": 42,
+                    },
+                    "crop_data_url": preview_data_url,
+                }],
+                "preview_data_url": preview_data_url,
+                "notes": [],
+            }))
+            page.goto(f"http://127.0.0.1:{server.server_port}/", wait_until="domcontentloaded")
+            page.set_input_files("#fileInput", {
+                "name": "plan.png",
+                "mimeType": "image/png",
+                "buffer": sample_png,
+            })
+            page.locator("#analyzeButton").click()
+            page.wait_for_function(
+                "document.querySelector('#resultStatus')?.textContent === 'DETECTION COMPLETE'"
+            )
+
+            row = page.locator(".dimension-text-item").first
+            transcription = row.locator(".dimension-text-value")
+            interpret = row.locator(".interpret-dimension-button")
+            output = row.locator(".dimension-interpretation")
+
+            transcription.fill("4,200 mm")
+            interpret.click()
+            page.wait_for_function("window.__pendingInterpretations.length === 1")
+            assert page.evaluate("window.__pendingInterpretations[0].text") == "4,200 mm"
+
+            # Editing the text invalidates the unresolved interpretation request.
+            transcription.fill("5,000 mm")
+            assert interpret.is_enabled()
+            assert interpret.inner_text() == "Interpret dimension"
+            page.evaluate("""() => window.__pendingInterpretations.shift().resolve({
+                "raw_text": "4,200 mm",
+                "status": "parsed",
+                "dimension_type": "linear",
+                "value": "4200",
+                "unit": "mm",
+                "value_mm": "4200",
+                "reason": null,
+                "requires_review": true
+            })""")
+            page.wait_for_timeout(50)
+            assert row.get_attribute("data-parsed-value-mm") is None
+            assert row.get_attribute("data-dimension-type") is None
+            assert "Interpretation:" not in output.inner_text()
+
+            # The latest transcription can still be interpreted normally.
+            interpret.click()
+            page.wait_for_function("window.__pendingInterpretations.length === 1")
+            assert page.evaluate("window.__pendingInterpretations[0].text") == "5,000 mm"
+            page.evaluate("""() => window.__pendingInterpretations.shift().resolve({
+                "raw_text": "5,000 mm",
+                "status": "parsed",
+                "dimension_type": "linear",
+                "value": "5000",
+                "unit": "mm",
+                "value_mm": "5000",
+                "reason": null,
+                "requires_review": true
+            })""")
+            page.wait_for_function(
+                "document.querySelector('.dimension-text-item')?.dataset.parsedValueMm === '5000'"
+            )
+            assert "Interpretation: 5000 mm" in output.inner_text()
+            assert not row.locator(".dimension-text-verified-input").is_checked()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
