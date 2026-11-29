@@ -36,6 +36,17 @@ class OpeningMarkerInput(BaseModel):
     source_detection_ids: list[str] = Field(min_length=2, max_length=2)
 
 
+class DimensionAnnotationInput(BaseModel):
+    id: str = Field(min_length=1, max_length=80)
+    label: str = Field(min_length=1, max_length=80)
+    value_mm: float = Field(gt=0, le=1_000_000)
+    axis: Literal["x", "y"]
+    start_px: PointPx
+    end_px: PointPx
+    label_px: PointPx
+    source_detection_id: str | None = Field(default=None, max_length=100)
+
+
 class ManualGeometryDXFRequest(BaseModel):
     """Source-space geometry plus optional user-supplied pixels/mm calibration."""
 
@@ -47,13 +58,14 @@ class ManualGeometryDXFRequest(BaseModel):
     segments: list[WallSegmentInput] = Field(default_factory=list, max_length=10_000)
     rooms: list[RoomPolygonInput] = Field(default_factory=list, max_length=2_000)
     openings: list[OpeningMarkerInput] = Field(default_factory=list, max_length=2_000)
+    dimensions: list[DimensionAnnotationInput] = Field(default_factory=list, max_length=2_000)
 
     @model_validator(mode="after")
     def validate_geometry(self) -> "ManualGeometryDXFRequest":
         if self.source_width * self.source_height > 25_000_000:
             raise ValueError("Source image exceeds the 25-megapixel geometry limit.")
-        if not self.segments and not self.rooms and not self.openings:
-            raise ValueError("Draw at least one wall, room or opening before exporting DXF.")
+        if not self.segments and not self.rooms and not self.openings and not self.dimensions:
+            raise ValueError("Add editable geometry or a reviewed dimension annotation before exporting DXF.")
         axis_scales_provided = self.pixels_per_mm_x is not None or self.pixels_per_mm_y is not None
         if axis_scales_provided and (self.pixels_per_mm_x is None or self.pixels_per_mm_y is None):
             raise ValueError("Both X and Y scales are required for axis-specific DXF export.")
@@ -67,12 +79,13 @@ class ManualGeometryDXFRequest(BaseModel):
             if value is not None and (not math.isfinite(value) or value <= 0):
                 raise ValueError(f"{name} must be finite and greater than zero.")
 
-        point_count = 2 * len(self.segments) + sum(len(room.vertices_px) for room in self.rooms) + 2 * len(self.openings)
+        point_count = (2 * len(self.segments) + sum(len(room.vertices_px) for room in self.rooms) +
+                       2 * len(self.openings) + 3 * len(self.dimensions))
         if point_count > 100_000:
             raise ValueError("DXF export is limited to 100,000 geometry points.")
 
         identifiers: set[str] = set()
-        for item in [*self.segments, *self.rooms, *self.openings]:
+        for item in [*self.segments, *self.rooms, *self.openings, *self.dimensions]:
             if item.id in identifiers:
                 raise ValueError("Geometry IDs must be unique within the export.")
             identifiers.add(item.id)
@@ -106,6 +119,17 @@ class ManualGeometryDXFRequest(BaseModel):
                 opening.end_px.y - opening.start_px.y,
             ) <= 1e-9:
                 raise ValueError(f"Opening {opening.id} has zero length.")
+
+        for dimension in self.dimensions:
+            for point in (dimension.start_px, dimension.end_px, dimension.label_px):
+                check_point(point)
+            if not math.isfinite(dimension.value_mm) or dimension.value_mm <= 0:
+                raise ValueError(f"Dimension annotation {dimension.id} has an invalid value.")
+            if math.hypot(
+                dimension.end_px.x - dimension.start_px.x,
+                dimension.end_px.y - dimension.start_px.y,
+            ) <= 1e-9:
+                raise ValueError(f"Dimension annotation {dimension.id} has zero length.")
         return self
 
 
@@ -167,6 +191,25 @@ def _pair(code: int, value: object) -> str:
     return f"{code}\n{value}\n"
 
 
+def _dxf_text(value: str) -> str:
+    """Escape non-ASCII characters using DXF Unicode escape sequences."""
+    escaped: list[str] = []
+    for character in value:
+        codepoint = ord(character)
+        if codepoint < 32:
+            escaped.append(" ")
+        elif codepoint <= 126:
+            escaped.append(character)
+        elif codepoint <= 0xFFFF:
+            escaped.append(f"\\U+{codepoint:04X}")
+        else:
+            codepoint -= 0x10000
+            high = 0xD800 + (codepoint >> 10)
+            low = 0xDC00 + (codepoint & 0x3FF)
+            escaped.append(f"\\U+{high:04X}\\U+{low:04X}")
+    return "".join(escaped)
+
+
 def export_manual_geometry_dxf(request: ManualGeometryDXFRequest) -> bytes:
     """Build an ASCII R2000 DXF; calibrated coordinates are millimetres."""
     calibrated = (
@@ -195,13 +238,14 @@ def export_manual_geometry_dxf(request: ManualGeometryDXFRequest) -> bytes:
         _pair(999, "Metric coordinates use a supplied scale or confirmed dimension-derived X/Y scales; review all geometry."),
         _pair(0, "ENDSEC"),
         _pair(0, "SECTION"), _pair(2, "TABLES"),
-        _pair(0, "TABLE"), _pair(2, "LAYER"), _pair(70, 6),
+        _pair(0, "TABLE"), _pair(2, "LAYER"), _pair(70, 7),
         _pair(0, "LAYER"), _pair(2, "WALLS"), _pair(70, 0), _pair(62, 7), _pair(6, "CONTINUOUS"),
         _pair(0, "LAYER"), _pair(2, "DETECTED_WALL_DRAFT"), _pair(70, 0), _pair(62, 4), _pair(6, "CONTINUOUS"),
         _pair(0, "LAYER"), _pair(2, "ROOMS"), _pair(70, 0), _pair(62, 3), _pair(6, "CONTINUOUS"),
         _pair(0, "LAYER"), _pair(2, "DOORS"), _pair(70, 0), _pair(62, 2), _pair(6, "CONTINUOUS"),
         _pair(0, "LAYER"), _pair(2, "WINDOWS"), _pair(70, 0), _pair(62, 5), _pair(6, "CONTINUOUS"),
         _pair(0, "LAYER"), _pair(2, "OPENINGS"), _pair(70, 0), _pair(62, 6), _pair(6, "CONTINUOUS"),
+        _pair(0, "LAYER"), _pair(2, "DIMENSIONS"), _pair(70, 0), _pair(62, 1), _pair(6, "CONTINUOUS"),
         _pair(0, "ENDTAB"), _pair(0, "ENDSEC"),
         _pair(0, "SECTION"), _pair(2, "ENTITIES"),
     ]
@@ -232,6 +276,22 @@ def export_manual_geometry_dxf(request: ManualGeometryDXFRequest) -> bytes:
             _pair(0, "LINE"), _pair(8, layer),
             _pair(10, x1), _pair(20, y1), _pair(30, "0"),
             _pair(11, x2), _pair(21, y2), _pair(31, "0"),
+        ])
+
+    for dimension in request.dimensions:
+        x1, y1 = cad_point(dimension.start_px)
+        x2, y2 = cad_point(dimension.end_px)
+        label_x, label_y = cad_point(dimension.label_px)
+        chunks.extend([
+            _pair(0, "LINE"), _pair(8, "DIMENSIONS"),
+            _pair(10, x1), _pair(20, y1), _pair(30, "0"),
+            _pair(11, x2), _pair(21, y2), _pair(31, "0"),
+        ])
+        chunks.extend([
+            _pair(0, "TEXT"), _pair(8, "DIMENSIONS"),
+            _pair(10, label_x), _pair(20, label_y), _pair(30, "0"),
+            _pair(40, "2.5"), _pair(1, _dxf_text(dimension.label)),
+            _pair(50, "0"), _pair(7, "STANDARD"),
         ])
 
     chunks.extend([_pair(0, "ENDSEC"), _pair(0, "EOF")])
