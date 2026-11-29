@@ -1474,42 +1474,60 @@ internal sealed class SetupForm : Form
                 // pip reports each wheel separately. Keep those assets visible instead
                 // of replacing the whole installer status with opaque console output.
                 string trimmed = line.Trim();
-                int marker = trimmed.IndexOf("Downloading ", StringComparison.OrdinalIgnoreCase);
-                if (marker < 0)
-                    marker = trimmed.IndexOf("Using cached ", StringComparison.OrdinalIgnoreCase);
+                int downloadMarker = trimmed.IndexOf("Downloading ", StringComparison.OrdinalIgnoreCase);
+                int cachedMarker = trimmed.IndexOf("Using cached ", StringComparison.OrdinalIgnoreCase);
+                int marker = downloadMarker >= 0 ? downloadMarker : cachedMarker;
                 if (marker >= 0)
                 {
-                    string asset = trimmed[(marker + (trimmed.IndexOf("Using cached ", StringComparison.OrdinalIgnoreCase) == marker
-                        ? "Using cached ".Length : "Downloading ".Length))..];
+                    bool fromCache = marker == cachedMarker;
+                    string asset = trimmed[(marker + (fromCache ? "Using cached ".Length : "Downloading ".Length))..];
                     int sizeStart = asset.IndexOf(" (", StringComparison.Ordinal);
                     string assetPath = sizeStart >= 0 ? asset[..sizeStart] : asset;
                     string assetName = assetPath.Split('/').LastOrDefault() ?? assetPath;
-                    activeDownload = Uri.UnescapeDataString(assetName);
-                    activeDownloadSize = null;
+                    string packageName = Uri.UnescapeDataString(assetName);
+                    long? packageSize = null;
                     if (sizeStart >= 0)
                     {
                         Match sizeMatch = Regex.Match(asset[sizeStart..], @"\((?<n>[\d.]+)\s*(?<u>KB|MB|GB|B)\)", RegexOptions.IgnoreCase);
                         if (sizeMatch.Success)
-                            activeDownloadSize = ParseAssetBytes(sizeMatch.Groups["n"].Value, sizeMatch.Groups["u"].Value);
+                            packageSize = ParseAssetBytes(sizeMatch.Groups["n"].Value, sizeMatch.Groups["u"].Value);
                     }
-                    UpdateAsset(activeDownload, 0, activeDownloadSize, "Downloading");
-                    SetProgressDetail($"Downloading package: {activeDownload}");
-                    // stdout raw-progress events and stderr download logs use separate
-                    // readers; apply a byte event that arrived before its asset label.
-                    if (pendingRawDone.HasValue && pendingRawTotal.HasValue)
+
+                    if (fromCache)
                     {
-                        long done = pendingRawDone.Value;
-                        long total = pendingRawTotal.Value;
-                        activeDownloadSize = total > 0 ? total : null;
-                        UpdateAsset(activeDownload, done, activeDownloadSize, "Downloading");
-                        if (total > 0 && done >= total)
-                        {
-                            UpdateAsset(activeDownload, total, total, "Downloaded");
-                            activeDownload = null;
-                            activeDownloadSize = null;
-                        }
+                        // pip emits no byte-progress events for wheels already in
+                        // its cache. Mark them complete immediately instead of
+                        // leaving a misleading 0% row in the asset list.
+                        UpdateAsset(packageName, packageSize ?? 1, packageSize ?? 1, "Cached");
+                        activeDownload = null;
+                        activeDownloadSize = null;
                         pendingRawDone = null;
                         pendingRawTotal = null;
+                        SetProgressDetail($"Reusing cached package: {packageName}");
+                    }
+                    else
+                    {
+                        activeDownload = packageName;
+                        activeDownloadSize = packageSize;
+                        UpdateAsset(activeDownload, 0, activeDownloadSize, "Downloading");
+                        SetProgressDetail($"Downloading package: {activeDownload}");
+                        // stdout raw-progress events and stderr download logs use separate
+                        // readers; apply a byte event that arrived before its asset label.
+                        if (pendingRawDone.HasValue && pendingRawTotal.HasValue)
+                        {
+                            long done = pendingRawDone.Value;
+                            long total = pendingRawTotal.Value;
+                            activeDownloadSize = total > 0 ? total : null;
+                            UpdateAsset(activeDownload, done, activeDownloadSize, "Downloading");
+                            if (total > 0 && done >= total)
+                            {
+                                UpdateAsset(activeDownload, total, total, "Downloaded");
+                                activeDownload = null;
+                                activeDownloadSize = null;
+                            }
+                            pendingRawDone = null;
+                            pendingRawTotal = null;
+                        }
                     }
                 }
     
