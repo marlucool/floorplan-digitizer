@@ -2274,3 +2274,7 @@ body{overflow-x:clip}
 #dimensionNetworkResult[data-status="contradiction"]{border-left-color:var(--warning,#b88736)}
 @media(max-width:980px){.dimension-constraint-row{grid-template-columns:repeat(3,minmax(0,1fr))}.dimension-constraint-row .chain-verify-label{align-self:end}.dimension-constraint-row .remove-dimension-constraint{grid-column:3;justify-self:end}}
 @media(max-width:560px){.dimension-constraint-row{grid-template-columns:repeat(2,minmax(0,1fr))}.dimension-constraint-row .remove-dimension-constraint{grid-column:2}.dimension-constraint-row .chain-verify-label{min-height:36px}}
+
+.dimension-import-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
+.dimension-import-row small{flex:1 1 220px;color:var(--muted);font-size:11px;line-height:1.5}
+.dimension-import-row button{min-height:38px}
