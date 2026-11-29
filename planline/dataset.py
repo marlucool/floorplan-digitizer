@@ -127,21 +127,14 @@ def _read_manifest(dataset_dir: Path) -> list[dict[str, Any]]:
     return entries
 
 
-def _write_entries(dataset_dir: Path, new_entries: list[tuple[dict[str, Any], bytes]]) -> dict[str, int]:
-    dataset_dir.mkdir(parents=True, exist_ok=True)
-    images_dir = dataset_dir / "images"
-    images_dir.mkdir(parents=True, exist_ok=True)
-    existing = _read_manifest(dataset_dir)
-    existing_by_id = {item.get("crop_id"): item for item in existing}
-    if len(existing_by_id) != len(existing):
-        raise ValueError("Existing manifest contains duplicate crop_id values; fix it before importing more crops.")
-
-    # Identical pixels cannot legitimately carry two different transcriptions.
-    # Check the complete import batch before writing any image files so a
-    # contradictory label cannot partially modify the dataset.
-    labels_by_image: dict[str, str] = {}
+def _existing_crop_image_labels(
+    dataset_dir: Path,
+    entries: list[dict[str, Any]],
+) -> dict[str, str]:
+    """Validate stored image hashes and reject contradictory labels for identical pixels."""
     dataset_root = dataset_dir.resolve()
-    for item in existing:
+    labels_by_image: dict[str, str] = {}
+    for item in entries:
         digest = item.get("crop_sha256")
         image_rel = item.get("image_path")
         if not isinstance(image_rel, str) or not image_rel:
@@ -170,6 +163,22 @@ def _write_entries(dataset_dir: Path, new_entries: list[tuple[dict[str, Any], by
                 "Correct the labels before importing more samples."
             )
         labels_by_image[digest] = label
+    return labels_by_image
+
+
+def _write_entries(dataset_dir: Path, new_entries: list[tuple[dict[str, Any], bytes]]) -> dict[str, int]:
+    dataset_dir.mkdir(parents=True, exist_ok=True)
+    images_dir = dataset_dir / "images"
+    images_dir.mkdir(parents=True, exist_ok=True)
+    existing = _read_manifest(dataset_dir)
+    existing_by_id = {item.get("crop_id"): item for item in existing}
+    if len(existing_by_id) != len(existing):
+        raise ValueError("Existing manifest contains duplicate crop_id values; fix it before importing more crops.")
+
+    # Identical pixels cannot legitimately carry two different transcriptions.
+    # Check the complete import batch before writing any image files so a
+    # contradictory label cannot partially modify the dataset.
+    labels_by_image = _existing_crop_image_labels(dataset_dir, existing)
     for entry, _image_bytes in new_entries:
         digest = entry.get("crop_sha256")
         if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
@@ -751,7 +760,11 @@ def update_crop_sample(
     target["text_style"] = style
     target["verified"] = True
 
-    source_hashes: dict[str, set[str]] = {}
+    # A manual correction must not create a contradictory label for another
+    # crop with identical pixels. Validate before writing the modified manifest.
+    _existing_crop_image_labels(dataset_dir, entries)
+
+    source_hashes: dict[str, set[str]] = {};
     for item in entries:
         source_sha = item.get("source_sha256")
         if source_sha:
