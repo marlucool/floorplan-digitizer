@@ -20,6 +20,7 @@
 </script>
     <link rel="stylesheet" href="/styles.css">
   <script src="/theme.js" defer></script>
+  <script src="/recent-projects.js" defer></script>
   <script src="/dashboard.js" defer></script>
 </head>
 <body data-page="dashboard">
@@ -86,6 +87,18 @@
           <b aria-hidden="true">↗</b>
         </a>
       </nav>
+    </section>
+
+    <section class="dashboard-recents" aria-labelledby="recentProjectsTitle">
+      <div class="dashboard-recents-heading">
+        <div><p class="eyebrow">YOUR WORK</p><h2 id="recentProjectsTitle">Recent projects</h2></div>
+        <button id="clearRecentProjects" class="toolbar-button" type="button" hidden>Clear history</button>
+      </div>
+      <p class="dashboard-recents-note">Only project names and dates are remembered here. Your drawings stay inside the .planline files you save.</p>
+      <div id="recentProjectsList" class="recent-projects-list" aria-live="polite">
+        <p class="recent-projects-empty">No recent projects yet. Save or open a .planline project in the Drawing workspace.</p>
+      </div>
+      <input id="recentProjectInput" type="file" accept=".planline,.json,application/json" hidden>
     </section>
 
     <section class="dashboard-lower">
