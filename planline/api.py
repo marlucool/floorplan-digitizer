@@ -444,6 +444,19 @@ def validate_dimension_chain_endpoint(
     return validate_dimension_chain(request)
 
 
+@app.post("/api/solve-dimension-constraints")
+def solve_dimension_constraints_endpoint(request: Any) -> dict[str, Any]:
+    """Solve a graph of explicitly reviewed dimensions without editing geometry."""
+    from .constraint_solver import (
+        DimensionConstraintGraphRequest,
+        solve_dimension_constraints,
+    )
+
+    if not isinstance(request, DimensionConstraintGraphRequest):
+        request = DimensionConstraintGraphRequest.model_validate(request)
+    return solve_dimension_constraints(request)
+
+
 @app.post("/api/reconstruct-wall-draft")
 def reconstruct_wall_draft_endpoint(request: WallReconstructionRequest) -> dict[str, Any]:
     """Build reviewable wall-face edges from verified dimensions and associations."""
