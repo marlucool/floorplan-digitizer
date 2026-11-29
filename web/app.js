@@ -2641,7 +2641,7 @@ async function saveDimensionCropToDataset(region, row, button) {
     row.dataset.savedCropWriterId = writerId;
     row.dataset.savedCropStyle = textStyle;
     const splitsPresent = payload.dataset?.summary?.splits_present === true;
-    $("#datasetCaptureStatus").textContent = (updating
+    const captureStatusMessage = (updating
       ? "Updated the existing verified OCR sample."
       : "Saved one verified OCR crop.") +
       " The full drawing was not uploaded. " +
@@ -2662,6 +2662,7 @@ async function saveDimensionCropToDataset(region, row, button) {
     }
     renderDrawingDatasetOptions();
     $("#drawingDatasetSelect").value = datasetId;
+    $("#datasetCaptureStatus").textContent = captureStatusMessage;
   } catch (error) {
     button.textContent = originalText;
     $("#datasetCaptureStatus").textContent = "Could not " +
