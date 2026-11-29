@@ -2614,3 +2614,12 @@ html[data-theme="dark"] .primary-button{color:#101910}
 #previewImage{user-select:none;-webkit-user-drag:none;touch-action:none;cursor:default}
 
 #previewImage{pointer-events:auto;position:relative;z-index:1}#overlay{pointer-events:none}
+
+
+/* OCR Studio: make the optional training path explicit. */
+.studio-optional-note{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px 18px;margin:0 0 22px;padding:16px 18px;border:1px solid var(--app-border);border-left:3px solid var(--app-accent);border-radius:12px;background:var(--app-panel-soft);color:var(--app-text)}
+.studio-optional-note strong{font-size:13px;font-weight:750;white-space:nowrap}
+.studio-optional-note span{font-size:13px;line-height:1.6;color:var(--app-muted)}
+.studio-optional-note a{font-size:13px;font-weight:700;color:var(--app-accent);text-decoration:none;white-space:nowrap}
+.studio-optional-note a:hover{text-decoration:underline}
+@media(max-width:760px){.studio-optional-note{grid-template-columns:1fr;gap:6px}.studio-optional-note strong,.studio-optional-note a{white-space:normal}}
