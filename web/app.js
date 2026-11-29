@@ -3256,7 +3256,9 @@ function isValidDimensionGraph(graph) {
   if (!graph || typeof graph !== "object" || Array.isArray(graph) ||
       !Array.isArray(graph.nodes) || graph.nodes.length > 1000 ||
       !Array.isArray(graph.constraints) || graph.constraints.length > 500 ||
-      typeof graph.tolerance_mm !== "number" || !Number.isFinite(graph.tolerance_mm) || graph.tolerance_mm < 0) return false;
+      typeof graph.tolerance_mm !== "number" || !Number.isFinite(graph.tolerance_mm) ||
+      graph.tolerance_mm < 0 || graph.tolerance_mm > 1_000_000 ||
+      !hasAtMostDecimalPlaces(graph.tolerance_mm, 6)) return false;
   if (!graph.nodes.every((node) => typeof node === "string" && node.trim().length > 0 && node.length <= 80)) return false;
   if (new Set(graph.nodes.map((node) => node.trim())).size !== graph.nodes.length) return false;
   const ids = new Set();
