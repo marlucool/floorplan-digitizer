@@ -2278,3 +2278,7 @@ body{overflow-x:clip}
 .dimension-import-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface)}
 .dimension-import-row small{flex:1 1 220px;color:var(--muted);font-size:11px;line-height:1.5}
 .dimension-import-row button{min-height:38px}
+
+.dimension-proposal-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--line)}
+.dimension-proposal-row p{flex:1 1 280px;margin:0}
+.dimension-proposal-row button{flex:none;min-height:34px}
