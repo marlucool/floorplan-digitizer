@@ -51,11 +51,11 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 page.reload(wait_until="networkidle")
 
                 expect(page.locator("html")).to_have_attribute("data-theme", "dark")
-                expect(page.get_by_role("link", name="Start a drawing")).to_have_attribute("href", "/drawing")
+                expect(page.get_by_role("link", name="Start a drawing")).to_have_attribute("href", "drawing.html")
                 expect(page.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Dashboard")).to_have_attribute("aria-current", "page")
 
                 background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
-                assert background in {"rgb(16, 23, 19)", "rgb(16, 23, 19)"}
+                assert background == "rgb(16, 23, 19)", f"Unexpected dark theme background: {background}"
 
                 page.get_by_role("button", name="Switch to light theme").click()
                 expect(page.locator("html")).to_have_attribute("data-theme", "light")
