@@ -133,7 +133,7 @@ function setFile(file) {
   $("#reconstructionStatus").textContent = "Analyse a drawing, verify horizontal and vertical dimensions, and confirm their wall pairs.";
   $("#reconstructionStatus").dataset.state = "";
   updateWorkflow("analyse");
-  if ($("#drawingSourceId")) $("#drawingSourceId").value = (file.name.replace(/\\.[^.]+$/, "") || "drawing").slice(0, 128);
+  if ($("#drawingSourceId")) $("#drawingSourceId").value = (file.name.replace(/\.[^.]+$/, "") || "drawing").slice(0, 128);
   updateDatasetCaptureButtons();
   $("#brightnessControl").value = "0";
   $("#contrastControl").value = "1";
