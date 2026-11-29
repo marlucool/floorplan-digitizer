@@ -3831,7 +3831,7 @@ function buildDimensionNetworkGeometryPlan() {
         !Number.isFinite(Number(item.value_mm)) || Number(item.value_mm) <= 0)) {
     return reject("Every dimension constraint must contain a positive, verified measurement.");
   }
-  const scaleConsistencyTolerance = Math.max(0.5, Number(currentGraph.tolerance_mm) || 0);
+  const scaleConsistencyTolerance = 0.5;
   for (const measurement of (state.reconstruction.measurements || [])) {
     const axis = measurement.axis;
     const wallIds = measurement.wall_ids || [];
@@ -3876,7 +3876,6 @@ function buildDimensionNetworkGeometryPlan() {
   }
 
   const axisNodes = new Map();
-  const sourceGroups = new Map();
   const parseNode = (node) => {
     if (typeof node !== "string") return null;
     const separator = node.lastIndexOf(":");
