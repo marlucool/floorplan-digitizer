@@ -245,10 +245,7 @@ def test_ocr_benchmark_shows_style_scores_and_limited_test_scope() -> None:
 
             page.route("**/api/ocr/**", api_mock)
             page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html")
-            page.wait_for_function(
-                "document.querySelector('#datasetSelect')?.value === 'handwriting'"
-            )
-            page.wait_for_timeout(100)
+            page.wait_for_timeout(500)
             readiness = page.evaluate("""() => ({
                 apiStatus: document.querySelector('#apiStatus')?.textContent,
                 trainingReadiness: document.querySelector('#trainingReadiness')?.textContent,
@@ -256,6 +253,10 @@ def test_ocr_benchmark_shows_style_scores_and_limited_test_scope() -> None:
                 datasetId: document.querySelector('#datasetSelect')?.value,
                 splitHint: document.querySelector('#datasetHint')?.textContent
             })""")
+            assert readiness["datasetId"] == "handwriting", (
+                f"Dataset did not load: {readiness}; API requests: {api_requests}; "
+                f"page errors: {page_errors}"
+            )
             assert not readiness["benchmarkDisabled"], (
                 f"Benchmark is disabled: {readiness}; API requests: {api_requests}; "
                 f"page errors: {page_errors}"
