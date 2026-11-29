@@ -54,6 +54,7 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 page.reload(wait_until="networkidle")
 
                 expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+                expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#101713")
                 expect(page.get_by_role("link", name="Start a drawing")).to_have_attribute("href", "drawing.html")
                 expect(page.get_by_role("heading", name="Recent projects")).to_be_visible()
                 expect(page.get_by_text("Kitchen renovation plan.pdf")).to_be_visible()
