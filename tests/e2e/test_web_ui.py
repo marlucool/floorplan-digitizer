@@ -410,8 +410,18 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
                     "unresolved_constraint_ids": [],
                     "unverified_constraint_ids": [],
                     "underconstrained_axes": ["y"],
-                    "proposals": [],
-                    "available_proposal_count": 0,
+                    "proposals": [{
+                        "constraint_id": "missing-span",
+                        "axis": "x",
+                        "start_node": "det-001:x+",
+                        "end_node": "det-003:x-",
+                        "candidate_value_mm": "2685",
+                        "supporting_constraint_ids": ["drawing-det-004"],
+                        "available": True,
+                        "requires_confirmation": True,
+                        "reason": "Independent verified path.",
+                    }],
+                    "available_proposal_count": 1,
                     "tolerance_mm": "0.5",
                     "geometry_modified": False,
                     "all_proposals_require_confirmation": True,
@@ -665,6 +675,17 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert dimension_graph_request["nodes"] == ["det-001:x+", "det-003:x-"]
             assert dimension_graph_request["constraints"][0]["value_mm"] == 2685
             assert dimension_graph_request["constraints"][0]["verified"] is True
+            page.locator("#addDimensionConstraint").click()
+            second_constraint = page.locator(".dimension-constraint-row").nth(1)
+            second_constraint.locator(".constraint-id").fill("missing-span")
+            second_constraint.locator(".constraint-start").fill("det-001:x+")
+            second_constraint.locator(".constraint-end").fill("det-003:x-")
+            second_constraint.locator(".constraint-axis").select_option("x")
+            page.locator("#solveDimensionNetwork").click()
+            page.wait_for_selector(".use-dimension-proposal")
+            page.locator(".use-dimension-proposal").click()
+            assert second_constraint.locator(".constraint-value").input_value() == "2685"
+            assert not second_constraint.locator(".constraint-verified").is_checked()
 
             page.locator("#chainChecker > summary").click()
             page.locator(".segment-value").nth(0).fill("3000")
@@ -745,15 +766,26 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert project_payload["source"]["filename"] == "plan.png"
             assert project_payload["analysis_result"]["image"] == {"width": 400, "height": 300}
             assert project_payload["dimension_constraint_graph"]["nodes"] == ["det-001:x+", "det-003:x-"]
-            assert project_payload["dimension_constraint_graph"]["constraints"] == [{
-                "id": "drawing-det-004",
-                "start_node": "det-001:x+",
-                "end_node": "det-003:x-",
-                "axis": "x",
-                "direction": "forward",
-                "value_mm": 2685,
-                "verified": True,
-            }]
+            assert project_payload["dimension_constraint_graph"]["constraints"] == [
+                {
+                    "id": "drawing-det-004",
+                    "start_node": "det-001:x+",
+                    "end_node": "det-003:x-",
+                    "axis": "x",
+                    "direction": "forward",
+                    "value_mm": 2685,
+                    "verified": True,
+                },
+                {
+                    "id": "missing-span",
+                    "start_node": "det-001:x+",
+                    "end_node": "det-003:x-",
+                    "axis": "x",
+                    "direction": "forward",
+                    "value_mm": 2685,
+                    "verified": False,
+                },
+            ]
             assert len(project_payload["geometry"]) == 1
             assert len(project_payload["rooms"]) == 1
             assert project_payload["rooms"][0]["id"] == "manual-room-001"
@@ -789,7 +821,10 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert page.locator(".constraint-id").input_value() == "drawing-det-004"
             assert page.locator(".constraint-start").input_value() == "det-001:x+"
             assert page.locator(".constraint-end").input_value() == "det-003:x-"
-            assert page.locator(".constraint-verified").is_checked()
+            assert page.locator(".constraint-verified").first.is_checked()
+            assert page.locator(".constraint-id").nth(1).input_value() == "missing-span"
+            assert page.locator(".constraint-value").nth(1).input_value() == "2685"
+            assert not page.locator(".constraint-verified").nth(1).is_checked()
 
             page.locator("#fitView").click()
             assert page.locator("#zoomLevel").inner_text() == "100%"
