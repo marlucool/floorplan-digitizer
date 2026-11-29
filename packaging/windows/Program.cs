@@ -886,7 +886,7 @@ internal sealed class SetupForm : Form
             }
 
             string dependencyFingerprint = GetDependencyFingerprint(appDirectory, useGpu);
-            bool previousCpuFallback = IsCpuFallback(marker);
+            bool previousCpuFallback = useGpu && IsCpuFallback(marker);
             bool reuseDependencies = reusePythonRuntime &&
                 ReadDependencyFingerprint(marker) == dependencyFingerprint &&
                 await HasHealthyDependenciesAsync(python, appDirectory, useGpu && !previousCpuFallback);
@@ -896,7 +896,7 @@ internal sealed class SetupForm : Form
                 await SetStatusAsync("Keeping your existing Python, PyTorch and PaddleOCR packages…");
                 using JsonDocument previousMarker = JsonDocument.Parse(File.ReadAllText(marker));
                 if (previousMarker.RootElement.TryGetProperty("accelerator", out JsonElement previousAccelerator))
-                    cpuFallback = string.Equals(previousAccelerator.GetString(), "cpu-fallback", StringComparison.OrdinalIgnoreCase);
+                    cpuFallback = useGpu && string.Equals(previousAccelerator.GetString(), "cpu-fallback", StringComparison.OrdinalIgnoreCase);
                 if (previousMarker.RootElement.TryGetProperty("ocr_accelerator", out JsonElement previousOcr))
                     ocrAccelerator = previousOcr.GetString() ?? "cpu";
             }
