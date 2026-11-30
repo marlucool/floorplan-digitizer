@@ -102,8 +102,10 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 expect(clear_history).to_be_disabled()
                 page.evaluate("window.PlanlineRecentProjects.clear()")
                 page.reload(wait_until="networkidle")
-                expect(page.locator(".recent-projects-empty")).to_have_text(
-                    "Try New drawing to explore the sample floor plan."
+                empty_recent = page.locator(".recent-projects-empty")
+                expect(empty_recent).to_have_text("Try New drawing to explore the sample floor plan.")
+                assert empty_recent.evaluate("(node) => node.getBoundingClientRect().height") <= 100, (
+                    "An empty recent-files state should not dominate the Projects landing page."
                 )
                 handoff = page.evaluate("""async () => {
                     const source = new File(["sample project payload"], "handoff.planline", {type: "application/json"});
