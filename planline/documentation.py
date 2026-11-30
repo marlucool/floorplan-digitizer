@@ -260,6 +260,7 @@ def _page_shell(
   <meta name="description" content="{html.escape(description, quote=True)}">
   <title>{html.escape(title)} — Planline</title>
   <link rel="stylesheet" href="{asset_prefix}styles.css">
+  <link rel="stylesheet" href="{asset_prefix}product-shell.css">
   <script>
     (() => {{
       try {{
