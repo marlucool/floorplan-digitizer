@@ -230,3 +230,51 @@ def test_settings_preferences_are_wired_to_shared_theme_and_runtime_status() -> 
         server.shutdown()
         server.server_close()
         thread.join(timeout=3)
+
+
+
+def test_desktop_uses_persistent_workspace_rail_and_mobile_restores_compact_header() -> None:
+    with TemporaryDirectory(prefix="planline-app-shell-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                desktop = browser.new_page(viewport={"width": 1440, "height": 960})
+                desktop.goto(url, wait_until="networkidle")
+                rail = desktop.locator(".topbar")
+                main = desktop.locator("body[data-page] > main")
+                expect(rail).to_be_visible()
+                expect(desktop.get_by_role("navigation", name="Primary navigation")).to_be_visible()
+                desktop_geometry = rail.evaluate("""node => {
+                    const box = node.getBoundingClientRect();
+                    return {left: box.left, width: box.width, height: box.height,
+                            position: getComputedStyle(node).position};
+                }""")
+                main_geometry = main.evaluate("""node => {
+                    const box = node.getBoundingClientRect();
+                    return {left: box.left, width: box.width,
+                            marginLeft: parseFloat(getComputedStyle(node).marginLeft)};
+                }""")
+                assert desktop_geometry["position"] == "fixed"
+                assert desktop_geometry["left"] == 0
+                assert desktop_geometry["width"] == 232
+                assert desktop_geometry["height"] >= 900
+                assert main_geometry["left"] >= 232
+                assert main_geometry["marginLeft"] == 232
+                expect(desktop.get_by_role("link", name="Drawing workspace")).to_be_visible()
+                expect(desktop.get_by_role("link", name="OCR Studio")).to_be_visible()
+
+                mobile = browser.new_page(viewport={"width": 390, "height": 844})
+                mobile.goto(url, wait_until="networkidle")
+                expect(mobile.locator(".topbar")).to_be_visible()
+                expect(mobile.locator(".nav-menu-toggle")).to_be_visible()
+                expect(mobile.get_by_role("navigation", name="Primary navigation")).to_be_hidden()
+                assert mobile.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+                mobile.locator(".nav-menu-toggle").click()
+                expect(mobile.get_by_role("navigation", name="Primary navigation")).to_be_visible()
+                assert mobile.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
