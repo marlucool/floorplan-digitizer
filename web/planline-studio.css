@@ -47,6 +47,8 @@ html[data-theme="light"] {
   --studio-danger:#a64036;
   --studio-shadow:none;
 }
+html[data-theme="light"] { --studio-teal:#0D9488; --studio-teal-soft:rgba(13,148,136,.10); }
+
 html,body { min-height:100%; }
 body[data-page] {
   background:var(--studio-bg)!important;
