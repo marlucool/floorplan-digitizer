@@ -41,6 +41,13 @@ def _serve_preview(site: Path):
     raise RuntimeError("Static preview server did not become ready.")
 
 
+def _capture_ui_review(page, filename: str) -> None:
+    """Persist rendered Chromium screenshots for visual review in CI."""
+    output = Path("artifacts/ui-review")
+    output.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=str(output / filename), animations="disabled")
+
+
 def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
     with TemporaryDirectory(prefix="planline-ui-refresh-") as temporary:
         site = build_preview(Path(temporary) / "site")
@@ -92,6 +99,7 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
 
                 background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
                 assert background == "rgb(16, 23, 30)", f"Unexpected dark theme background: {background}"
+                _capture_ui_review(page, "projects-desktop-dark.png")
 
                 page.get_by_role("button", name="Switch to light theme").click()
                 expect(page.locator("html")).to_have_attribute("data-theme", "light")
@@ -99,6 +107,7 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 page.wait_for_function("getComputedStyle(document.body).backgroundColor === 'rgb(242, 243, 241)'")
                 light_background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
                 assert light_background == "rgb(242, 243, 241)", f"Unexpected light theme background: {light_background}"
+                _capture_ui_review(page, "projects-desktop-light.png")
                 expect(page.get_by_role("button", name="Switch to dark theme")).to_be_visible()
                 icon_alignment = page.locator("#themeToggle").evaluate("""button => {
                     const buttonBox = button.getBoundingClientRect();
@@ -129,6 +138,7 @@ def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
                 page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
                 page.goto(url, wait_until="networkidle")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Dashboard has horizontal overflow."
+                _capture_ui_review(page, "projects-mobile.png")
 
                 menu = page.get_by_role("button", name="Open navigation")
                 expect(menu).to_be_visible()
@@ -140,6 +150,8 @@ def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Drawing workspace has horizontal overflow."
                 expect(page.locator("#dropzone")).to_be_hidden()
                 expect(page.locator("#previewImage")).to_be_visible()
+                expect(page.locator("#resultStatus")).to_have_text("DETECTION COMPLETE", timeout=15000)
+                _capture_ui_review(page, "drawing-mobile.png")
                 advanced = page.locator("#advancedGeometryTools")
                 expect(advanced).not_to_have_attribute("open", "")
                 page.get_by_text("Scale & geometry tools").click()
@@ -149,13 +161,16 @@ def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
                 page.goto(url.rstrip("/") + "/ocr.html", wait_until="networkidle")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "OCR Studio has horizontal overflow."
                 expect(page.locator("#ocrStudio")).to_be_visible()
+                _capture_ui_review(page, "ocr-mobile.png")
 
                 page.goto(url.rstrip("/") + "/settings.html", wait_until="networkidle")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Settings has horizontal overflow."
                 expect(page.get_by_role("heading", name="Settings")).to_be_visible()
                 expect(page.locator('link[rel="stylesheet"][href$="planline-ui.css"]')).to_have_count(1)
                 expect(page.locator("#appearancePreference")).to_be_visible()
-                expect(page.locator("#settingsRuntimeStatus")).to_be_visible()
+                # Static Pages must not imply that local services are running.
+                expect(page.locator(".settings-runtime-preference")).to_be_hidden()
+                _capture_ui_review(page, "settings-mobile.png")
 
                 browser.close()
         finally:
@@ -403,6 +418,7 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
                     ("/architecture.html", ".architecture-shell"),
                 ]:
                     page.goto(url.rstrip("/") + route, wait_until="networkidle")
+                    _capture_ui_review(page, "documentation-desktop.png" if route == "/documentation/index.html" else "architecture-desktop.png")
                     rail = page.locator(".topbar")
                     expect(rail).to_be_visible()
                     geometry = rail.evaluate("""node => {
