@@ -19,7 +19,14 @@ def test_every_generated_page_loads_all_stylesheets_and_renders_styled_content()
     """Catch missing CSS, broken relative asset paths, and browser errors on any page."""
     with TemporaryDirectory(prefix="planline-all-pages-") as temporary:
         site = build_preview(Path(temporary) / "site")
-        pages = sorted(site.rglob("*.html"))
+        # This preserved HTML file is an archived prototype source, not a
+        # generated Planline page. Its old API calls and stylesheet are not part
+        # of the supported preview; all current workspace and docs pages remain in scope.
+        archived_prototype = Path("docs/archive/planline-webui-prototype/web/index.html")
+        pages = sorted(
+            page for page in site.rglob("*.html")
+            if page.relative_to(site) != archived_prototype
+        )
         assert pages, "The static preview did not generate any HTML pages."
 
         with socket.socket() as probe:

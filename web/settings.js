@@ -104,12 +104,13 @@ $("#installUpdate").addEventListener("click", async () => {
 });
 
 async function loadCurrentVersion() {
+  const version = $("#currentVersion");
+  const runtime = $("#settingsRuntimeStatus");
   try {
     const response = await fetch("/api/health", { cache: "no-store" });
-    if (!response.ok) return;
+    if (!response.ok) throw new Error("Local API returned HTTP " + response.status);
     const health = await response.json();
-    if (health.version) $("#currentVersion").textContent = "v" + health.version;
-    const runtime = $("#settingsRuntimeStatus");
+    version.textContent = health.version ? "v" + health.version : "Unknown";
     if (runtime) {
       const state = health.status === "ok" ? "Online" : "Needs attention";
       const parts = [state, health.detector_weights_present ? "detector ready" : "detector unavailable", health.ocr_available ? "OCR ready" : "OCR unavailable"];
@@ -117,8 +118,11 @@ async function loadCurrentVersion() {
       runtime.dataset.state = health.status === "ok" && health.detector_weights_present ? "ok" : "warning";
     }
   } catch (error) {
-    const runtime = $("#settingsRuntimeStatus");
-    if (runtime) { runtime.textContent = "Local API unavailable"; runtime.dataset.state = "error"; }
+    version.textContent = "Unavailable";
+    if (runtime) {
+      runtime.textContent = "Local API unavailable";
+      runtime.dataset.state = "error";
+    }
   }
 }
 
@@ -135,8 +139,17 @@ if (window.PLANLINE_PREVIEW === true) {
   $("#checkUpdates").disabled = true;
   $("#installUpdate").hidden = true;
 } else {
+  // Version and runtime information are independent of the optional release check.
   loadCurrentVersion();
-  if (autoCheck.checked) checkUpdates();
+  if (autoCheck.checked) {
+    checkUpdates();
+  } else {
+    setUpdateState(
+      "neutral",
+      "Automatic check is off",
+      "Use Check for updates to look for the latest stable release."
+    );
+  }
 }
 
 /* Keep the Settings section index aligned with the section nearest the top. */

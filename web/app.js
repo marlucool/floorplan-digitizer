@@ -10,13 +10,6 @@ function revealDrawingTarget(href, requestedStage) {
   const target = document.getElementById(href.slice(1));
   if (!target) return;
 
-  // Open every disclosure between the page and the destination before scrolling.
-  let ancestor = target;
-  while (ancestor && ancestor !== document.body) {
-    if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
-    ancestor = ancestor.parentElement;
-  }
-
   const stageByTarget = {
     sourceDrawing: "upload",
     analyzeButton: "analyse",
@@ -26,17 +19,53 @@ function revealDrawingTarget(href, requestedStage) {
     manualGeometry: "draw"
   };
   const stage = requestedStage || stageByTarget[target.id];
-  if (target.id === "manualGeometry" || target.id === "geometryDetails" || stage === "draw") {
+  const needsAnalysis = stage === "review" || stage === "draw";
+  let destination = target;
+  let destinationStage = stage;
+  let blocked = false;
+
+  // A deep link should lead to the next available action, not a hidden panel
+  // or a disabled control. Keep the original hash so it can be honoured once
+  // the missing prerequisites are complete.
+  if (stage && stage !== "upload" && !state.file) {
+    destination = $("#sourceDrawing") || target;
+    destinationStage = "upload";
+    blocked = true;
+    const requestedStep = stage === "analyse" ? "analysis" : stage === "review" ? "dimension review" : "geometry tools";
+    showNotice(
+      "Import a drawing first",
+      `Import a floor plan before opening ${requestedStep}. Analyse it to unlock the review and geometry tools.`
+    );
+  } else if (needsAnalysis && !state.result) {
+    destination = $("#analyzeButton") || target;
+    destinationStage = "analyse";
+    blocked = true;
+    showNotice(
+      "Analyse this drawing first",
+      "Run detection to unlock dimension review and geometry tools. Your requested step will open after analysis."
+    );
+  }
+
+  // Open disclosures around the visible destination, not around a locked target.
+  let ancestor = destination;
+  while (ancestor && ancestor !== document.body) {
+    if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
+    ancestor = ancestor.parentElement;
+  }
+
+  if (!blocked && (target.id === "manualGeometry" || target.id === "geometryDetails" || stage === "draw")) {
     const advancedTools = $("#advancedGeometryTools");
     if (advancedTools) advancedTools.open = true;
   }
   if (stage) {
-    workflowNavigationStage = stage;
-    updateWorkflow(stage);
+    // Do not pin the workflow to a prerequisite stage: selecting a file or
+    // completing analysis must be able to advance it naturally.
+    workflowNavigationStage = blocked ? null : stage;
+    updateWorkflow(destinationStage);
   }
 
   window.requestAnimationFrame(() => {
-    target.scrollIntoView({
+    destination.scrollIntoView({
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
       block: "center"
     });
@@ -2185,8 +2214,9 @@ function renderResults(payload) {
   });
   renderDetectionRows(detections);
   renderDimensionTextReview(payload.dimension_regions || []);
-  if (window.location.hash === "#dimensionTextReview") {
-    revealDrawingTarget("#dimensionTextReview", "review");
+  const requestedTarget = window.location.hash.slice(1);
+  if (["candidateReview", "dimensionTextReview", "geometryDetails", "manualGeometry"].includes(requestedTarget)) {
+    revealDrawingTarget(window.location.hash);
   }
   const notes = (payload.notes || []).join(" ");
   showNotice(detections.length ? "Detection complete" : "No candidates found", detections.length ? notes : "Try lowering the detector threshold. " + notes);
