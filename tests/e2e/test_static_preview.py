@@ -141,13 +141,8 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator(".project-workflow a")).to_have_count(4)
                     expect(page.locator(".dashboard-tools")).to_have_count(0)
                     expect(page.locator(".dashboard-recents-note")).to_have_count(0)
-                    expect(page.locator(".dashboard-recents-note")).to_have_count(0)
                     expect(page.locator(".recent-projects-empty")).to_have_text(
                         "No recent files yet."
-                    )
-                        "Optional: explore dataset annotation and dimension-recognition training."
-                    )
-                        "Appearance and update preferences."
                     )
                     expect(page.locator(".health-mark")).to_have_css("background-color", "rgb(168, 181, 186)")
                     expect(page.locator("#refreshHealth")).to_be_hidden()
@@ -207,7 +202,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator(".dataset-transfer-details")).to_be_hidden()
                     expect(page.locator("#datasetStats")).to_be_hidden()
                     expect(page.locator("#datasetState")).to_have_text("SAMPLE")
-                    expect(page.locator('.studio-workflow a[href="#datasetSetup"] strong')).to_have_text("Explore a dataset")
+                    expect(page.locator('.studio-workflow a[href="#datasetSetup"] strong')).to_have_text("Dataset")
                     expect(page.locator("footer span:first-child")).to_have_text("PLANLINE · OCR STUDIO")
                     expect(page.locator("footer")).not_to_contain_text("data stays in datasets/ocr")
                     expect(page.locator(".studio-upload small")).to_be_hidden()
