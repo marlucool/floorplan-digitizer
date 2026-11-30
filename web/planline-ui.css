@@ -20,7 +20,7 @@
   --app-success: #9bd1ad;
   --app-shadow: 0 14px 40px rgba(0, 0, 0, .18);
   --app-radius: 10px;
-  --shell-rail: 232px;
+  --shell-rail: 248px;
   --shell-gutter: clamp(22px, 3vw, 52px);
   --font-body: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-heading: "Segoe UI", Inter, system-ui, sans-serif;
