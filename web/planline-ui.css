@@ -4819,3 +4819,74 @@ body[data-page="architecture"] > main {
   .top-meta { display: none; }
   body[data-page] > main { padding-right: 13px; padding-left: 13px; }
 }
+
+
+/* Projects landing page: actions and the user's files outrank system telemetry. */
+body[data-page="dashboard"] .projects-status-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin: 18px 0 0;
+}
+body[data-page="dashboard"] .dashboard-health {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 7px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 7px;
+  background: var(--app-panel);
+  box-shadow: none;
+}
+body[data-page="dashboard"] .dashboard-health .health-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+}
+body[data-page="dashboard"] .dashboard-health .projects-health-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 8px;
+  min-width: 0;
+}
+body[data-page="dashboard"] .dashboard-health .projects-health-copy strong {
+  font-size: 11px;
+}
+body[data-page="dashboard"] .dashboard-health .projects-health-copy span {
+  font-size: 10px;
+}
+body[data-page="dashboard"] .dashboard-health .toolbar-button {
+  min-height: 29px;
+  padding: 4px 8px;
+  font-size: 10px;
+}
+body[data-page="dashboard"] .projects-local-note {
+  margin: 0;
+  color: var(--app-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+body[data-page="dashboard"] .projects-local-note strong {
+  color: var(--app-text);
+}
+body[data-page="dashboard"] .dashboard-recents {
+  margin-top: 34px;
+  padding-top: 23px;
+  border-top: 1px solid var(--app-border);
+}
+body[data-page="dashboard"] .dashboard-recents-heading h2 {
+  font-size: 20px;
+}
+@media (max-width: 760px) {
+  body[data-page="dashboard"] .dashboard-health {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+  body[data-page="dashboard"] .projects-local-note {
+    padding: 0 2px;
+  }
+}
