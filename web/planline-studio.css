@@ -407,3 +407,58 @@ body[data-page] .hidden { display:none!important; }
 @media(prefers-reduced-motion:reduce) {
   body[data-page] *,body[data-page] *::before,body[data-page] *::after { scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important; }
 }
+
+/* Documentation and architecture are part of the same application, not detached microsites. */
+body.documentation-page .documentation-hub,
+body.documentation-page .documentation-layout {
+  width:calc(100% - 248px)!important;max-width:1500px!important;
+  margin:0 0 0 248px!important;padding:42px clamp(24px,4vw,60px) 50px!important;
+  color:var(--studio-text)!important;
+}
+body.documentation-page .documentation-hero h1 { color:var(--studio-text)!important;font:650 clamp(38px,4.8vw,60px)/1.02 var(--studio-font)!important;letter-spacing:-.055em!important; }
+body.documentation-page .documentation-hero>p:not(.eyebrow) { color:var(--studio-muted)!important;max-width:760px; }
+body.documentation-page .documentation-list,
+body.documentation-page .documentation-group,
+body.documentation-page .documentation-sidebar,
+body.documentation-page .documentation-article { min-width:0!important; }
+body.documentation-page .documentation-group { border-color:var(--studio-line)!important; }
+body.documentation-page .documentation-group-heading h2 { color:var(--studio-text)!important; }
+body.documentation-page .documentation-file { background:var(--studio-panel)!important;border-color:var(--studio-line)!important;color:var(--studio-text)!important; }
+body.documentation-page .documentation-file small,
+body.documentation-page .documentation-file-meta { color:var(--studio-muted)!important; }
+body.documentation-page .documentation-search input { max-width:100%; }
+body.documentation-page .documentation-layout { display:grid!important;grid-template-columns:minmax(220px,270px) minmax(0,1fr)!important;gap:28px!important; }
+body.documentation-page .documentation-sidebar { background:var(--studio-panel)!important;border:1px solid var(--studio-line)!important;border-radius:8px!important;padding:16px!important; }
+body.documentation-page .documentation-article { background:var(--studio-panel)!important;border:1px solid var(--studio-line)!important;border-radius:8px!important;padding:clamp(18px,3vw,38px)!important; }
+body.documentation-page .documentation-article-heading h1 { color:var(--studio-text)!important; }
+body.documentation-page .documentation-prose { color:var(--studio-muted)!important;min-width:0;max-width:100%;overflow-wrap:anywhere; }
+body.documentation-page .documentation-prose h2,
+body.documentation-page .documentation-prose h3 { color:var(--studio-text)!important; }
+body.documentation-page .documentation-prose pre { max-width:100%;overflow-x:auto;white-space:pre; }
+body.documentation-page .documentation-prose table { display:block;max-width:100%;overflow-x:auto; }
+body.documentation-page .documentation-prose img { max-width:100%;height:auto; }
+body.architecture-page .architecture-shell {
+  width:calc(100% - 248px)!important;max-width:1500px!important;
+  margin:0 0 0 248px!important;display:grid!important;
+  grid-template-columns:minmax(220px,260px) minmax(0,1fr)!important;gap:28px!important;
+  padding:42px clamp(24px,4vw,60px) 50px!important;
+}
+body.architecture-page .architecture-sidebar,
+body.architecture-page .architecture-main { min-width:0!important; }
+body.architecture-page .architecture-sidebar { background:var(--studio-panel)!important;border:1px solid var(--studio-line)!important;border-radius:8px!important;padding:16px!important; }
+body.architecture-page .architecture-main { background:var(--studio-panel)!important;border:1px solid var(--studio-line)!important;border-radius:8px!important;padding:clamp(18px,3vw,38px)!important; }
+body.architecture-page .architecture-prose { color:var(--studio-muted)!important;overflow-wrap:anywhere; }
+body.architecture-page .architecture-prose h2,
+body.architecture-page .architecture-prose h3 { color:var(--studio-text)!important; }
+body.architecture-page pre { max-width:100%;overflow-x:auto; }
+@media(max-width:760px) {
+  body.documentation-page .documentation-hub,
+  body.documentation-page .documentation-layout,
+  body.architecture-page .architecture-shell {
+    width:100%!important;margin:0!important;padding:24px 14px 34px!important;
+  }
+  body.documentation-page .documentation-layout,
+  body.architecture-page .architecture-shell { grid-template-columns:1fr!important; }
+  body.documentation-page .documentation-sidebar,
+  body.architecture-page .architecture-sidebar { position:static!important;max-height:none!important; }
+}
