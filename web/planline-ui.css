@@ -1291,7 +1291,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea {
   background:var(--app-panel-soft);transition:background .18s,border-color .18s;
 }
 .workflow-step.is-active { border-color:var(--app-border-strong);background:var(--app-accent-soft);color:var(--ink); }
-.workflow-step.is-complete .workflow-step-number { background:var(--app-success-bg);color:var(--app-accent); }
+.workflow-step.is-previous .workflow-step-number { background:var(--app-panel-raised);color:var(--app-muted); }
 .workflow-step-number {
   display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;
   border-radius:50%;background:var(--app-panel-raised);font-size:13px;font-weight:700;
