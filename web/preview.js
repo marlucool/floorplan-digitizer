@@ -111,6 +111,11 @@ document.documentElement.dataset.planlinePreview = "true";
       document.querySelector("#fileMeta").textContent = "Sample drawing";
       window.setTimeout(async () => {
         await window.analyse();
+        const dimensionEmptyNote = document.querySelector(".dimension-text-empty p");
+        if (dimensionEmptyNote) {
+          dimensionEmptyNote.textContent =
+            "These sample detections include dimension-value boxes but no OCR-ready text crops. In the installed app, available crops appear here for transcription and line/wall matching.";
+        }
         ["#fileInput", "#exportReview", "#saveProject", "#exportDxf", "#checkChain", "#runOcrButton"].forEach((selector) => {
           const control = document.querySelector(selector);
           if (control) control.disabled = true;
