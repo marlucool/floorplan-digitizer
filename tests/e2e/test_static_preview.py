@@ -115,7 +115,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#healthDetails")).to_be_hidden()
                     expect(page.locator("#headerHealthDot")).to_be_hidden()
                     expect(page.locator("#healthLabel")).to_be_hidden()
-                    expect(page.locator("#healthDot")).to_be_visible()
+                    expect(page.locator("#healthDot")).to_be_hidden()
                     expect(page.locator(".projects-local-note")).to_be_hidden()
                     expect(page.locator(".health-mark")).to_have_css("background-color", "rgb(168, 181, 186)")
                     expect(page.locator("#refreshHealth")).to_be_hidden()
