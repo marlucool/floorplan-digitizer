@@ -66,7 +66,7 @@ def render_architecture_page(
     }})();
   </script>
 </head>
-<body class="architecture-page">
+<body class="architecture-page" data-page="architecture">
   <a class="skip-link" href="#mainContent">Skip to content</a>
   <header class="topbar">
     <a class="brand" href="{home_href}" aria-label="Planline dashboard">
