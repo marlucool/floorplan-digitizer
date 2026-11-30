@@ -55,6 +55,13 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 ]))""")
                 page.reload(wait_until="networkidle")
 
+                expect(page.locator('link[href="/product-shell.css"]')).to_have_count(1)
+                dashboard_columns = page.locator(".dashboard-workspaces").evaluate(
+                    "(node) => getComputedStyle(node).gridTemplateColumns.split(' ').length"
+                )
+                assert dashboard_columns == 2, "Dashboard should use the redesigned two-column workspace layout."
+                expect(page.locator(".workspace-card.drawing-card")).to_be_visible()
+                expect(page.locator(".dashboard-health")).to_be_visible()
                 expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                 expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#101713")
                 expect(page.get_by_role("link", name="Start a drawing")).to_have_attribute("href", "drawing.html")
@@ -141,6 +148,10 @@ def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
                 page.goto(url.rstrip("/") + "/settings.html", wait_until="networkidle")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Settings has horizontal overflow."
                 expect(page.get_by_role("heading", name="Settings")).to_be_visible()
+                expect(page.locator('link[href="/product-shell.css"]')).to_have_count(1)
+                expect(page.locator("#appearancePreference")).to_be_visible()
+                expect(page.locator("#settingsRuntimeStatus")).to_be_visible()
+
                 browser.close()
         finally:
             server.terminate()
