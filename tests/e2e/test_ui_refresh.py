@@ -324,6 +324,7 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
                     assert geometry["width"] == 248
                     assert geometry["position"] == "fixed"
                     expect(page.locator(content_selector)).to_be_visible()
+                    expect(page.get_by_role("status", name="Static preview notice")).to_be_visible()
                     if route == "/documentation/index.html":
                         assert page.locator(".documentation-hub").evaluate(
                             "node => parseFloat(getComputedStyle(node).marginLeft)"
