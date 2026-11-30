@@ -21,6 +21,7 @@ function revealDrawingTarget(href, requestedStage) {
     sourceDrawing: "upload",
     analyzeButton: "analyse",
     candidateReview: "review",
+    dimensionTextReview: "review",
     geometryDetails: "draw",
     manualGeometry: "draw"
   };
@@ -2184,6 +2185,9 @@ function renderResults(payload) {
   });
   renderDetectionRows(detections);
   renderDimensionTextReview(payload.dimension_regions || []);
+  if (window.location.hash === "#dimensionTextReview") {
+    revealDrawingTarget("#dimensionTextReview", "review");
+  }
   const notes = (payload.notes || []).join(" ");
   showNotice(detections.length ? "Detection finished — preparing dimension review" : "No candidate regions detected", detections.length ? notes : "The model returned no boxes at its current confidence threshold. This does not prove that the drawing contains no walls or dimensions. " + notes);
   if (payload.source?.source_type === "pdf") {
@@ -2207,7 +2211,12 @@ function renderDimensionTextReview(regions) {
   const container = $("#dimensionTextItems");
   container.replaceChildren();
   if (!regions.length) {
-    panel.classList.add("hidden");
+    panel.classList.remove("hidden");
+    panel.open = true;
+    const empty = document.createElement("div");
+    empty.className = "dimension-text-empty";
+    empty.innerHTML = "<strong>No reviewable dimension-text crops were returned.</strong><p>Check the dimension-value boxes in Candidate regions above. If a value is missing, lower the detector threshold under Advanced image options and analyse again.</p>";
+    container.append(empty);
     return;
   }
   panel.classList.remove("hidden");
