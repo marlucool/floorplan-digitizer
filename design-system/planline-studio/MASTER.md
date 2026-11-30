@@ -9,7 +9,7 @@ Primary surface: desktop WebView backed by the local FastAPI application.
 Planline is a drafting instrument. The drawing is the main work surface; the interface should never make the user navigate an admin dashboard before reaching it.
 
 - **Projects** is a launch point for starting a drawing or reopening a selected `.planline` file. Recent history is metadata-only until a durable project library exists; the interface must not imply that Planline has copied or stored those projects for the user.
-- **Drawing** keeps the source controls, canvas, and review context in one workbench. The canvas gets the largest available area. Saving, zoom, and fit controls remain near the canvas. Advanced calibration, geometry, and image cleanup stay available but secondary until needed.
+- **Drawing** keeps the source controls, canvas, and review context in one workbench. The canvas gets the largest available area. Saving, zoom, and fit controls remain near the canvas. Advanced calibration, geometry, and image cleanup stay available but secondary until needed. The Advanced tools disclosure must reveal its complete content in normal page flow; do not put an expanded tool panel inside a second nested accordion or a fixed-height nested scroller. Direct workflow links must open any ancestor disclosure and scroll the destination into view.
 - **OCR Studio** is for verified crop annotation and dataset work. It must clearly communicate that model training is optional.
 - **Settings** contains application preferences, local runtime state, and update controls.
 - **Documentation** is user-facing help. Engineering architecture notes belong in the documentation catalogue, not the primary workspace navigation.
