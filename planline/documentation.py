@@ -289,7 +289,7 @@ def _page_shell(
     }})();
   </script>
 </head>
-<body class="documentation-page">
+<body class="documentation-page" data-page="documentation">
 {_navigation(asset_prefix=asset_prefix, home_href=home_href, drawing_href=drawing_href, ocr_href=ocr_href, settings_href=settings_href, documentation_href=documentation_href, architecture_href=architecture_href)}
 {body}
 </body>
