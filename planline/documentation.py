@@ -259,7 +259,6 @@ def _page_shell(
   <meta name="theme-color" content="#10171e">
   <meta name="description" content="{html.escape(description, quote=True)}">
   <title>{html.escape(title)} — Planline</title>
-  <link rel="stylesheet" href="{asset_prefix}styles.css">
   <link rel="stylesheet" href="{asset_prefix}planline-ui.css">
   <script>
     (() => {{
