@@ -128,7 +128,7 @@ body[data-page="ocr"] > main {
   font: 9px var(--font-body); letter-spacing: .06em;
 }
 .dashboard-main footer a, .settings-main footer a, body[data-page] footer a { color: var(--app-muted); }
-.settings-main { max-width: 1040px !important; }
+.settings-main { max-width: 1040px; }
 .settings-intro { padding: 12px 0 24px; border-bottom: 1px solid var(--app-border); }
 .settings-intro h1 { margin: 0; font-size: clamp(34px, 4vw, 48px); }
 .settings-intro > p:last-child { margin: 10px 0 0; color: var(--app-muted); font-size: 12px; }
@@ -199,7 +199,7 @@ body[data-page="ocr"] .training-card > summary { color: var(--app-text); }
 body[data-page="ocr"] .training-card[open] { border-color: var(--app-border-strong); }
 body[data-page="ocr"] .training-content { border-top: 1px solid var(--app-border); }
 .toolbar-button, input, select, textarea { accent-color: var(--app-accent); }
-:focus-visible { outline: 2px solid var(--shell-accent) !important; outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: 3px; }
 @media (max-width: 1050px) {
   .topbar { gap: 12px; }
   .top-links .repo-link { padding-inline: 7px; font-size: 10px; }
@@ -241,7 +241,7 @@ body[data-page="ocr"] .training-content { border-top: 1px solid var(--app-border
   body[data-page="drawing"] .intro-copy { margin-top: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  *, *::before, *::after { scroll-behavior: auto; animation-duration: .01ms; transition-duration: .01ms; }
 }
 
 .settings-preferences-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
@@ -600,10 +600,10 @@ body[data-page] .toolbar-button:hover:not(:disabled) {
   border-color: var(--app-border-strong); background: var(--app-accent-soft);
 }
 body[data-page] :focus-visible {
-  outline: 2px solid var(--shell-accent) !important; outline-offset: 3px;
+  outline: 2px solid var(--shell-accent); outline-offset: 3px;
 }
 @media (min-width: 761px) {
-  body[data-page] .nav-menu-toggle { display: none !important; }
+  body[data-page] .nav-menu-toggle { display: none; }
 }
 @media (max-width: 1100px) and (min-width: 761px) {
   :root { --shell-rail: 204px; --shell-gutter: 24px; }
