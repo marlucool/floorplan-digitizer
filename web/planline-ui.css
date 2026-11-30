@@ -3833,3 +3833,6 @@ body[data-page="settings"] .auto-check-row input { flex: none; margin-top: 2px; 
 @media (max-width: 760px) {
   body[data-page="settings"] .settings-nav { top: 72px; }
 }
+
+/* Preserve native hidden-state semantics after custom control display rules. */
+body[data-page] [hidden] { display: none !important; }
