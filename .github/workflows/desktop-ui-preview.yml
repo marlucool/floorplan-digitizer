@@ -92,6 +92,12 @@ jobs:
             cp planline/__init__.py planline/documentation.py planline/architecture.py "$tmp/planline/"
             git archive --format=tar FETCH_HEAD web docs | tar -xf - -C "$tmp"
 
+            # Keep the renderer trusted, but align its stylesheet URL with the
+            # PR's canonical UI asset when that asset exists in the PR snapshot.
+            if [[ -s "$tmp/web/planline-ui.css" ]]; then
+              sed -i 's/styles[.]css/planline-ui.css/g' "$tmp/planline/documentation.py" "$tmp/planline/architecture.py"
+            fi
+
             # The preview harness is trusted build infrastructure, not PR code.
             # Older PR branches may predate these static-only assets, so supply
             # the main-branch versions when they are absent from the PR snapshot.
@@ -113,6 +119,40 @@ jobs:
             test -s "$destination/architecture.md/index.html"
             test -s "$destination/documentation/index.html"
             test -s "$destination/documentation/PLANLINE_ARCHITECTURE.md.html"
+            # Audit every generated page, including nested documentation, before deploy.
+            python - "$destination" <<'PY'
+            from html.parser import HTMLParser
+            from pathlib import Path
+            import sys
+
+            root = Path(sys.argv[1]).resolve()
+
+            class StylesheetAudit(HTMLParser):
+                def __init__(self, page):
+                    super().__init__()
+                    self.page = page
+
+                def handle_starttag(self, tag, attrs):
+                    if tag != "link":
+                        return
+                    values = dict(attrs)
+                    if values.get("rel") != "stylesheet":
+                        return
+                    href = values.get("href", "")
+                    if not href or "://" in href or href.startswith(("data:", "#")):
+                        return
+                    target = (self.page.parent / href.split("?", 1)[0].split("#", 1)[0]).resolve()
+                    if not target.is_relative_to(root) or not target.is_file():
+                        raise SystemExit(f"{self.page.relative_to(root)}: missing stylesheet {href}")
+
+            pages = sorted(root.rglob("*.html"))
+            if not pages:
+                raise SystemExit("No generated HTML pages were found.")
+            for page in pages:
+                audit = StylesheetAudit(page)
+                audit.feed(page.read_text(encoding="utf-8"))
+            print(f"Verified stylesheet links on {len(pages)} generated pages.")
+            PY
             test -s "$destination/preview.js"
             for script in "$destination"/*.js; do
               node --check "$script"
