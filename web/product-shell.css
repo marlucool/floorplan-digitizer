@@ -640,3 +640,56 @@ body[data-page] :focus-visible {
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }
+
+
+/* Drawing workbench: keep detection review in the canvas column.
+   This prevents the source-control rail from becoming an unrelated page-width
+   preamble and keeps the drawing and its review context together. */
+body[data-page="drawing"] .drawing-panel > .results {
+  width: 100%;
+  margin: 0;
+  padding: 26px clamp(16px, 2.2vw, 30px) 30px;
+  border-top: 1px solid var(--app-border);
+  background: var(--app-panel-soft);
+}
+body[data-page="drawing"] .drawing-panel > .results .results-head {
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+body[data-page="drawing"] .drawing-panel > .results .results-head h2 {
+  margin: 0;
+  font-size: clamp(21px, 2.2vw, 27px);
+  letter-spacing: -.04em;
+}
+body[data-page="drawing"] .drawing-panel > .results .review-toolbar {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-panel);
+}
+body[data-page="drawing"] .drawing-panel > .results .review-hint {
+  flex: 1 1 170px;
+  color: var(--app-muted);
+  font-size: 11px;
+}
+body[data-page="drawing"] .drawing-panel > .results .detection-list {
+  margin-top: 12px;
+}
+body[data-page="drawing"] .drawing-panel > .results .text-review,
+body[data-page="drawing"] .drawing-panel > .results .limitations {
+  margin-top: 14px;
+}
+@media (max-width: 760px) {
+  body[data-page="drawing"] .drawing-panel > .results {
+    padding: 20px 14px 24px;
+  }
+  body[data-page="drawing"] .drawing-panel > .results .review-toolbar > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
