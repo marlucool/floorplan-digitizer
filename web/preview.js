@@ -82,6 +82,10 @@ document.documentElement.dataset.planlinePreview = "true";
       return;
     }
 
+    // The installed app's local-processing and upload-handling notice does not apply to this static sample.
+    const privacyNote = document.querySelector(".privacy-note");
+    if (privacyNote) privacyNote.hidden = true;
+
     ["#fileInput", "#exportReview", "#saveProject", "#exportDxf", "#checkChain", "#runOcrButton"].forEach((selector) => {
       const control = document.querySelector(selector);
       if (control) control.disabled = true;
