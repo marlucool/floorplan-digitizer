@@ -4550,3 +4550,10 @@ body[data-page="drawing"] .panel-heading .step-state { flex: none; }
     white-space: nowrap;
   }
 }
+
+@media (max-width: 520px) {
+  /* Keep hash-linked section headings clear of the fixed header and wrapped index. */
+  body[data-page="settings"] .settings-content .settings-card {
+    scroll-margin-top: 168px;
+  }
+}

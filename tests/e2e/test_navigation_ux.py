@@ -225,3 +225,27 @@ def test_drawing_source_heading_separates_state_from_label_on_mobile() -> None:
         finally:
             server.shutdown()
             server.server_close()
+
+
+def test_settings_mobile_section_links_scroll_below_sticky_index() -> None:
+    with TemporaryDirectory(prefix="planline-settings-anchor-mobile-ux-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                page.goto(f"{base_url}/settings.html", wait_until="networkidle")
+                page.locator('.settings-nav a[href="#workspaceSettings"]').click()
+                page.wait_for_timeout(100)
+                geometry = page.evaluate("""() => {
+                    const nav = document.querySelector('.settings-nav').getBoundingClientRect();
+                    const section = document.querySelector('#workspaceSettings').getBoundingClientRect();
+                    return {navBottom: nav.bottom, sectionTop: section.top, hash: location.hash};
+                }""")
+                assert geometry["hash"] == "#workspaceSettings", geometry
+                assert geometry["sectionTop"] >= geometry["navBottom"] + 8, geometry
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
