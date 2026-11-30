@@ -59,12 +59,16 @@ def test_every_generated_page_loads_all_stylesheets_and_renders_styled_content()
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(headless=True)
                 try:
-                    page = browser.new_page(viewport={"width": 1440, "height": 1000})
-                    page.on("pageerror", lambda error: failures.append(f"JavaScript error: {error}"))
-
                     for html_file in pages:
                         relative_path = html_file.relative_to(site).as_posix()
                         page_failures: list[str] = []
+                        page = browser.new_page(viewport={"width": 1440, "height": 1000})
+                        page.on(
+                            "pageerror",
+                            lambda error, errors=page_failures: errors.append(
+                                f"JavaScript error: {error}"
+                            ),
+                        )
                         page.on(
                             "requestfailed",
                             lambda request, errors=page_failures: errors.append(
@@ -128,9 +132,7 @@ def test_every_generated_page_loads_all_stylesheets_and_renders_styled_content()
                         if page_failures:
                             failures.append(f"{relative_path}: " + "; ".join(page_failures))
 
-                        # Avoid accumulating per-page listeners across the full documentation set.
-                        page.remove_all_listeners("requestfailed")
-                        page.remove_all_listeners("response")
+                        page.close()
 
                     assert not failures, (
                         f"{len(failures)} browser/page validation failure(s):\n"
