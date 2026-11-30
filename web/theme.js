@@ -1,6 +1,9 @@
 /* One shared theme controller for every Planline workspace. */
 (() => {
   const root = document.documentElement;
+  const page = document.body;
+  if (page?.classList.contains("documentation-page")) page.dataset.page = "documentation";
+  if (page?.classList.contains("architecture-page")) page.dataset.page = "architecture";
   const button = document.querySelector("#themeToggle");
   const header = document.querySelector(".topbar");
   const links = document.querySelector(".top-links");
@@ -42,7 +45,7 @@
     const dark = theme !== "light";
     const value = dark ? "dark" : "light";
     root.dataset.theme = value;
-    if (meta) meta.content = dark ? "#151c17" : "#f4f3ec";
+    if (meta) meta.content = dark ? "#10171e" : "#f2f3f1";
     if (button) {
       button.innerHTML = dark ? sun : moon;
       button.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");

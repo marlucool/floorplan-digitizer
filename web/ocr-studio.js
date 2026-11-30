@@ -49,6 +49,7 @@
       }
       const interrupted = jobs.find((job) => job.status === "interrupted");
       if (interrupted) {
+        $("#modelTraining").open = true;
         $("#jobPanel").classList.remove("hidden");
         $("#jobTitle").textContent = interrupted.kind === "benchmark" ? "OCR benchmark" : "Fine-tuning dimension recogniser";
         $("#jobStatus").textContent = "INTERRUPTED";
@@ -123,11 +124,60 @@
   async function loadDatasets(preferredId) {
     const requestId = ++state.datasetsRequestId;
     if (window.PLANLINE_PREVIEW === true) {
-      $("#apiStatus").textContent = "Static OCR preview · backend disabled";
-      $("#ocrDependencyNote").textContent = "Dataset storage, OCR inference and model training are disabled in the static preview. Run the desktop app to use OCR Studio.";
-      $("#gpuAvailabilityNote").textContent = "GPU availability is not queried in the static preview.";
-      $("#trainingAssetsStatus").textContent = "Training assets are not loaded in the static preview.";
-      message("OCR datasets, model downloads and training are disabled in this static preview.", "info");
+      const apiStatus = $("#apiStatus");
+      if (apiStatus) apiStatus.hidden = true;
+      document.querySelector(".top-meta .local-dot")?.setAttribute("hidden", "");
+      document.querySelector(".top-meta .divider")?.setAttribute("hidden", "");
+      for (const selector of [
+        "#ocrDependencyNote",
+        "#gpuAvailabilityNote",
+        "#trainingAssetsStatus",
+        "#annotationMessage"
+      ]) {
+        const node = $(selector);
+        if (node) {
+          node.textContent = "";
+          node.hidden = true;
+        }
+      }
+      $("#datasetState").textContent = "SAMPLE";
+      document.querySelector(".dataset-transfer-details")?.setAttribute("hidden", "");
+      const datasetControls = document.querySelector(".dataset-select-row");
+      if (datasetControls) datasetControls.hidden = true;
+      const datasetStats = $("#datasetStats");
+      if (datasetStats) datasetStats.hidden = true;
+      const datasetHint = $("#datasetHint");
+      if (datasetHint) {
+        datasetHint.textContent = "Verified crops grouped by drawing.";
+        datasetHint.hidden = false;
+      }
+      const datasetStep = document.querySelector('.studio-workflow a[href="#datasetSetup"]');
+      if (datasetStep) {
+        const title = datasetStep.querySelector("strong");
+        const description = datasetStep.querySelector("small");
+        if (title) title.textContent = "Dataset";
+        if (description) description.textContent = "";
+      }
+      const cropUpload = document.querySelector(".studio-upload");
+      if (cropUpload) {
+        cropUpload.setAttribute("aria-disabled", "true");
+        cropUpload.classList.add("is-preview-disabled");
+      }
+      const verifiedCheckbox = $("#labelVerified");
+      if (verifiedCheckbox) {
+        verifiedCheckbox.checked = false;
+        verifiedCheckbox.disabled = true;
+      }
+      document.querySelector(".verified-label")?.classList.add("is-preview-disabled");
+      const trainingReadiness = $("#trainingReadiness");
+      if (trainingReadiness) trainingReadiness.hidden = true;
+      document.querySelector(".studio-upload small")?.setAttribute("hidden", "");
+      const footer = document.querySelector("footer");
+      const footerTitle = footer?.querySelector("span:first-child");
+      if (footerTitle) footerTitle.textContent = "PLANLINE · OCR STUDIO";
+      const footerMeta = footer?.querySelector("span:last-child");
+      const documentationLink = footerMeta?.querySelector("a");
+      if (footerMeta && documentationLink) footerMeta.replaceChildren(documentationLink);
       refreshTrainingButtons();
       return;
     }
@@ -216,9 +266,9 @@
     });
     if (summary.splits_present) {
       const splits = summary.split_counts || {};
-      $("#datasetHint").textContent = `Train ${splits.train || 0} · validation ${splits.validation || 0} · held-out test ${splits.test || 0}. Editing labels invalidates these splits.`;
+      $("#datasetHint").textContent = `Train ${splits.train || 0} · Val ${splits.validation || 0} · Test ${splits.test || 0}.`;
     } else {
-      $("#datasetHint").textContent = `${summary.independent_groups || 0} independent source/writer groups. Need at least three to make leak-resistant train, validation and test splits.`;
+      $("#datasetHint").textContent = `${summary.independent_groups || 0} source/writer groups · 3 needed for reliable splits.`;
     }
     $("#datasetState").textContent = summary.valid === false ? "CHECK DATA" : "LOCAL";
     $("#exportDatasetButton").disabled = !state.datasetId || summary.valid === false;
@@ -661,6 +711,7 @@
   });
 
   function beginJob(job, title) {
+    $("#modelTraining").open = true;
     if (state.pollTimer) clearInterval(state.pollTimer);
     state.activeJobId = job.job_id;
     state.pollFailures = 0;
@@ -850,6 +901,11 @@
       if (state.editingId) $("#saveCorrectionButton").click(); else $("#saveCropButton").click();
     }
     if (event.key === "Escape" && state.editingId) $("#cancelEditButton").click();
+  });
+
+  // The workflow step opens the optional section before navigating to it.
+  document.querySelector('.studio-workflow a[href="#modelTraining"]')?.addEventListener("click", () => {
+    $("#modelTraining").open = true;
   });
 
   // This page is a dedicated local OCR workbench; drawing review remains a separate route.

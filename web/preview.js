@@ -1,5 +1,6 @@
 /* Static desktop-UI preview. Included only by the GitHub Pages build. */
 window.PLANLINE_PREVIEW = true;
+document.documentElement.dataset.planlinePreview = "true";
 
 (() => {
   const nativeFetch = window.fetch.bind(window);
@@ -41,36 +42,51 @@ window.PLANLINE_PREVIEW = true;
         detections: demoDetections,
         dimension_regions: [],
         association_candidates: [],
-        notes: [
-          "This is a static interface demonstration using fixed sample detections.",
-          "No detector, OCR model, training job or backend API is running.",
-          "The sample confidence values and boxes are illustrative, not model output."
-        ],
+        notes: [],
         export_ready: false
       }, 200);
     }
 
     return jsonResponse({
-      detail: "Backend features are disabled in the public desktop UI preview. No files or drawings are sent to a server."
+      detail: "Unavailable."
     });
   };
 
   window.addEventListener("DOMContentLoaded", async () => {
     const banner = document.createElement("aside");
+    banner.className = "planline-preview-banner";
     banner.setAttribute("role", "status");
-    banner.style.cssText = "position:sticky;top:0;z-index:10000;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:10px 16px;background:#263d2b;color:#fff;font:600 12px/1.4 'DM Sans',sans-serif;letter-spacing:.02em;text-align:center";
-    banner.innerHTML = '<span>DESKTOP UI PREVIEW</span><span style="opacity:.65">·</span><span>Sample data only — no uploads, OCR, training or backend processing</span>';
+    banner.setAttribute("aria-label", "Static preview notice");
+    const label = document.createElement("strong");
+    label.textContent = "STATIC DESKTOP PREVIEW";
+    const message = document.createElement("span");
+    message.textContent = "GitHub Pages preview · static interface only. Sample detections; no backend. Uploads, OCR, training, exports and live updates are disabled.";
+    banner.append(label, message);
     document.body.prepend(banner);
+    const syncPreviewOffset = () => {
+      document.documentElement.style.setProperty("--preview-banner-height", Math.ceil(banner.getBoundingClientRect().height) + "px");
+    };
+    syncPreviewOffset();
+    if ("ResizeObserver" in window) new ResizeObserver(syncPreviewOffset).observe(banner);
+    window.addEventListener("resize", syncPreviewOffset, {passive: true});
 
     const drawingPage = Boolean(document.querySelector("#fileInput"));
     if (!drawingPage) {
       document.querySelectorAll("input, select, textarea, button").forEach((control) => {
         if (control.id === "themeToggle" || control.id === "refreshHealth" ||
+            control.id === "documentationSearch" ||
+            control.id === "documentationSearchClear" ||
+            control.id === "documentationSidebarSearch" ||
+            control.classList.contains("nav-menu-toggle") ||
             control.classList.contains("view-nav-button")) return;
         control.disabled = true;
       });
       return;
     }
+
+    // The installed app's local-processing and upload-handling notice does not apply to this static sample.
+    const privacyNote = document.querySelector(".privacy-note");
+    if (privacyNote) privacyNote.hidden = true;
 
     ["#fileInput", "#exportReview", "#saveProject", "#exportDxf", "#checkChain", "#runOcrButton"].forEach((selector) => {
       const control = document.querySelector(selector);
@@ -82,9 +98,7 @@ window.PLANLINE_PREVIEW = true;
       dropzone.style.pointerEvents = "none";
       dropzone.setAttribute("aria-disabled", "true");
       const title = dropzone.querySelector("strong");
-      const detail = dropzone.querySelector("span");
       if (title) title.textContent = "Sample drawing loaded below";
-      if (detail) detail.textContent = "Uploads are disabled in this preview";
     }
 
     try {
@@ -96,9 +110,14 @@ window.PLANLINE_PREVIEW = true;
         throw new Error("The drawing workspace did not finish loading.");
       }
       window.setFile(file);
-      document.querySelector("#fileMeta").textContent = "Static sample · no upload";
+      document.querySelector("#fileMeta").textContent = "Sample drawing";
       window.setTimeout(async () => {
         await window.analyse();
+        const dimensionEmptyNote = document.querySelector(".dimension-text-empty p");
+        if (dimensionEmptyNote) {
+          dimensionEmptyNote.textContent =
+            "These sample detections include dimension-value boxes but no OCR-ready text crops. In the installed app, available crops appear here for transcription and line/wall matching.";
+        }
         ["#fileInput", "#exportReview", "#saveProject", "#exportDxf", "#checkChain", "#runOcrButton"].forEach((selector) => {
           const control = document.querySelector(selector);
           if (control) control.disabled = true;

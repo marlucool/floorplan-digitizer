@@ -223,12 +223,11 @@ def _navigation(
     <div class="top-meta"><span class="local-dot"></span><span>DOCUMENTATION</span></div>
     <button class="nav-menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primaryNavigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <nav class="top-links" id="primaryNavigation" aria-label="Primary navigation">
-      <a class="repo-link" href="{home_href}">Dashboard</a>
-      <a class="repo-link" href="{drawing_href}">Drawing workspace</a>
+      <a class="repo-link" href="{home_href}">Projects</a>
+      <a class="repo-link" href="{drawing_href}">Drawing</a>
       <a class="repo-link" href="{ocr_href}">OCR Studio</a>
       <a class="repo-link" href="{settings_href}">Settings</a>
       <a class="repo-link active" href="{documentation_href}" aria-current="page">Documentation</a>
-      <a class="repo-link" href="{architecture_href}">Architecture</a>
       <button id="themeToggle" class="toolbar-button theme-toggle" type="button" aria-label="Switch to light theme" title="Switch to light theme" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8 8.7 8.7 0 1 0 20.2 15.1Z"/></svg>
       </button>
@@ -250,16 +249,17 @@ def _page_shell(
     body: str,
     description: str = "Planline documentation, technical references and supporting files.",
 ) -> str:
+    preview_script = f'<script src="{asset_prefix}preview.js" defer></script>' if asset_prefix != "/" else ""
     return f"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#151c17">
+  <meta name="theme-color" content="#10171e">
   <meta name="description" content="{html.escape(description, quote=True)}">
   <title>{html.escape(title)} — Planline</title>
-  <link rel="stylesheet" href="{asset_prefix}styles.css">
+  <link rel="stylesheet" href="{asset_prefix}planline-ui.css">
   <script>
     (() => {{
       try {{
@@ -271,13 +271,15 @@ def _page_shell(
     }})();
   </script>
   <script src="{asset_prefix}theme.js" defer></script>
+  {preview_script}
   <script>
     (() => {{
       const root = document.documentElement;
       const syncOffset = () => {{
+        const compactHeader = window.matchMedia("(max-width: 760px)").matches;
         const header = document.querySelector(".topbar");
-        if (!header) return;
-        root.style.setProperty("--docs-anchor-offset", Math.ceil(header.getBoundingClientRect().height + 28) + "px");
+        const headerHeight = compactHeader && header ? header.getBoundingClientRect().height : 0;
+        root.style.setProperty("--docs-anchor-offset", Math.ceil(headerHeight + 28) + "px");
       }};
       document.addEventListener("DOMContentLoaded", () => {{
         syncOffset();
@@ -288,7 +290,7 @@ def _page_shell(
     }})();
   </script>
 </head>
-<body class="documentation-page">
+<body class="documentation-page" data-page="documentation">
 {_navigation(asset_prefix=asset_prefix, home_href=home_href, drawing_href=drawing_href, ocr_href=ocr_href, settings_href=settings_href, documentation_href=documentation_href, architecture_href=architecture_href)}
 {body}
 </body>
@@ -319,19 +321,27 @@ def render_documentation_index(
     <section class="documentation-hero">
       <p class="eyebrow">PLANLINE / KNOWLEDGE BASE</p>
       <h1>Documentation<span>.</span></h1>
-      <p>Technical guides, architecture notes, data-quality references and supporting files. The contents are generated from the repository's <code>docs/</code> folder.</p>
-      <label class="documentation-search"><span>Search files</span><input id="documentationSearch" type="search" placeholder="Search by title, filename or type" autocomplete="off"><span id="documentationResultCount">{len(documents)} files</span></label>
+      <p>Guides, examples and technical references for Planline.</p>
+      <div class="documentation-search" role="search">
+        <label for="documentationSearch">Find a guide</label>
+        <input id="documentationSearch" type="search" placeholder="Search titles, filenames or file types" autocomplete="off" aria-controls="documentationList">
+        <button id="documentationSearchClear" type="button" hidden>Clear</button>
+        <span id="documentationResultCount" role="status" aria-live="polite">{len(documents)} files</span>
+      </div>
     </section>
     <div class="documentation-list" id="documentationList">{rows}</div>
-    <footer class="documentation-footer"><span>PLANLINE · DOCUMENTATION</span><span><a href="https://github.com/marlucool/floorplan-digitizer/tree/main/docs" target="_blank" rel="noreferrer">Browse docs on GitHub ↗</a></span></footer>
+    <p class="documentation-empty-state" id="documentationEmptyState" role="status" hidden>No matching documents. Try another search or clear the filter.</p>
+    <footer class="documentation-footer"><span>PLANLINE · DOCUMENTATION</span><span><a href="{architecture_href}">Engineering architecture ↗</a> · <a href="https://github.com/marlucool/floorplan-digitizer/tree/main/docs" target="_blank" rel="noreferrer">Browse docs on GitHub ↗</a></span></footer>
   </main>
   <script>
     (() => {{
       const input = document.querySelector("#documentationSearch");
-      const rows = [...document.querySelectorAll(".documentation-file")];
+      const clearButton = document.querySelector("#documentationSearchClear");
+      const rows = [...document.querySelectorAll(".documentation-list .documentation-file")];
       const counter = document.querySelector("#documentationResultCount");
-      const groups = [...document.querySelectorAll(".documentation-group")];
-      input?.addEventListener("input", () => {{
+      const groups = [...document.querySelectorAll(".documentation-list .documentation-group")];
+      const emptyState = document.querySelector("#documentationEmptyState");
+      const applyFilter = () => {{
         const query = input.value.trim().toLocaleLowerCase();
         let visible = 0;
         for (const row of rows) {{
@@ -343,6 +353,27 @@ def render_documentation_index(
           group.hidden = !group.querySelector(".documentation-file:not([hidden])");
         }}
         if (counter) counter.textContent = visible + (visible === 1 ? " file" : " files");
+        if (emptyState) emptyState.hidden = visible > 0;
+        if (clearButton) clearButton.hidden = !query;
+      }};
+      input?.addEventListener("input", applyFilter);
+      clearButton?.addEventListener("click", () => {{
+        input.value = "";
+        applyFilter();
+        input.focus();
+      }});
+      document.addEventListener("keydown", event => {{
+        const target = event.target;
+        const typing = target instanceof HTMLElement &&
+          (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+        if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {{
+          event.preventDefault();
+          input.focus();
+        }} else if (event.key === "Escape" && document.activeElement === input) {{
+          input.value = "";
+          applyFilter();
+          input.blur();
+        }}
       }});
     }})();
   </script>
@@ -437,6 +468,13 @@ def render_document_page(
         )
         markdown_source = content.decode("utf-8-sig")
         rendered = parser.convert(markdown_source)
+        # The page shell already presents the document title; do not repeat the same H1 in the body.
+        first_h1 = re.search(r"<h1\b[^>]*>(.*?)</h1>", rendered, flags=re.IGNORECASE | re.DOTALL)
+        if first_h1:
+            heading_text = re.sub(r"<[^>]+>", " ", first_h1.group(1))
+            heading_text = re.sub(r"\s+", " ", html.unescape(heading_text)).strip()
+            if heading_text.casefold() == title.strip().casefold():
+                rendered = rendered[:first_h1.start()] + rendered[first_h1.end():]
         rendered, toc_html = _add_heading_ids_and_render_toc(rendered)
         rendered = _rewrite_markdown_links(
             rendered,
@@ -505,8 +543,16 @@ def render_document_page(
   <main class="documentation-layout" id="mainContent">
     <aside class="documentation-sidebar">
       <a class="documentation-back" href="{documentation_href}">← All documentation</a>
-      <p class="eyebrow">FILES</p>
-      <nav class="documentation-file-list">{sidebar_links}</nav>
+      <div class="documentation-sidebar-heading">
+        <p class="eyebrow">DOCUMENTS</p>
+        <span class="documentation-sidebar-count">{len(documents)} files</span>
+      </div>
+      <label class="documentation-sidebar-search">
+        <span class="sr-only">Search documentation</span>
+        <input id="documentationSidebarSearch" type="search" placeholder="Filter files…" autocomplete="off" aria-controls="documentationFileList">
+      </label>
+      <nav class="documentation-file-list" id="documentationFileList" aria-label="Documentation files">{sidebar_links}</nav>
+      <p class="documentation-sidebar-empty" id="documentationSidebarEmpty" role="status" hidden>No matching files.</p>
       {"<p class='eyebrow documentation-toc-heading'>ON THIS PAGE</p><nav class='documentation-toc' aria-label='On this page'>" + toc_html + "</nav>" if toc_html else ""}
     </aside>
     <article class="documentation-article">
@@ -520,6 +566,44 @@ def render_document_page(
       <footer class="documentation-footer"><span>PLANLINE · DOCUMENTATION</span><span><a href="{documentation_href}">Back to documentation</a></span></footer>
     </article>
   </main>
+  <script>
+    (() => {{
+      const input = document.querySelector("#documentationSidebarSearch");
+      const rows = [...document.querySelectorAll("#documentationFileList .documentation-file")];
+      const groups = [...document.querySelectorAll("#documentationFileList .documentation-group")];
+      const empty = document.querySelector("#documentationSidebarEmpty");
+      const count = document.querySelector(".documentation-sidebar-count");
+      if (!input) return;
+      const applyFilter = () => {{
+        const query = input.value.trim().toLocaleLowerCase();
+        let visible = 0;
+        for (const row of rows) {{
+          const shown = !query || row.dataset.search.includes(query);
+          row.hidden = !shown;
+          if (shown) visible += 1;
+        }}
+        for (const group of groups) {{
+          group.hidden = !group.querySelector(".documentation-file:not([hidden])");
+        }}
+        if (empty) empty.hidden = visible > 0;
+        if (count) count.textContent = visible + (visible === 1 ? " file" : " files");
+      }};
+      input.addEventListener("input", applyFilter);
+      document.addEventListener("keydown", event => {{
+        const target = event.target;
+        const typing = target instanceof HTMLElement &&
+          (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+        if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {{
+          event.preventDefault();
+          input.focus();
+        }} else if (event.key === "Escape" && document.activeElement === input) {{
+          input.value = "";
+          applyFilter();
+          input.blur();
+        }}
+      }});
+    }})();
+  </script>
 """
     # Keep the doc path available for assistive technology and browser tests.
     return _page_shell(

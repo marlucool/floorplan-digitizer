@@ -8,6 +8,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+import pytest
 from playwright.sync_api import sync_playwright
 
 
@@ -81,6 +82,23 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
             page.route("**/api/ocr/**", api_mock)
             page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html")
             page.wait_for_function("document.querySelector('#datasetSelect option[value=handwriting]') !== null")
+            assert page.locator(".studio-hero .eyebrow").inner_text() == "OPTIONAL TOOL"
+            assert page.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Drawing", exact=True).is_visible()
+            training = page.locator("#modelTraining")
+            assert not training.evaluate("(node) => node.open")
+            page.locator('.studio-workflow a[href="#modelTraining"]').click()
+            assert training.evaluate("(node) => node.open")
+            for control in (
+                "#ocrDependencyNote", "#prepareTrainingAssetsButton", "#modelVariant",
+                "#trainingEpochs", "#trainingBatch", "#trainButton",
+                "#benchmarkBaseButton", "#benchmarkTrainedButton",
+            ):
+                assert page.locator(control).is_visible(), f"Expanded training panel hid {control}."
+            training_height = training.evaluate("node => node.getBoundingClientRect().height")
+            content_height = training.locator(".training-content").evaluate("node => node.scrollHeight")
+            assert training_height >= content_height, (
+                f"Expanded OCR training content is clipped (panel={training_height}, content={content_height})."
+            )
             page.locator("#auditDatasetButton").click()
             page.wait_for_function("!document.querySelector('#qualityPanel').classList.contains('hidden')")
             assert "small dataset" in page.locator("#qualityWarnings").inner_text().lower()
@@ -262,6 +280,8 @@ def test_ocr_benchmark_shows_style_scores_and_limited_test_scope() -> None:
                 f"Benchmark is disabled: {readiness}; API requests: {api_requests}; "
                 f"page errors: {page_errors}"
             )
+            page.locator("#modelTraining > summary").click()
+            assert page.locator("#modelTraining").evaluate("(node) => node.open")
             page.locator("#benchmarkBaseButton").click()
             page.wait_for_function(
                 "!document.querySelector('#benchmarkMetrics').classList.contains('hidden')"
@@ -284,6 +304,80 @@ def test_ocr_benchmark_shows_style_scores_and_limited_test_scope() -> None:
             assert warnings.count() == 2
             assert "not evidence of generalisation" in warnings.first.inner_text()
             assert "unseen handwriting authors" in warnings.nth(1).inner_text()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
+@pytest.mark.parametrize("job_status", ["running", "interrupted"])
+def test_ocr_studio_reopens_training_panel_for_existing_jobs(job_status: str) -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    handler = partial(QuietHandler, directory=str(web_dir))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    def api_mock(route) -> None:
+        path = urlparse(route.request.url).path
+        if path == "/api/ocr/status":
+            route.fulfill(json={
+                "python_compatible_for_paddle": True,
+                "training_runtime_ready": True,
+                "inference_runtime_ready": True,
+                "paddle_installed": True,
+                "paddleocr_installed": True,
+                "paddle_cuda_available": False,
+                "training_note": "CPU OCR runtime ready.",
+            })
+        elif path == "/api/ocr/training-assets":
+            route.fulfill(json={"ready": True, "source_version": "3.3.1",
+                                "model_variant": "mobile", "paddleocr_dir": "local/paddleocr",
+                                "pretrained_model": "local/mobile.pdparams"})
+        elif path == "/api/ocr/datasets" and route.request.method == "GET":
+            route.fulfill(json={"datasets": [{
+                "dataset_id": "handwriting",
+                "summary": {"samples": 12, "sources": 4, "writers": 2,
+                            "splits_present": True, "independent_groups": 4,
+                            "verified_samples": 12, "valid": True,
+                            "split_counts": {"train": 8, "validation": 2, "test": 2}},
+            }]})
+        elif path == "/api/ocr/datasets/handwriting":
+            route.fulfill(json={
+                "dataset_id": "handwriting", "dataset_dir": "local",
+                "summary": {"samples": 12, "sources": 4, "writers": 2,
+                            "splits_present": True, "independent_groups": 4,
+                            "verified_samples": 12, "valid": True,
+                            "split_counts": {"train": 8, "validation": 2, "test": 2}},
+                "samples": [], "available_models": [],
+            })
+        elif path == "/api/ocr/jobs" and route.request.method == "GET":
+            route.fulfill(json={"jobs": [{
+                "job_id": "job-restore-001", "kind": "training",
+                "status": job_status, "logs": "Restored job log.",
+                "error": "The application restarted before completion." if job_status == "interrupted" else None,
+            }]})
+        elif path == "/api/ocr/jobs/job-restore-001":
+            route.fulfill(json={"job_id": "job-restore-001", "kind": "training",
+                                "status": "running", "logs": "Training resumed."})
+        else:
+            route.fulfill(status=404, json={"detail": f"Unexpected route: {path}"})
+
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page()
+            page.route("**/api/ocr/**", api_mock)
+            page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html", wait_until="domcontentloaded")
+            page.wait_for_function("""() => {
+                const panel = document.querySelector("#modelTraining");
+                const job = document.querySelector("#jobPanel");
+                return panel?.open && job && !job.classList.contains("hidden");
+            }""")
+            assert page.locator("#jobStatus").inner_text() == job_status.upper()
+            expected_log = "Training resumed." if job_status == "running" else "Restored job log."
+            assert expected_log in page.locator("#jobLog").inner_text()
             browser.close()
     finally:
         server.shutdown()

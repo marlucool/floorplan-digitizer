@@ -1,0 +1,303 @@
+"""Regression tests for navigational prerequisites and Settings feedback."""
+from __future__ import annotations
+
+import json
+import threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from scripts.build_ui_preview import build_preview
+
+from playwright.sync_api import expect, sync_playwright
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, format: str, *args: object) -> None:
+        pass
+
+
+def _start_server(web_dir: Path) -> tuple[ThreadingHTTPServer, str]:
+    handler = partial(QuietHandler, directory=str(web_dir))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_port}"
+
+
+def test_drawing_deep_links_route_to_the_next_available_step() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    server, base_url = _start_server(web_dir)
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.route(
+                "**/api/**",
+                lambda route: route.fulfill(
+                    status=503,
+                    content_type="application/json",
+                    body=json.dumps({"detail": "API unavailable in this navigation test"}),
+                ),
+            )
+            for fragment in ("dimensionTextReview", "geometryDetails"):
+                # A distinct query string forces a fresh document, rather than
+                # a same-document fragment navigation that can preserve open panels.
+                page.goto(f"{base_url}/index.html?navtest={fragment}#{fragment}", wait_until="domcontentloaded")
+                expect(page.locator("#notice b")).to_have_text("Import a drawing first")
+                expect(page.locator("#dropzone")).to_be_visible()
+                expect(page.locator("#dimensionTextReview")).to_be_hidden()
+                # Geometry remains inspectable, but actions stay disabled until analysis.
+                expect(page.locator("#analyzeButton")).to_be_disabled()
+                expect(page.locator("#drawWallTool")).to_be_disabled()
+                expect(page.locator("#exportDxf")).to_be_disabled()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_settings_still_loads_version_when_automatic_release_checks_are_off() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    server, base_url = _start_server(web_dir)
+    update_requests: list[str] = []
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.add_init_script("localStorage.setItem('planline-auto-check-updates', 'false');")
+            page.route(
+                "**/api/health",
+                lambda route: route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body=json.dumps({
+                        "status": "ok",
+                        "version": "1.2.3",
+                        "detector_weights_present": True,
+                        "ocr_available": True,
+                    }),
+                ),
+            )
+            page.route(
+                "**/api/updates/check",
+                lambda route: (
+                    update_requests.append(route.request.url),
+                    route.fulfill(
+                        status=200,
+                        content_type="application/json",
+                        body=json.dumps({"status": "no_release", "current_version": "1.2.3", "message": "No release"}),
+                    ),
+                ),
+            )
+            page.goto(f"{base_url}/settings.html", wait_until="networkidle")
+            expect(page.locator("#currentVersion")).to_have_text("v1.2.3")
+            expect(page.locator("#settingsRuntimeStatus")).to_contain_text("Online")
+            expect(page.locator("#updateTitle")).to_have_text("Automatic check is off")
+            expect(page.locator("label.auto-check-row")).to_contain_text("when Settings opens")
+            assert not update_requests, "The disabled automatic check must not contact the Releases API."
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+def test_mobile_navigation_menu_is_keyboard_dismissible() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    server, base_url = _start_server(web_dir)
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page.goto(f"{base_url}/dashboard.html", wait_until="domcontentloaded")
+            toggle = page.locator(".nav-menu-toggle")
+            expect(toggle).to_be_visible()
+            expect(toggle).to_have_attribute("aria-expanded", "false")
+            toggle.click()
+            expect(toggle).to_have_attribute("aria-expanded", "true")
+            expect(page.locator('#primaryNavigation a[href="/settings"]')).to_be_visible()
+            page.keyboard.press("Escape")
+            expect(toggle).to_have_attribute("aria-expanded", "false")
+            expect(toggle).to_be_focused()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+
+def test_ocr_mobile_layout_keeps_heading_left_and_empty_canvas_compact() -> None:
+    with TemporaryDirectory(prefix="planline-ocr-mobile-ux-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                page.goto(f"{base_url}/ocr.html", wait_until="networkidle")
+                hero = page.locator(".studio-hero")
+                heading = page.locator(".studio-hero h1")
+                expect(heading).to_be_visible()
+                workflow = page.locator(".studio-workflow")
+                expect(workflow.get_by_role("link", name="Training")).to_be_visible()
+                workflow_metrics = workflow.evaluate("""node => {
+                    const bounds = node.getBoundingClientRect();
+                    const links = [...node.querySelectorAll('a')].map(link => {
+                        const rect = link.getBoundingClientRect();
+                        return {left: rect.left, right: rect.right};
+                    });
+                    return {
+                        clientWidth: node.clientWidth,
+                        scrollWidth: node.scrollWidth,
+                        bounds: {left: bounds.left, right: bounds.right},
+                        links
+                    };
+                }""")
+                assert workflow_metrics["scrollWidth"] <= workflow_metrics["clientWidth"], workflow_metrics
+                assert all(
+                    item["left"] >= workflow_metrics["bounds"]["left"] - 1
+                    and item["right"] <= workflow_metrics["bounds"]["right"] + 1
+                    for item in workflow_metrics["links"]
+                ), workflow_metrics
+                alignment = page.evaluate("""() => {
+                    const hero = document.querySelector('.studio-hero').getBoundingClientRect();
+                    const heading = document.querySelector('.studio-hero h1').getBoundingClientRect();
+                    return { offset: heading.left - hero.left };
+                }""")
+                assert abs(alignment["offset"]) <= 2, alignment
+
+                empty_canvas = page.locator("#cropCanvasEmpty")
+                expect(empty_canvas).to_be_visible()
+                canvas_height = page.locator("#cropCanvasWrap").evaluate("(node) => node.getBoundingClientRect().height")
+                assert 120 <= canvas_height <= 190, canvas_height
+                colors = page.evaluate("""() => ({
+                    background: getComputedStyle(document.querySelector('#cropCanvasWrap')).backgroundColor,
+                    heading: getComputedStyle(document.querySelector('#cropCanvasEmpty strong')).color,
+                    text: getComputedStyle(document.querySelector('#cropCanvasEmpty span')).color
+                })""")
+                assert colors["background"] != "rgb(229, 226, 217)", colors
+                assert colors["heading"] == page.evaluate(
+                    "getComputedStyle(document.documentElement).getPropertyValue('--app-text').trim()"
+                ) or colors["heading"] != "rgb(52, 69, 74)", colors
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+def test_settings_mobile_section_navigation_displays_every_destination() -> None:
+    with TemporaryDirectory(prefix="planline-settings-mobile-ux-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                page.goto(f"{base_url}/settings.html", wait_until="networkidle")
+                nav = page.locator(".settings-nav")
+                links = nav.locator("a")
+                expect(links).to_have_count(4)
+                expect(nav.get_by_role("link", name="Workspaces")).to_be_visible()
+                metrics = nav.evaluate("""node => {
+                    const bounds = node.getBoundingClientRect();
+                    const links = [...node.querySelectorAll('a')].map(link => {
+                        const rect = link.getBoundingClientRect();
+                        return {left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom};
+                    });
+                    return {
+                        clientWidth: node.clientWidth,
+                        scrollWidth: node.scrollWidth,
+                        bounds: {left: bounds.left, right: bounds.right},
+                        links
+                    };
+                }""")
+                assert metrics["scrollWidth"] <= metrics["clientWidth"], metrics
+                assert all(
+                    item["left"] >= metrics["bounds"]["left"] - 1
+                    and item["right"] <= metrics["bounds"]["right"] + 1
+                    for item in metrics["links"]
+                ), metrics
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+def test_drawing_source_heading_separates_state_from_label_on_mobile() -> None:
+    with TemporaryDirectory(prefix="planline-source-heading-mobile-ux-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                page.goto(f"{base_url}/drawing.html", wait_until="networkidle")
+                heading = page.locator("#sourceDrawing > .panel-heading")
+                expect(heading).to_be_visible()
+                geometry = heading.evaluate("""node => {
+                    const label = node.children[0].getBoundingClientRect();
+                    const state = node.children[1].getBoundingClientRect();
+                    return {
+                        display: getComputedStyle(node).display,
+                        gap: state.left - label.right,
+                        label: label.toJSON(),
+                        state: state.toJSON()
+                    };
+                }""")
+                assert geometry["display"] == "flex", geometry
+                assert geometry["gap"] >= 8, geometry
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+def test_settings_mobile_section_links_scroll_below_sticky_index() -> None:
+    with TemporaryDirectory(prefix="planline-settings-anchor-mobile-ux-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                page.goto(f"{base_url}/settings.html", wait_until="networkidle")
+                page.locator('.settings-nav a[href="#workspaceSettings"]').click()
+                page.wait_for_timeout(100)
+                geometry = page.evaluate("""() => {
+                    const nav = document.querySelector('.settings-nav').getBoundingClientRect();
+                    const section = document.querySelector('#workspaceSettings').getBoundingClientRect();
+                    return {navBottom: nav.bottom, sectionTop: section.top, hash: location.hash};
+                }""")
+                assert geometry["hash"] == "#workspaceSettings", geometry
+                assert geometry["sectionTop"] >= geometry["navBottom"] + 8, geometry
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+def test_settings_update_checkbox_aligns_with_wrapped_label_text() -> None:
+    with TemporaryDirectory(prefix="planline-settings-checkbox-ux-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                page.goto(f"{base_url}/settings.html", wait_until="networkidle")
+                geometry = page.locator(".auto-check-row").evaluate("""label => {
+                    const input = label.querySelector('input').getBoundingClientRect();
+                    const text = label.querySelector('span').getBoundingClientRect();
+                    return {
+                        alignItems: getComputedStyle(label).alignItems,
+                        inputCenter: input.top + input.height / 2,
+                        textCenter: text.top + text.height / 2,
+                        textHeight: text.height
+                    };
+                }""")
+                assert geometry["alignItems"] == "center", geometry
+                assert abs(geometry["inputCenter"] - geometry["textCenter"]) <= 4, geometry
+                assert geometry["textHeight"] > 20, "The mobile label should wrap so vertical centring is exercised."
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()

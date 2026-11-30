@@ -59,7 +59,12 @@ def rewrite_routes(html: str) -> str:
     # normalised to /dashboard above.
     html = html.replace('href="/"', 'href="/drawing"')
     for route, target in sorted(ROUTES.items(), key=lambda item: len(item[0]), reverse=True):
-        html = html.replace(f'href="{route}"', f'href="{target}"')
+        # Preserve in-page anchors when mapping live-app routes to static filenames.
+        html = re.sub(
+            rf'href="{re.escape(route)}(?P<fragment>#[^"]*)?"',
+            lambda match: f'href="{target}{match.group("fragment") or ""}"',
+            html,
+        )
     html = re.sub(
         r'(href|src)="/([^"]+)"',
         lambda match: f'{match.group(1)}="{match.group(2)}"',

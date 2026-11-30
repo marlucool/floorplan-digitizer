@@ -10,7 +10,7 @@ def test_application_root_and_dashboard_route_open_dashboard() -> None:
     for path in ("/", "/dashboard"):
         response = client.get(path)
         assert response.status_code == 200
-        assert "Planline — Dashboard" in response.text
+        assert "Planline — Projects" in response.text
         assert 'href="/drawing"' in response.text
         assert 'href="/ocr"' in response.text
         assert 'href="/settings"' in response.text
@@ -19,7 +19,7 @@ def test_application_root_and_dashboard_route_open_dashboard() -> None:
 def test_drawing_has_its_own_route() -> None:
     response = TestClient(app).get("/drawing")
     assert response.status_code == 200
-    assert "Turn a scanned plan" in response.text
+    assert "Drawing workspace" in response.text
     assert 'href="/" aria-label="Planline dashboard"' in response.text
 
 
@@ -32,7 +32,10 @@ def test_all_workspaces_use_shared_theme_control_and_navigation() -> None:
         assert 'href="/documentation"' in response.text
         assert 'src="/theme.js" defer' in response.text
         assert 'href="/" aria-label="Planline dashboard"' in response.text
-        assert 'href="/styles.css"' in response.text
+        assert 'href="/planline-ui.css"' in response.text
+        assert 'href="/styles.css"' not in response.text
+        assert 'href="/product-shell.css"' not in response.text
+        assert 'href="/planline-studio.css"' not in response.text
         assert "dashboard.css" not in response.text
         assert "settings.css" not in response.text
         assert "ocr-studio.css" not in response.text
@@ -83,8 +86,9 @@ def test_architecture_and_documentation_have_mobile_navigation_controls() -> Non
         assert 'class="nav-menu-toggle"' in response.text
         assert 'id="primaryNavigation"' in response.text
         assert 'href="#mainContent"' in response.text
-        assert 'href="/architecture"' in response.text
         assert 'href="/documentation"' in response.text
+    assert 'href="/architecture"' in documentation.text
+    assert 'href="/architecture"' not in architecture.text
     assert "--docs-anchor-offset" in architecture.text
     assert "ResizeObserver" in architecture.text
 
@@ -129,3 +133,23 @@ def test_documentation_routes_treat_nul_paths_as_not_found(tmp_path) -> None:
 
     response = TestClient(app).get("/docs/%00")
     assert response.status_code == 404
+
+
+def test_live_desktop_routes_serve_shared_workspaces_without_static_preview_shim() -> None:
+    client = TestClient(app)
+    expected = {
+        "/": "dashboard.js",
+        "/drawing": "app.js",
+        "/ocr": "ocr-studio.js",
+        "/settings": "settings.js",
+    }
+    for route, script in expected.items():
+        response = client.get(route)
+        assert response.status_code == 200
+        assert f'src="/{script}" defer></script>' in response.text
+        assert 'src="/preview.js"' not in response.text
+        assert "STATIC DESKTOP PREVIEW" not in response.text
+        assert 'href="/planline-ui.css"' in response.text
+        assert 'href="/styles.css"' not in response.text
+        assert 'href="/product-shell.css"' not in response.text
+        assert 'href="/planline-studio.css"' not in response.text

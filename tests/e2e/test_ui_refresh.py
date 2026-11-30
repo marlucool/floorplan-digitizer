@@ -1,0 +1,668 @@
+from __future__ import annotations
+
+import re
+import socket
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from playwright.sync_api import expect, sync_playwright
+
+from scripts.build_ui_preview import build_preview
+
+
+def _serve_preview(site: Path):
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = int(probe.getsockname()[1])
+    process = subprocess.Popen(
+        [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1", "--directory", str(site)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    url = f"http://127.0.0.1:{port}/"
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError("Static preview server exited before becoming ready.")
+        try:
+            with urllib.request.urlopen(url, timeout=1) as response:
+                if response.status == 200:
+                    return process, url
+        except (OSError, urllib.error.URLError):
+            time.sleep(0.1)
+    process.terminate()
+    raise RuntimeError("Static preview server did not become ready.")
+
+
+def _capture_ui_review(page, filename: str, *, full_page: bool = False) -> None:
+    """Persist rendered Chromium screenshots for visual review in CI."""
+    output = Path("artifacts/ui-review")
+    output.mkdir(parents=True, exist_ok=True)
+    page.screenshot(path=str(output / filename), animations="disabled", full_page=full_page)
+
+
+def _assert_settings_preference_spacing(page) -> None:
+    spacing = page.evaluate("""() => {
+        const heading = document.querySelector("#preferencesTitle");
+        const preference = document.querySelector(".settings-preference:not([hidden])");
+        if (!heading || !preference) return null;
+        return preference.getBoundingClientRect().top - heading.getBoundingClientRect().bottom;
+    }""")
+    assert spacing is not None and spacing >= 10, (
+        f"Settings preference control overlaps its heading (gap={spacing!r}px)."
+    )
+
+
+def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
+    with TemporaryDirectory(prefix="planline-ui-refresh-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 1000}, color_scheme="dark")
+                page.goto(url, wait_until="networkidle")
+                page.evaluate("localStorage.clear()")
+                page.evaluate("""localStorage.setItem("planline-recent-projects-v1", JSON.stringify([
+                    {fileName: "kitchen.planline", sourceName: "Kitchen renovation plan.pdf", openedAt: "2026-11-29T10:30:00.000Z"}
+                ]))""")
+                page.reload(wait_until="networkidle")
+
+                expect(page.locator('link[rel="stylesheet"][href$="planline-ui.css"]')).to_have_count(1)
+                expect(page.locator(".projects-heading")).to_be_visible()
+                expect(page.locator("#dashboardOpenProject")).to_be_visible()
+                expect(page.locator(".dashboard-recents")).to_be_visible()
+                expect(page.locator(".project-start")).to_be_visible()
+                expect(page.get_by_role("heading", name="Create a drawing")).to_be_visible()
+                expect(page.locator(".project-workflow a")).to_have_count(4)
+                expect(page.locator(".project-start-heading .eyebrow")).to_have_count(0)
+                expect(page.locator(".project-start-heading p")).to_have_count(0)
+                expect(page.locator(".project-workflow small")).to_have_count(0)
+                expect(page.locator('.project-workflow a[href="drawing.html#geometryDetails"]')).to_contain_text("Draft walls and rooms")
+                expect(page.locator('link[rel="stylesheet"][href$="product-shell.css"]')).to_have_count(0)
+                expect(page.locator('link[rel="stylesheet"][href$="planline-studio.css"]')).to_have_count(0)
+                expect(page.locator('link[href^="https://fonts.googleapis.com"]')).to_have_count(0)
+                expect(page.locator(".projects-status-row")).to_be_hidden()
+                expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+                expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#10171e")
+                expect(page.get_by_role("link", name="New drawing")).to_have_attribute("href", "drawing.html")
+                expect(page.get_by_role("heading", name="Recent files")).to_be_visible()
+                expect(page.get_by_text("Kitchen renovation plan.pdf")).to_be_visible()
+                recent_open = page.get_by_role("button", name="Locate kitchen.planline to reopen")
+                expect(recent_open).to_be_visible()
+                expect(recent_open).to_be_disabled()
+                clear_history = page.get_by_role("button", name="Clear list")
+                expect(clear_history).to_be_visible()
+                expect(clear_history).to_be_disabled()
+                page.evaluate("window.PlanlineRecentProjects.clear()")
+                page.reload(wait_until="networkidle")
+                empty_recent = page.locator(".recent-projects-empty")
+                expect(empty_recent).to_have_text("No recent files yet.")
+                assert empty_recent.evaluate("(node) => node.getBoundingClientRect().height") <= 100, (
+                    "An empty recent-files state should not dominate the Projects landing page."
+                )
+                handoff = page.evaluate("""async () => {
+                    const source = new File(["sample project payload"], "handoff.planline", {type: "application/json"});
+                    const handoffId = await window.PlanlineRecentProjects.queueFile(source);
+                    const restored = await window.PlanlineRecentProjects.takeQueuedFile(handoffId);
+                    return {handoffId, name: restored?.name, text: await restored?.text()};
+                }""")
+                assert handoff["handoffId"]
+                assert handoff["name"] == "handoff.planline"
+                assert handoff["text"] == "sample project payload"
+                expect(page.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Projects")).to_have_attribute("aria-current", "page")
+
+                background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
+                assert background == "rgb(16, 23, 30)", f"Unexpected dark theme background: {background}"
+                _capture_ui_review(page, "projects-desktop-dark.png")
+
+                page.get_by_role("button", name="Switch to light theme").click()
+                expect(page.locator("html")).to_have_attribute("data-theme", "light")
+                expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#f2f3f1")
+                page.wait_for_function("getComputedStyle(document.body).backgroundColor === 'rgb(242, 243, 241)'")
+                light_background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
+                assert light_background == "rgb(242, 243, 241)", f"Unexpected light theme background: {light_background}"
+                _capture_ui_review(page, "projects-desktop-light.png")
+                expect(page.get_by_role("button", name="Switch to dark theme")).to_be_visible()
+                icon_alignment = page.locator("#themeToggle").evaluate("""button => {
+                    const buttonBox = button.getBoundingClientRect();
+                    const iconBox = button.querySelector("svg").getBoundingClientRect();
+                    return {
+                        width: buttonBox.width,
+                        height: buttonBox.height,
+                        horizontalOffset: Math.abs(buttonBox.left + buttonBox.width / 2 - iconBox.left - iconBox.width / 2),
+                        verticalOffset: Math.abs(buttonBox.top + buttonBox.height / 2 - iconBox.top - iconBox.height / 2)
+                    };
+                }""")
+                assert abs(icon_alignment["width"] - icon_alignment["height"]) < 1
+                assert icon_alignment["horizontalOffset"] <= 1
+                assert icon_alignment["verticalOffset"] <= 1
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
+    with TemporaryDirectory(prefix="planline-ui-mobile-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+                page.goto(url, wait_until="networkidle")
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Dashboard has horizontal overflow."
+                _capture_ui_review(page, "projects-mobile.png")
+
+                menu = page.get_by_role("button", name="Open navigation")
+                expect(menu).to_be_visible()
+                menu.click()
+                expect(page.get_by_role("button", name="Close navigation")).to_have_attribute("aria-expanded", "true")
+                expect(page.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Drawing")).to_be_visible()
+
+                page.goto(url.rstrip("/") + "/drawing.html", wait_until="networkidle")
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Drawing workspace has horizontal overflow."
+                expect(page.locator("#dropzone")).to_be_hidden()
+                expect(page.locator("#previewImage")).to_be_visible()
+                expect(page.locator("#resultStatus")).to_have_text("DETECTION COMPLETE", timeout=15000)
+                _capture_ui_review(page, "drawing-mobile.png")
+                advanced = page.locator("#advancedGeometryTools")
+                expect(advanced).not_to_have_attribute("open", "")
+                page.get_by_text("Scale & geometry tools").click()
+                expect(advanced).to_have_attribute("open", "")
+                expect(page.locator("#calibrationHeading")).to_be_visible()
+                geometry_details = page.locator("#geometryDetails")
+                expect(geometry_details).to_be_visible()
+                expect(geometry_details).to_have_js_property("tagName", "SECTION")
+                expect(page.locator("#drawWallTool")).to_be_visible()
+                expect(page.locator("#drawRoomTool")).to_be_visible()
+                expect(page.locator("#exportDxf")).to_be_visible()
+                expect(page.locator("#manualCalibrationHeading")).to_be_visible()
+                expect(page.locator("#startCalibration")).to_be_visible()
+                expect(page.locator("#calibrationDistance")).to_be_visible()
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                _capture_ui_review(page, "drawing-mobile-geometry-expanded.png", full_page=True)
+
+                page.goto(url.rstrip("/") + "/ocr.html", wait_until="networkidle")
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "OCR Studio has horizontal overflow."
+                expect(page.locator("#ocrStudio")).to_be_visible()
+                ocr_top_gap = page.evaluate("""() => {
+                    const header = document.querySelector(".topbar").getBoundingClientRect();
+                    const hero = document.querySelector(".studio-hero").getBoundingClientRect();
+                    return hero.top - header.bottom;
+                }""")
+                assert 16 <= ocr_top_gap <= 36, f"OCR Studio has excessive mobile top spacing: {ocr_top_gap}px"
+                _capture_ui_review(page, "ocr-mobile.png")
+                _capture_ui_review(page, "ocr-mobile-full.png", full_page=True)
+
+                page.set_viewport_size({"width": 1440, "height": 1000})
+                page.goto(url.rstrip("/") + "/ocr.html", wait_until="networkidle")
+                assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth"), "OCR Studio has horizontal overflow on desktop."
+                _capture_ui_review(page, "ocr-desktop-full.png", full_page=True)
+
+                page.set_viewport_size({"width": 390, "height": 844})
+                page.goto(url.rstrip("/") + "/settings.html", wait_until="networkidle")
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Settings has horizontal overflow."
+                expect(page.get_by_role("heading", name="Settings")).to_be_visible()
+                expect(page.locator('link[rel="stylesheet"][href$="planline-ui.css"]')).to_have_count(1)
+                expect(page.locator("#appearancePreference")).to_be_visible()
+                _assert_settings_preference_spacing(page)
+                # Static Pages must not imply that local services are running.
+                expect(page.locator(".settings-runtime-preference")).to_be_hidden()
+                _capture_ui_review(page, "settings-mobile.png")
+                _capture_ui_review(page, "settings-mobile-full.png", full_page=True)
+
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+
+def test_settings_preferences_are_wired_to_shared_theme_and_runtime_status() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(web_dir)))
+    thread = __import__("threading").Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.route("**/api/health", lambda route: route.fulfill(json={
+                "status": "ok", "version": "0.2.0", "detector_weights_present": True,
+                "ocr_available": True,
+            }))
+            page.route("**/api/updates/check", lambda route: route.fulfill(json={
+                "status": "no_release", "current_version": "0.2.0",
+                "message": "No stable release is published yet.",
+            }))
+            page.goto(f"http://127.0.0.1:{server.server_port}/settings.html", wait_until="networkidle")
+            preference = page.locator("#appearancePreference")
+            expect(preference).to_be_visible()
+            expect(preference).to_have_value("dark")
+            expect(page.locator("#settingsRuntimeStatus")).to_contain_text("Online")
+            preference.select_option("light")
+            expect(page.locator("html")).to_have_attribute("data-theme", "light")
+            expect(page.locator("#themeToggle")).to_have_attribute("aria-label", "Switch to dark theme")
+            page.locator("#themeToggle").click()
+            expect(preference).to_have_value("dark")
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
+
+def test_desktop_uses_persistent_workspace_rail_and_mobile_restores_compact_header() -> None:
+    with TemporaryDirectory(prefix="planline-app-shell-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                desktop = browser.new_page(viewport={"width": 1440, "height": 960})
+                desktop.goto(url, wait_until="networkidle")
+                rail = desktop.locator(".topbar")
+                main = desktop.locator("body[data-page] > main")
+                expect(rail).to_be_visible()
+                expect(desktop.get_by_role("navigation", name="Primary navigation")).to_be_visible()
+                desktop_geometry = rail.evaluate("""node => {
+                    const box = node.getBoundingClientRect();
+                    return {left: box.left, width: box.width, height: box.height,
+                            position: getComputedStyle(node).position};
+                }""")
+                main_geometry = main.evaluate("""node => {
+                    const box = node.getBoundingClientRect();
+                    return {left: box.left, width: box.width,
+                            marginLeft: parseFloat(getComputedStyle(node).marginLeft)};
+                }""")
+                assert desktop_geometry["position"] == "fixed"
+                assert desktop_geometry["left"] == 0
+                assert desktop_geometry["width"] == 248
+                assert desktop_geometry["height"] >= 900
+                assert main_geometry["left"] >= 232
+                assert main_geometry["marginLeft"] == 248
+                expect(desktop.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Drawing", exact=True)).to_be_visible()
+                expect(desktop.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="OCR Studio", exact=True)).to_be_visible()
+
+                mobile = browser.new_page(viewport={"width": 390, "height": 844})
+                mobile.goto(url, wait_until="networkidle")
+                expect(mobile.locator(".topbar")).to_be_visible()
+                expect(mobile.locator(".nav-menu-toggle")).to_be_visible()
+                expect(mobile.get_by_role("navigation", name="Primary navigation")).to_be_hidden()
+                assert mobile.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+                mobile.locator(".nav-menu-toggle").click()
+                expect(mobile.get_by_role("navigation", name="Primary navigation")).to_be_visible()
+                assert mobile.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+
+def test_projects_workflow_links_open_the_matching_drawing_controls() -> None:
+    with TemporaryDirectory(prefix="planline-projects-workflow-handoff-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 960})
+                steps = (
+                    ("sourceDrawing", "upload"),
+                    ("analyzeButton", "analyse"),
+                    ("dimensionTextReview", "review"),
+                    ("geometryDetails", "draw"),
+                )
+                for target_id, workflow_stage in steps:
+                    page.goto(url, wait_until="networkidle")
+                    page.locator(f'.project-workflow a[href="drawing.html#{target_id}"]').click()
+                    expect(page).to_have_url(re.compile(fr"/drawing\.html#{target_id}$"))
+                    page.wait_for_function(
+                        "() => document.querySelector('#resultStatus')?.textContent === 'DETECTION COMPLETE'",
+                        timeout=15000,
+                    )
+                    expect(page.locator(f"#{target_id}")).to_be_visible()
+                    # The requested step stays selected while the static sample finishes loading.
+                    expect(page.locator(f'.workflow-step[data-step="{workflow_stage}"]')).to_have_attribute(
+                        "aria-current", "step"
+                    )
+                    if workflow_stage == "draw":
+                        expect(page.locator('.workflow-step[data-step="review"] .workflow-step-state')).to_have_text("Earlier")
+                        expect(page.locator('.workflow-step[data-step="review"] .workflow-step-state')).not_to_have_text("Done")
+                    if target_id == "geometryDetails":
+                        expect(page.locator("#advancedGeometryTools")).to_have_attribute("open", "")
+                        for control in ("#drawWallTool", "#drawRoomTool", "#exportDxf", "#startCalibration", "#calibrationDistance"):
+                            expect(page.locator(control)).to_be_visible()
+                        assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+                        _capture_ui_review(page, "projects-deep-linked-geometry.png", full_page=True)
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+def test_detection_review_stays_inside_the_drawing_workbench() -> None:
+    with TemporaryDirectory(prefix="planline-drawing-review-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 1000})
+                page.goto(url.rstrip("/") + "/drawing.html", wait_until="networkidle")
+                review = page.locator("#candidateReview")
+                canvas = page.locator("#canvasWrap")
+                expect(review).to_be_visible()
+                expect(canvas).to_be_visible()
+                assert review.locator("xpath=..").get_attribute("class") == "drawing-panel"
+                assert canvas.evaluate("(node) => node.compareDocumentPosition(document.querySelector('#candidateReview')) & Node.DOCUMENT_POSITION_FOLLOWING")
+                sidebar = page.locator(".workspace > .sidebar")
+                expect(sidebar).to_be_visible()
+                sidebar_metrics = sidebar.evaluate("""node => {
+                    const style = getComputedStyle(node);
+                    return {
+                        position: style.position,
+                        maxHeight: style.maxHeight,
+                        overflowY: style.overflowY,
+                        clientHeight: node.clientHeight,
+                        scrollHeight: node.scrollHeight
+                    };
+                }""")
+                assert sidebar_metrics["position"] == "static", sidebar_metrics
+                assert sidebar_metrics["maxHeight"] == "none", sidebar_metrics
+                assert sidebar_metrics["overflowY"] == "visible", sidebar_metrics
+                advanced_is_outside_sidebar = page.locator("#advancedGeometryTools").evaluate(
+                    "node => !node.closest('.sidebar')"
+                )
+                assert advanced_is_outside_sidebar
+
+                # The geometry step reveals the complete toolset from its single parent disclosure.
+                page.locator('.workflow-step[data-step="draw"]').click()
+                expect(page.locator("#advancedGeometryTools")).to_have_attribute("open", "")
+                expect(page.locator("#geometryDetails")).to_be_visible()
+                expect(page.locator("#geometryDetails")).to_have_js_property("tagName", "SECTION")
+                expect(page.locator("#drawWallTool")).to_be_visible()
+                expect(page.locator("#drawRoomTool")).to_be_visible()
+                expect(page.locator("#exportDxf")).to_be_visible()
+                expect(page.locator("#manualCalibrationHeading")).to_be_visible()
+                expect(page.locator("#startCalibration")).to_be_visible()
+                expect(page.locator("#calibrationDistance")).to_be_visible()
+                expect(page.locator(".workflow-guide-hint")).to_have_count(0)
+
+                image_options = page.locator("#sourceDrawing details.advanced-options")
+                image_options.locator("summary").click()
+                for control in ("#confidenceThreshold", "#brightnessControl", "#contrastControl"):
+                    expect(page.locator(control)).to_be_visible()
+
+                pipeline = page.locator("#sourceDrawing details.pipeline-details")
+                pipeline.locator("summary").click()
+                expect(pipeline.locator(".pipeline li")).to_have_count(5)
+
+                chain = page.locator("#chainChecker")
+                chain.locator("summary").click()
+                for control in ("#overallValue", "#chainUnit", "#chainTolerance", "#checkChain"):
+                    expect(page.locator(control)).to_be_visible()
+
+                network = page.locator("#dimensionNetworkDetails")
+                network.locator(":scope > summary").click()
+                for control in ("#dimensionGraphNodes", "#dimensionGraphTolerance", "#addDimensionConstraint", "#solveDimensionNetwork"):
+                    expect(page.locator(control)).to_be_visible()
+
+                advanced_width = page.locator("#advancedGeometryTools").evaluate("node => node.getBoundingClientRect().width")
+                main_width = page.locator("main").evaluate("node => node.getBoundingClientRect().width")
+                assert advanced_width >= main_width * 0.85, (advanced_width, main_width)
+                assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+                _capture_ui_review(page, "drawing-desktop-geometry-expanded.png", full_page=True)
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+
+
+
+def test_settings_section_navigation_works_on_desktop_and_mobile() -> None:
+    with TemporaryDirectory(prefix="planline-settings-nav-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 960})
+                page.goto(url.rstrip("/") + "/settings.html", wait_until="networkidle")
+                _assert_settings_preference_spacing(page)
+                _capture_ui_review(page, "settings-desktop-full.png", full_page=True)
+                nav = page.get_by_role("navigation", name="Settings sections")
+                expect(nav).to_be_visible()
+                expect(nav.get_by_role("link", name="General")).to_be_visible()
+                expect(nav.get_by_role("link", name="Appearance")).to_be_visible()
+                expect(nav.get_by_role("link", name="Updates")).to_be_visible()
+                expect(nav.get_by_role("link", name="Workspaces")).to_be_visible()
+
+                nav.get_by_role("link", name="Updates").click()
+                expect(page).to_have_url(re.compile(r"#updateSettings$"))
+                expect(page.locator("#updateSettings")).to_be_visible()
+                expect(nav.get_by_role("link", name="Updates")).to_have_attribute("aria-current", "location")
+
+                page.set_viewport_size({"width": 390, "height": 844})
+                nav.get_by_role("link", name="Appearance").click()
+                expect(page).to_have_url(re.compile(r"#appearanceSettings$"))
+                expect(nav.get_by_role("link", name="Appearance")).to_have_attribute("aria-current", "location")
+                header_bottom = page.locator(".topbar").evaluate("node => node.getBoundingClientRect().bottom")
+                nav_top = nav.evaluate("node => node.getBoundingClientRect().top")
+                assert nav_top >= header_bottom, "The sticky Settings index must sit below the mobile app header."
+
+                for width in (320, 360, 390, 520, 760, 900, 1280, 1440):
+                    page.set_viewport_size({"width": width, "height": 900})
+                    assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth"), (
+                        f"Settings navigation creates page-level horizontal overflow at {width}px"
+                    )
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+
+def test_mobile_drawing_places_canvas_before_advanced_tools() -> None:
+    with TemporaryDirectory(prefix="planline-mobile-canvas-flow-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                page.goto(url.rstrip("/") + "/drawing.html", wait_until="networkidle")
+                positions = page.evaluate("""() => {
+                    const top = selector => {
+                        const node = document.querySelector(selector);
+                        return node ? node.getBoundingClientRect().top + window.scrollY : null;
+                    };
+                    return {
+                        openProject: top("#openProject"),
+                        analyse: top("#analyzeButton"),
+                        canvas: top("#canvasWrap"),
+                        review: top("#candidateReview"),
+                        imageOptions: top("details.advanced-options"),
+                        geometryOptions: top("details.advanced-workflow-tools")
+                    };
+                }""")
+                assert positions["openProject"] < positions["analyse"]
+                assert positions["analyse"] < positions["canvas"]
+                assert positions["canvas"] < positions["review"]
+                assert positions["review"] < positions["imageOptions"]
+                assert positions["imageOptions"] < positions["geometryOptions"]
+                assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+
+                page.evaluate("""() => {
+                    const toolbar = document.querySelector(".drawing-toolbar");
+                    window.scrollTo(0, window.scrollY + toolbar.getBoundingClientRect().top + 160);
+                }""")
+                page.wait_for_timeout(80)
+                toolbar_top = page.locator(".drawing-toolbar").evaluate("node => node.getBoundingClientRect().top")
+                assert abs(toolbar_top - 62) <= 2
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+
+
+def test_drawing_toolbar_keeps_save_visible_and_canvas_is_primary() -> None:
+    with TemporaryDirectory(prefix="planline-canvas-first-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 960})
+                page.goto(url.rstrip("/") + "/drawing.html", wait_until="networkidle")
+                toolbar = page.locator(".drawing-toolbar")
+                save = toolbar.locator("#saveProject")
+                expect(save).to_be_visible()
+                expect(save).to_be_disabled()
+                canvas = page.locator("#canvasWrap")
+                expect(canvas).to_be_visible()
+                geometry = canvas.evaluate("""node => {
+                    const box = node.getBoundingClientRect();
+                    const image = document.querySelector('#previewImage').getBoundingClientRect();
+                    return {height: box.height, imageVisible: image.width > 0 && image.height > 0};
+                }""")
+                assert geometry["height"] >= 430
+                assert geometry["imageVisible"] is True
+                assert page.locator("#saveProject").evaluate("node => node.closest('.review-toolbar') === null")
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+
+
+def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
+    with TemporaryDirectory(prefix="planline-documentation-shell-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 960})
+                for route, content_selector in [
+                    ("/documentation/index.html", ".documentation-hub"),
+                    ("/architecture.html", ".architecture-shell"),
+                ]:
+                    page.goto(url.rstrip("/") + route, wait_until="networkidle")
+                    _capture_ui_review(page, "documentation-desktop.png" if route == "/documentation/index.html" else "architecture-desktop.png")
+                    rail = page.locator(".topbar")
+                    expect(rail).to_be_visible()
+                    geometry = rail.evaluate("""node => {
+                        const box = node.getBoundingClientRect();
+                        return {width: box.width, position: getComputedStyle(node).position};
+                    }""")
+                    assert geometry["width"] == 248
+                    assert geometry["position"] == "fixed"
+                    expect(page.locator(content_selector)).to_be_visible()
+                    expect(page.get_by_role("status", name="Static preview notice")).to_be_visible()
+                    if route == "/documentation/index.html":
+                        assert page.locator(".documentation-hub").evaluate(
+                            "node => parseFloat(getComputedStyle(node).marginLeft)"
+                        ) == 248
+                        assert page.locator("body").get_attribute("data-page") == "documentation"
+                        hub_search = page.locator("#documentationSearch")
+                        hub_search.fill("no-such-document")
+                        expect(page.locator("#documentationEmptyState")).to_be_visible()
+                        page.locator("#documentationSearchClear").click()
+                        expect(page.locator("#documentationEmptyState")).to_be_hidden()
+                        assert hub_search.input_value() == ""
+                    else:
+                        assert page.locator(".architecture-shell").evaluate(
+                            "node => parseFloat(getComputedStyle(node).marginLeft)"
+                        ) == 248
+                        assert page.locator("body").get_attribute("data-page") == "architecture"
+                    assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+
+                article_url = url.rstrip("/") + "/documentation/PLANLINE_ARCHITECTURE.md.html"
+                page.goto(article_url, wait_until="networkidle")
+                expect(page.locator(".documentation-sidebar")).to_be_visible()
+                expect(page.locator(".documentation-article")).to_be_visible()
+                expect(page.locator(".documentation-article-heading h1")).to_have_count(1)
+                expect(page.locator(".documentation-prose > h1")).to_have_count(0)
+                expect(page.locator("#documentationSidebarSearch")).to_be_visible()
+                assert page.locator(".documentation-sidebar").evaluate(
+                    "node => parseFloat(getComputedStyle(node).top)"
+                ) <= 100
+                assert page.locator("body").get_attribute("data-page") == "documentation"
+                reader_styles = page.locator(".documentation-article").evaluate("""node => {
+                    const style = getComputedStyle(node);
+                    const prose = getComputedStyle(document.querySelector(".documentation-prose"));
+                    const stylesheet = [...document.styleSheets].some(sheet =>
+                        sheet.href && new URL(sheet.href).pathname.endsWith("/planline-ui.css")
+                    );
+                    return {
+                        background: style.backgroundColor,
+                        border: style.borderTopWidth,
+                        padding: style.padding,
+                        fontSize: parseFloat(prose.fontSize),
+                        lineHeight: prose.lineHeight,
+                        stylesheet
+                    };
+                }""")
+                assert reader_styles["stylesheet"], "The generated document reader did not load the canonical stylesheet"
+                assert reader_styles["background"] not in {"transparent", "rgba(0, 0, 0, 0)"}
+                assert reader_styles["border"] != "0px"
+                assert reader_styles["padding"] != "0px"
+                assert reader_styles["fontSize"] >= 15
+                first_section = page.locator(".documentation-prose > h2").first
+                first_section_style = first_section.evaluate("""node => {
+                    const style = getComputedStyle(node);
+                    return {
+                        marginTop: style.marginTop,
+                        paddingTop: style.paddingTop,
+                        borderTopWidth: style.borderTopWidth
+                    };
+                }""")
+                assert first_section_style == {
+                    "marginTop": "0px",
+                    "paddingTop": "0px",
+                    "borderTopWidth": "0px",
+                }
+                _capture_ui_review(page, "documentation-article-desktop.png")
+
+                # The file index can be narrowed without losing the active reader or its section links.
+                search = page.locator("#documentationSidebarSearch")
+                search.fill("desktop application")
+                expect(page.locator("#documentationFileList .documentation-file:visible")).to_have_count(1)
+                search.fill("no-such-document")
+                expect(page.locator("#documentationSidebarEmpty")).to_be_visible()
+                search.fill("")
+                expect(page.locator("#documentationSidebarEmpty")).to_be_hidden()
+                search.evaluate("node => node.blur()")
+                page.keyboard.press("/")
+                assert search.evaluate("node => document.activeElement === node")
+                page.keyboard.press("Escape")
+                assert search.input_value() == ""
+
+                # The article layout, local stylesheet and navigation remain intact on a phone.
+                page.set_viewport_size({"width": 390, "height": 844})
+                page.goto(article_url, wait_until="networkidle")
+                expect(page.locator(".documentation-article")).to_be_visible()
+                expect(page.locator("#documentationSidebarSearch")).to_be_visible()
+                _capture_ui_review(page, "documentation-article-mobile.png")
+                assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)

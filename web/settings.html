@@ -3,13 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#151c17">
+  <meta name="theme-color" content="#10171e">
   <meta name="description" content="Planline settings: configure the local Planline application and review application preferences.">
   <meta name="color-scheme" content="dark light">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <title>Planline — Settings</title>
 <script>
   try {
@@ -18,7 +15,7 @@
     document.documentElement.dataset.theme = "dark";
   }
 </script>
-    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/planline-ui.css">
   <script src="/theme.js" defer></script>
   <script src="/settings.js" defer></script>
 </head>
@@ -28,21 +25,28 @@
     <a class="brand" href="/" aria-label="Planline dashboard"><img class="brand-mark" src="/icon.svg" alt=""><span>planline<span class="brand-dot">.</span></span></a>
     <div class="top-meta"><span class="local-dot"></span><span>Local desktop app</span><span class="divider">/</span> Settings</div>
     <button class="nav-menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primaryNavigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-    <nav class="top-links" id="primaryNavigation" aria-label="Primary navigation"><a class="repo-link" href="/dashboard">Dashboard</a><a class="repo-link" href="/drawing">Drawing workspace</a><a class="repo-link" href="/ocr">OCR Studio</a><a class="repo-link active" href="/settings" aria-current="page">Settings</a><a class="repo-link" href="/documentation">Documentation</a><a class="repo-link" href="/architecture">Architecture</a><button id="themeToggle" class="toolbar-button theme-toggle" type="button" aria-label="Switch theme" title="Switch theme" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8 8.7 8.7 0 1 0 20.2 15.1Z"/></svg></button></nav>
+    <nav class="top-links" id="primaryNavigation" aria-label="Primary navigation"><a class="repo-link" href="/dashboard">Projects</a><a class="repo-link" href="/drawing">Drawing</a><a class="repo-link" href="/ocr">OCR Studio</a><a class="repo-link active" href="/settings" aria-current="page">Settings</a><a class="repo-link" href="/documentation">Documentation</a><button id="themeToggle" class="toolbar-button theme-toggle" type="button" aria-label="Switch theme" title="Switch theme" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8 8.7 8.7 0 1 0 20.2 15.1Z"/></svg></button></nav>
   </header>
   <main class="settings-main" id="mainContent">
     <section class="settings-intro">
       <p class="eyebrow">PLANLINE / PREFERENCES</p>
       <h1>Settings</h1>
-      <p>Application information, update controls and local preferences.</p>
     </section>
 
-    <section class="settings-card">
+    <div class="settings-layout">
+      <nav class="settings-nav" aria-label="Settings sections">
+        <span class="settings-nav-label">SETTINGS</span>
+        <a href="#applicationSettings">General</a>
+        <a href="#appearanceSettings">Appearance</a>
+        <a href="#updateSettings">Updates</a>
+        <a href="#workspaceSettings">Workspaces</a>
+      </nav>
+      <div class="settings-content">
+    <section class="settings-card" id="applicationSettings" aria-labelledby="aboutPlanlineTitle">
       <div class="settings-card-heading">
-        <div><p class="eyebrow">APPLICATION</p><h2>About Planline</h2></div>
+        <div><p class="eyebrow">APPLICATION</p><h2 id="aboutPlanlineTitle">About Planline</h2></div>
         <span class="settings-version" id="currentVersion">Checking…</span>
       </div>
-      <p class="settings-copy">Planline runs locally on this computer. Your drawings and OCR dataset stay in the local app data directory unless you explicitly export them.</p>
       <div class="settings-meta-grid">
         <div><span>Workspace</span><strong>Local desktop</strong></div>
         <div><span>Update channel</span><strong>Stable GitHub Releases</strong></div>
@@ -50,13 +54,31 @@
       </div>
     </section>
 
-    <section class="settings-card update-card" aria-labelledby="updatesTitle">
+    <section class="settings-card preferences-card" id="appearanceSettings" aria-labelledby="preferencesTitle">
+      <div class="settings-card-heading">
+        <div><p class="eyebrow">PREFERENCES</p><h2 id="preferencesTitle">Application preferences</h2></div>
+      </div>
+      <div class="settings-preferences-grid">
+        <label class="settings-preference">
+          <span><strong>Appearance</strong></span>
+          <select id="appearancePreference" aria-label="Appearance">
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </label>
+        <div class="settings-preference settings-runtime-preference">
+          <span><strong>Local services</strong></span>
+          <span class="settings-runtime-status" id="settingsRuntimeStatus" role="status" aria-live="polite">Checking local services…</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="settings-card update-card" id="updateSettings" aria-labelledby="updatesTitle">
       <div class="settings-card-heading">
         <div><p class="eyebrow">MAINTENANCE</p><h2 id="updatesTitle">Updates</h2></div>
         <span class="update-indicator" id="updateIndicator">Not checked</span>
       </div>
-      <p class="settings-copy">Check your fork's GitHub Releases for a newer stable version. Planline verifies the installer SHA-256 checksum before preparing the update.</p>
-      <label class="auto-check-row"><input id="autoCheckUpdates" type="checkbox" checked> Check for updates automatically when Settings opens</label>
+      <label class="auto-check-row"><input id="autoCheckUpdates" type="checkbox" checked><span>Check for updates automatically when Settings opens</span></label>
       <div class="update-status" id="updateStatus" role="status" aria-live="polite">
         <strong id="updateTitle">Checking update support…</strong>
         <p id="updateMessage">The latest stable release will appear here.</p>
@@ -70,16 +92,19 @@
         <strong>What's in this release</strong>
         <pre id="releaseNotes"></pre>
       </div>
-      <p class="settings-footnote">The updater only accepts Planline-Setup.exe and checksums.txt from this repository's stable releases. Your private Python and CPU/CUDA runtime are preserved during an in-app update.</p>
+      <p class="settings-footnote">Verified downloads · Python runtime preserved.</p>
     </section>
 
-    <section class="settings-card">
-      <div class="settings-card-heading"><div><p class="eyebrow">NAVIGATION</p><h2>Workspaces</h2></div></div>
+    <section class="settings-card" id="workspaceSettings" aria-labelledby="workspaceSettingsTitle">
+      <div class="settings-card-heading"><div><p class="eyebrow">NAVIGATION</p><h2 id="workspaceSettingsTitle">Workspaces</h2></div></div>
       <div class="workspace-links">
-        <a href="/drawing"><strong>Drawing workspace</strong><span>Import plans, inspect detections and review dimension associations ↗</span></a>
-        <a href="/ocr"><strong>OCR Studio</strong><span>Build a verified crop dataset, annotate dimensions and fine-tune later ↗</span></a>
+        <a href="/drawing"><strong>Drawing workspace ↗</strong></a>
+        <a href="/ocr"><strong>OCR Studio ↗</strong></a>
       </div>
     </section>
+
+    </div>
+    </div>
 
     <footer><span>PLANLINE · SETTINGS</span><span><a href="/documentation">Documentation</a> · <a href="https://github.com/marlucool/floorplan-digitizer" target="_blank" rel="noreferrer">Source repository</a></span></footer>
   </main>

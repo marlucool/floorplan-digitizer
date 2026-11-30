@@ -24,6 +24,7 @@ def render_architecture_page(
     )
     article = parser.convert(markdown_source)
     toc = parser.toc or '<p class="architecture-toc-empty">No section links available.</p>'
+    preview_script = f'<script src="{asset_prefix}preview.js" defer></script>' if asset_prefix != "/" else ""
 
     # All URL arguments are fixed by the application or the trusted static-site
     # builder. The Markdown source itself is repository-maintained, not user input.
@@ -33,10 +34,10 @@ def render_architecture_page(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#151c17">
+  <meta name="theme-color" content="#10171e">
   <meta name="description" content="Planline implementation status, technical architecture, research notes and engineering roadmap.">
   <title>Planline — Architecture &amp; roadmap</title>
-  <link rel="stylesheet" href="{asset_prefix}styles.css">
+  <link rel="stylesheet" href="{asset_prefix}planline-ui.css">
   <script>
     (() => {{
       try {{
@@ -48,6 +49,7 @@ def render_architecture_page(
     }})();
   </script>
   <script src="{asset_prefix}theme.js" defer></script>
+  {preview_script}
   <script>
     (() => {{
       const root = document.documentElement;
@@ -65,7 +67,7 @@ def render_architecture_page(
     }})();
   </script>
 </head>
-<body class="architecture-page">
+<body class="architecture-page" data-page="architecture">
   <a class="skip-link" href="#mainContent">Skip to content</a>
   <header class="topbar">
     <a class="brand" href="{home_href}" aria-label="Planline dashboard">
@@ -74,12 +76,11 @@ def render_architecture_page(
     <div class="top-meta"><span class="local-dot"></span><span>TECHNICAL REFERENCE</span></div>
     <button class="nav-menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primaryNavigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <nav class="top-links" id="primaryNavigation" aria-label="Primary navigation">
-      <a class="repo-link" href="{home_href}">Dashboard</a>
-      <a class="repo-link" href="{drawing_href}">Drawing workspace</a>
+      <a class="repo-link" href="{home_href}">Projects</a>
+      <a class="repo-link" href="{drawing_href}">Drawing</a>
       <a class="repo-link" href="{ocr_href}">OCR Studio</a>
       <a class="repo-link" href="{settings_href}">Settings</a>
-      <a class="repo-link" href="{documentation_href}">Documentation</a>
-      <a class="repo-link active" href="{architecture_href}" aria-current="page">Architecture</a>
+      <a class="repo-link active" href="{documentation_href}" aria-current="page">Documentation</a>
       <button id="themeToggle" class="toolbar-button theme-toggle" type="button"
               aria-label="Switch to light theme" title="Switch to light theme" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

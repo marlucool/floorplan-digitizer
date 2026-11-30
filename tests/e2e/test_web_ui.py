@@ -584,7 +584,8 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert page.locator(".dimension-text-item").get_attribute("data-parsed-value-mm") == "4200"
             assert not page.locator(".dimension-text-verified-input").is_checked()
             page.locator("#fitView").click()
-            page.locator(".manual-calibration > summary").click()
+            page.locator("#advancedGeometryTools").evaluate("(node) => { node.open = true; }")
+            assert page.locator("#manualCalibrationHeading").is_visible()
             page.locator("#startCalibration").click()
             page.locator("#previewImage").click(position={"x": 50, "y": 100})
             page.locator("#previewImage").click(position={"x": 350, "y": 100})
@@ -614,7 +615,24 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             page.mouse.down()
             page.mouse.move(image_box["x"] + 70, image_box["y"] + 230, steps=4)
             page.mouse.up()
-            assert "2.686 m" in page.locator("#wallLength").inner_text()
+            wall_measurement = page.evaluate("""() => {
+                const wall = state.geometry.segments.find((item) => item.id === state.geometry.selectedId);
+                const scale = state.calibration.applied?.pixels_per_mm;
+                const label = document.querySelector("#wallLength").textContent;
+                const match = label.match(/^([0-9.]+) m/);
+                const lengthPx = wall ? Math.hypot(wall.end_px.x - wall.start_px.x, wall.end_px.y - wall.start_px.y) : NaN;
+                return {
+                    start: wall?.start_px,
+                    end: wall?.end_px,
+                    displayedMetres: match ? Number(match[1]) : NaN,
+                    calculatedMetres: scale > 0 ? lengthPx / scale / 1000 : NaN
+                };
+            }""")
+            assert abs(wall_measurement["start"]["x"] - 70) < 1
+            assert abs(wall_measurement["start"]["y"] - 230) < 1
+            assert abs(wall_measurement["end"]["x"] - 300) < 1
+            assert abs(wall_measurement["end"]["y"] - 220) < 1
+            assert abs(wall_measurement["displayedMetres"] - wall_measurement["calculatedMetres"]) < 0.0005
             page.locator("#drawWallTool").click()
             page.locator("#previewImage").click(position={"x": 305, "y": 222})
             assert "Snapped to manual-wall-002" in page.locator("#geometryStatus").inner_text()
@@ -648,7 +666,12 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             # endpoint at (50, 50), so drag from its actual snapped position.
             page.mouse.move(room_box["x"] + 50, room_box["y"] + 50)
             page.mouse.down()
-            page.mouse.move(room_box["x"] + 60, room_box["y"] + 45, steps=10)
+            drag_state = page.evaluate("({ mode: state.geometry.mode, selectedRoomId: state.geometry.selectedRoomId, drag: state.geometry.drag })")
+            assert drag_state["drag"] and drag_state["drag"].get("roomId"), f"Room corner drag did not start: {drag_state}"
+            page.mouse.move(room_box["x"] + 80, room_box["y"] + 60, steps=10)
+            moved_during_drag = page.evaluate("state.geometry.rooms[0].vertices_px[0]")
+            assert moved_during_drag["x"] != 50 or moved_during_drag["y"] != 50, f"Room corner did not move while dragging: {moved_during_drag}"
+            # Move clearly outside the 10 px endpoint snap radius.
             page.mouse.up()
             page.wait_for_timeout(100)
             assert "m²" in page.locator("#roomArea").inner_text()
@@ -660,8 +683,8 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             room_polygon = next(line for line in room_svg_text.splitlines() if '<polygon id="manual-room-001"' in line)
             room_points = room_polygon.split('points="', 1)[1].split('"', 1)[0].split()
             moved_x, moved_y = (float(value) for value in room_points[0].split(","))
-            assert abs(moved_x - 60) < 1
-            assert abs(moved_y - 45) < 1
+            assert abs(moved_x - 80) < 1
+            assert abs(moved_y - 60) < 1
 
             with page.expect_download() as dxf_download_info:
                 page.locator("#exportDxf").click()
@@ -721,7 +744,8 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert "Within the selected tolerance" in page.locator("#wallDimensionResult").inner_text()
             assert wall_check_request["dimension_mm"] == "2685"
             assert wall_check_request["pixels_per_mm"] > 0
-            assert abs(wall_check_request["wall_length_px"] - 2685.98) < 0.5
+            expected_wall_length = page.evaluate("() => getSegmentLengthMm(state.geometry.segments.find(item => item.id === state.geometry.selectedId))")
+            assert abs(wall_check_request["wall_length_px"] - expected_wall_length) < 0.001
             assert wall_check_request["pixels_per_mm"] == 1
             assert wall_check_request["tolerance_percent"] == 1
             page.locator(".dataset-capture-details > summary").click()
@@ -855,6 +879,9 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
                 page.locator("#saveProject").click()
             project_download = project_download_info.value
             assert project_download.suggested_filename == "plan.planline"
+            recent_after_save = page.evaluate("JSON.parse(localStorage.getItem('planline-recent-projects-v1') || '[]')")
+            assert recent_after_save[0]["fileName"] == "plan.planline"
+            assert recent_after_save[0]["sourceName"] == "plan.png"
             project_payload = json.loads(Path(project_download.path()).read_text())
             assert project_payload["format"] == "planline-project"
             assert project_payload["format_version"] == 1
@@ -884,8 +911,8 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert len(project_payload["geometry"]) == 1
             assert len(project_payload["rooms"]) == 1
             assert project_payload["rooms"][0]["id"] == "manual-room-001"
-            assert abs(project_payload["rooms"][0]["vertices_px"][0]["x"] - 60) < 1
-            assert abs(project_payload["rooms"][0]["vertices_px"][0]["y"] - 45) < 1
+            assert abs(project_payload["rooms"][0]["vertices_px"][0]["x"] - 80) < 1
+            assert abs(project_payload["rooms"][0]["vertices_px"][0]["y"] - 60) < 1
             assert project_payload["geometry"][0]["id"] == "manual-wall-002"
             assert project_payload["geometry"][0]["start_px"] == {"x": 70, "y": 230}
             project_schema = json.loads(
@@ -906,6 +933,9 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert page.locator(".dimension-text-style").input_value() == "handwritten"
             assert page.locator(".dimension-text-verified-input").is_checked()
             assert page.locator(".dimension-association-verified-input").is_checked()
+            recent_after_open = page.evaluate("JSON.parse(localStorage.getItem('planline-recent-projects-v1') || '[]')")
+            assert recent_after_open[0]["fileName"] == "restored.planline"
+            assert recent_after_open[0]["sourceName"] == "plan.png"
             assert page.locator(".use-dimension-scale").is_enabled()
             assert page.locator("#calibrationState").inner_text() == "Applied"
             assert page.locator("#fileName").inner_text() == "plan.png"
@@ -935,6 +965,81 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+
+def test_drawing_keyboard_shortcuts_and_typing_guard() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    handler = partial(QuietHandler, directory=str(web_dir))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page()
+            page.route("**/api/health", lambda route: route.fulfill(json={
+                "status": "ok", "detector_weights_present": True,
+                "ocr_available": False, "dimension_association_available": True,
+                "manual_geometry_available": True,
+            }))
+            page.goto(f"http://127.0.0.1:{server.server_port}/")
+            assert page.locator("#dropzone").get_attribute("role") == "button"
+            assert page.locator("#dropzone").get_attribute("tabindex") == "0"
+            assert page.locator("#dropzone").get_attribute("aria-keyshortcuts") == "Enter Space Control+O Meta+O"
+            assert page.locator("#openProject").get_attribute("aria-keyshortcuts") == "Control+Shift+O Meta+Shift+O"
+            assert page.locator("#analyzeButton").get_attribute("aria-keyshortcuts") == "Control+Enter Meta+Enter"
+            assert page.locator("#saveProject").get_attribute("aria-keyshortcuts") == "Control+S Meta+S"
+            page.evaluate("""() => {
+                window.planlineShortcutCalls = [];
+                for (const id of ["fileInput", "openProject", "saveProject"]) {
+                    const control = document.getElementById(id);
+                    control.click = () => window.planlineShortcutCalls.push(id);
+                }
+                document.addEventListener("keydown", event => {
+                    window.planlineLastShortcutPrevented = event.defaultPrevented;
+                });
+            }""")
+
+            page.keyboard.press("Control+o")
+            assert page.evaluate("window.planlineShortcutCalls") == ["fileInput"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+
+            page.keyboard.press("Control+Shift+o")
+            assert page.evaluate("window.planlineShortcutCalls") == ["fileInput", "openProject"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+
+            page.locator("#saveProject").evaluate("(node) => { node.disabled = false; }")
+            page.keyboard.press("Control+s")
+            assert page.evaluate("window.planlineShortcutCalls") == ["fileInput", "openProject", "saveProject"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+
+            page.locator("#detectionSearch").focus()
+            page.keyboard.press("Control+s")
+            assert page.evaluate("window.planlineShortcutCalls") == ["fileInput", "openProject", "saveProject"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is False
+
+            page.locator("body").click(position={"x": 700, "y": 40})
+            page.locator("#analyzeButton").evaluate("(node) => { node.disabled = false; }")
+            page.keyboard.press("Control+Enter")
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+
+            dropzone = page.locator("#dropzone")
+            dropzone.focus()
+            assert page.evaluate("document.activeElement.id === 'dropzone'")
+            page.keyboard.press("Enter")
+            assert page.evaluate("window.planlineShortcutCalls.slice(-1)") == ["fileInput"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+            page.keyboard.press("Space")
+            assert page.evaluate("window.planlineShortcutCalls.slice(-2)") == ["fileInput", "fileInput"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
 
 
 def test_pdf_page_selector_submits_selected_page() -> None:
@@ -1097,13 +1202,13 @@ def test_dashboard_health_indicator_handles_online_and_unavailable_states() -> N
             assert page.locator("#healthDot").is_visible()
             assert page.locator("#healthLabel").inner_text() == "Local services online"
             assert "detector ready" in page.locator("#healthDetails").inner_text()
-            assert page.locator(".health-mark").evaluate("el => getComputedStyle(el).color") == "rgb(109, 154, 110)"
+            assert page.locator(".health-mark").evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(155, 209, 173)"
 
             response_state["payload"]["detector_weights_present"] = False
             page.reload(wait_until="domcontentloaded")
             page.wait_for_function("document.querySelector('#healthTitle')?.textContent === 'Local API is online'")
             assert page.locator("#healthLabel").inner_text() == "Detector model missing"
-            assert page.locator(".health-mark").evaluate("el => getComputedStyle(el).color") == "rgb(192, 138, 56)"
+            assert page.locator(".health-mark").evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(233, 193, 126)"
 
             response_state["status"] = 503
             response_state["payload"] = {"detail": "Test API unavailable"}
@@ -1111,12 +1216,12 @@ def test_dashboard_health_indicator_handles_online_and_unavailable_states() -> N
             page.wait_for_function("document.querySelector('#healthTitle')?.textContent === 'Local API unavailable'")
             assert page.locator("#healthLabel").inner_text() == "API unavailable"
             assert page.locator("#healthDetails").inner_text().startswith("Local API returned HTTP 503")
-            actual_error_color = page.locator(".health-mark").evaluate("el => getComputedStyle(el).color")
+            actual_error_color = page.locator(".health-mark").evaluate("el => getComputedStyle(el).backgroundColor")
             expected_error_color = page.evaluate("""() => {
               const probe = document.createElement("span");
-              probe.style.color = getComputedStyle(document.documentElement).getPropertyValue("--red").trim();
+              probe.style.backgroundColor = getComputedStyle(document.documentElement).getPropertyValue("--app-danger").trim();
               document.body.appendChild(probe);
-              const value = getComputedStyle(probe).color;
+              const value = getComputedStyle(probe).backgroundColor;
               probe.remove();
               return value;
             }""")
@@ -1141,6 +1246,7 @@ def test_ocr_studio_ignores_stale_training_asset_and_dataset_responses() -> None
             page = browser.new_page()
             with page.expect_request(lambda request: "/api/ocr/training-assets?model_variant=mobile" in request.url):
                 page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html", wait_until="domcontentloaded")
+            page.locator("#modelTraining > summary").click()
             page.locator("#modelVariant").select_option("server")
             page.wait_for_function("document.querySelector('#pretrainedPath')?.value === '/models/server'")
 
@@ -1641,6 +1747,7 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
                 assert row.locator(".dimension-wall-span-select").input_value()=="0"
                 row.locator(".dimension-association-verified-input").check()
 
+            page.locator("#advancedGeometryTools").evaluate("(node) => { node.open = true; }")
             assert page.locator("#reconstructWalls").is_enabled()
             page.locator("#reconstructWalls").click()
             page.wait_for_function(

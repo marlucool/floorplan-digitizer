@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import socket
 import subprocess
 import sys
@@ -12,6 +13,49 @@ from tempfile import TemporaryDirectory
 from playwright.sync_api import expect, sync_playwright
 
 from scripts.build_ui_preview import build_preview
+
+
+def _assert_preview_banner_is_the_only_backend_notice(page) -> None:
+    banner = page.locator(".planline-preview-banner")
+    expect(banner).to_have_count(1)
+    expect(banner).to_be_visible()
+    # The one backend explanation belongs at the very top of the document.
+    expect(page.locator("body > .planline-preview-banner:first-child")).to_have_count(1)
+    banner_text = banner.inner_text().lower()
+    assert "no backend" in banner_text
+    visible_text = page.locator("body").inner_text().lower()
+    outside_banner = visible_text.replace(banner_text, "")
+    repeated_notices = (
+        "backend services are disabled",
+        "backend disabled",
+        "backend-free",
+        "backend free",
+        "no backend",
+        "no local backend",
+        "no local services",
+        "disabled in this static preview",
+        "disabled in the static preview",
+        "static ui preview",
+        "static ocr preview",
+        "uploads are disabled in this preview",
+        "static sample · no upload",
+        "local-first processing",
+        "processes drawings locally",
+        "ocr datasets and training jobs are stored",
+        "stored locally under the repository",
+        "multipart uploads may use temporary storage",
+    )
+    for notice in repeated_notices:
+        assert notice not in outside_banner, f"Repeated preview notice outside the banner: {notice}"
+
+
+def _assert_canonical_stylesheet(page) -> None:
+    stylesheets = page.locator('link[rel="stylesheet"]').evaluate_all(
+        "links => links.map(link => new URL(link.href).pathname.split('/').pop())"
+    )
+    assert "planline-ui.css" in stylesheets, f"Canonical stylesheet missing: {stylesheets}"
+    for legacy in ("styles.css", "product-shell.css", "planline-studio.css"):
+        assert legacy not in stylesheets, f"Legacy stylesheet loaded: {legacy}"
 
 
 def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> None:
@@ -72,7 +116,8 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     )
                     page.add_init_script("localStorage.setItem('planline-theme', 'light');")
                     page.goto(url, wait_until="domcontentloaded")
-                    expect(page.locator("h1").first).to_contain_text("Turn a scanned plan")
+                    _assert_canonical_stylesheet(page)
+                    expect(page.locator("h1").first).to_contain_text("Your drawings.")
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                     theme_toggle = page.locator("#themeToggle")
                     expect(theme_toggle).to_be_visible()
@@ -80,46 +125,111 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("html")).to_have_attribute("data-theme", "light")
                     theme_toggle.click()
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
-                    expect(page.locator("#healthTitle")).to_have_text("Static preview")
-                    expect(page.locator("#healthDetails")).to_contain_text("Backend services are disabled")
-                    expect(page.locator("#healthDot")).to_be_visible()
-                    expect(page.locator("#healthLabel")).to_have_text("Static UI preview")
-                    expect(page.locator(".health-mark")).to_have_css("color", "rgb(139, 139, 125)")
+                    _assert_preview_banner_is_the_only_backend_notice(page)
+                    expect(page.locator(".projects-status-row")).to_be_hidden()
+                    assert "preview build" not in page.locator("body").inner_text().lower()
+                    expect(page.locator("#healthDetails")).to_be_hidden()
+                    expect(page.locator("#headerHealthDot")).to_be_hidden()
+                    expect(page.locator("#healthLabel")).to_be_hidden()
+                    expect(page.locator("#healthDot")).to_be_hidden()
+                    expect(page.locator(".projects-local-note")).to_be_hidden()
+                    expect(page.locator(".projects-heading > div > p:last-child")).to_have_text(
+                        "Sample floor plan."
+                    )
+                    expect(page.locator(".project-start")).to_be_visible()
+                    expect(page.get_by_role("heading", name="Create a drawing")).to_be_visible()
+                    expect(page.locator(".project-workflow a")).to_have_count(4)
+                    expect(page.locator(".dashboard-tools")).to_have_count(0)
+                    expect(page.locator(".dashboard-recents-note")).to_have_count(0)
+                    expect(page.locator(".recent-projects-empty")).to_have_text(
+                        "No recent files yet."
+                    )
+                    expect(page.locator(".health-mark")).to_have_css("background-color", "rgb(168, 181, 186)")
                     expect(page.locator("#refreshHealth")).to_be_hidden()
-                    expect(page.locator('.workspace-card.drawing-card[href="drawing.html"]')).to_be_visible()
-                    expect(page.locator('.utility-link[href="ocr.html"]')).to_be_visible()
-                    expect(page.locator('.utility-link[href="settings.html"]')).to_be_visible()
-                    expect(page.locator('.utility-link[href="documentation/index.html"]')).to_be_visible()
+                    expect(page.locator('.projects-actions a.primary-button[href="drawing.html"]')).to_be_visible()
                     expect(page.locator('.top-links a[href="drawing.html"]')).to_be_visible()
+                    expect(page.locator('.top-links a[href="ocr.html"]')).to_be_visible()
+                    expect(page.locator('.top-links a[href="settings.html"]')).to_be_visible()
+                    expect(page.locator('.top-links a[href="documentation/index.html"]')).to_be_visible()
 
                     page.goto(url + "drawing.html", wait_until="domcontentloaded")
+                    _assert_canonical_stylesheet(page)
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                     expect(page.locator("#resultStatus")).to_have_text("DETECTION COMPLETE", timeout=15000)
-                    expect(page.locator("#apiStatus")).to_contain_text("Static UI preview")
+                    expect(page.locator("#dimensionTextReview")).to_be_visible()
+                    expect(page.locator(".limitations")).not_to_have_attribute("open", "")
+                    expect(page.locator("#dimensionTextReview")).to_have_attribute("open", "")
+                    expect(page.locator(".dimension-text-empty strong")).to_have_text(
+                        "No reviewable dimension-text crops were returned."
+                    )
+                    expect(page.locator(".dimension-text-empty p")).to_have_text(
+                        "These sample detections include dimension-value boxes but no OCR-ready text crops. In the installed app, available crops appear here for transcription and line/wall matching."
+                    )
+                    _assert_preview_banner_is_the_only_backend_notice(page)
+                    expect(page.locator("#apiStatus")).to_be_hidden()
+                    expect(page.locator("#apiDot")).to_be_hidden()
+                    expect(page.locator(".privacy-note")).to_be_hidden()
                     expect(page.locator("#detectionList .detection-row")).to_have_count(11)
-                    expect(page.locator("#ocrAssistStatus")).to_contain_text("OCR is disabled")
+                    expect(page.locator("#ocrAssistStatus")).to_have_text("Manual transcription only.")
                     expect(page.locator("#fileInput")).to_be_disabled()
                     expect(page.locator("#saveProject")).to_be_disabled()
                     expect(page.locator("#exportReview")).to_be_disabled()
                     expect(page.locator("#checkChain")).to_be_disabled()
                     expect(page.locator("#reconstructWalls")).to_be_disabled()
                     expect(page.locator("#reconstructionStatus")).to_contain_text("verify horizontal and vertical dimensions")
+                    expect(page.locator('.workflow-step[data-step="draw"]')).to_have_attribute("href", "#geometryDetails")
+                    expect(page.locator(".workflow-guide-hint")).to_have_count(0)
                     page.wait_for_function(
                         "() => { const image = document.querySelector('#previewImage'); return image && image.complete && image.naturalWidth === 1200; }",
                         timeout=10000,
                     )
 
                     page.goto(url + "ocr.html", wait_until="domcontentloaded")
+                    _assert_canonical_stylesheet(page)
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                     expect(page.locator("h1").first).to_be_visible()
-                    expect(page.locator("#apiStatus")).to_contain_text("Static OCR preview")
-                    expect(page.locator("#annotationMessage")).to_contain_text("disabled in this static preview")
+                    _assert_preview_banner_is_the_only_backend_notice(page)
+                    expect(page.locator("#apiStatus")).to_be_hidden()
+                    expect(page.locator("#annotationMessage")).to_be_hidden()
+                    expect(page.locator("#ocrDependencyNote")).to_be_hidden()
+                    expect(page.locator("#gpuAvailabilityNote")).to_be_hidden()
+                    expect(page.locator("#trainingAssetsStatus")).to_be_hidden()
+                    expect(page.locator("#datasetHint")).to_have_text(
+                        "Verified crops grouped by drawing."
+                    )
+                    expect(page.locator("#datasetHint")).to_be_visible()
+                    expect(page.locator(".studio-hero > p")).to_have_count(0)
+                    expect(page.locator(".studio-hero .eyebrow")).to_have_text("OPTIONAL TOOL")
+                    expect(page.locator(".dataset-select-row")).to_be_hidden()
+                    expect(page.locator(".dataset-transfer-details")).to_be_hidden()
+                    expect(page.locator("#datasetStats")).to_be_hidden()
+                    expect(page.locator("#datasetState")).to_have_text("SAMPLE")
+                    expect(page.locator('.studio-workflow a[href="#datasetSetup"] strong')).to_have_text("Dataset")
+                    expect(page.locator("footer span:first-child")).to_have_text("PLANLINE · OCR STUDIO")
+                    expect(page.locator("footer")).not_to_contain_text("data stays in datasets/ocr")
+                    expect(page.locator(".studio-upload small")).to_be_hidden()
+                    expect(page.locator(".studio-upload")).to_have_attribute("aria-disabled", "true")
+                    expect(page.locator(".studio-upload")).to_have_class(re.compile(r"is-preview-disabled"))
+                    expect(page.locator("#trainingReadiness")).to_be_hidden()
+                    expect(page.locator("#labelVerified")).not_to_be_checked()
+                    expect(page.locator("#labelVerified")).to_be_disabled()
+                    expect(page.locator(".verified-label")).to_have_class(re.compile(r"is-preview-disabled"))
+                    assert page.locator(".verified-label").evaluate(
+                        "(el) => getComputedStyle(el).color"
+                    ) != "rgb(74, 101, 75)", "Unloaded OCR sample must not appear verified."
 
                     page.goto(url + "settings.html", wait_until="domcontentloaded")
+                    _assert_canonical_stylesheet(page)
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                     expect(page.locator("h1").first).to_be_visible()
-                    expect(page.locator("#updateTitle")).to_have_text("Updates disabled in static preview")
-                    expect(page.locator("#currentVersion")).to_have_text("Unavailable in preview")
+                    _assert_preview_banner_is_the_only_backend_notice(page)
+                    expect(page.locator("#updateStatus")).to_be_hidden()
+                    expect(page.locator("#updateIndicator")).to_be_hidden()
+                    expect(page.locator("#currentVersion")).to_be_hidden()
+                    expect(page.locator(".settings-runtime-preference")).to_be_hidden()
+                    expect(page.locator(".top-meta")).to_be_hidden()
+                    expect(page.locator("#applicationSettings .settings-copy")).to_have_count(0)
+                    expect(page.locator("#applicationSettings .settings-meta-grid")).to_be_visible()
 
                     # Settings content, including release badges and update controls,
                     # must remain inside the viewport on narrow phones and tablets.
@@ -133,18 +243,24 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     # not by typing its URL directly.
                     page.locator('.top-links a[href="documentation/index.html"]').click()
                     expect(page).to_have_url(url + "documentation/index.html")
+                    _assert_canonical_stylesheet(page)
+                    expect(page.locator("body > .planline-preview-banner:first-child")).to_have_count(1)
                     expect(page.locator("h1").first).to_have_text("Documentation.")
                     assert page.locator(".documentation-file").count() > 10
+                    expect(page.locator("#documentationSearch")).to_be_enabled()
                     expect(page.locator('.documentation-file[href="PLANLINE_ARCHITECTURE.md.html"]')).to_be_visible()
                     expect(page.locator('.documentation-file[href="rysunek.png.html"]')).to_be_visible()
 
                     page.goto(url + "documentation/ARCHITECTURE.md.html", wait_until="domcontentloaded")
+                    _assert_canonical_stylesheet(page)
+                    expect(page.locator("body > .planline-preview-banner:first-child")).to_have_count(1)
                     expect(page.locator(".documentation-article-heading h1")).to_contain_text("Planline architecture")
                     expect(page.locator(".documentation-toc")).to_be_visible()
                     architecture_link = page.locator('.documentation-prose a[href="PLANLINE_ARCHITECTURE.md.html"]')
                     expect(architecture_link).to_be_visible()
                     architecture_link.click()
                     expect(page).to_have_url(url + "documentation/PLANLINE_ARCHITECTURE.md.html")
+                    expect(page.locator("body > .planline-preview-banner:first-child")).to_have_count(1)
 
                     # Documentation must use the same responsive navigation as the other pages.
                     page.set_viewport_size({"width": 390, "height": 844})
@@ -153,8 +269,15 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     page.locator(".nav-menu-toggle").click()
                     expect(page.locator("#primaryNavigation")).to_be_visible()
                     expect(page.locator('#primaryNavigation a[aria-current="page"]')).to_have_text("Documentation")
-                    expect(page.locator('#primaryNavigation a[href="../architecture.html"]')).to_be_visible()
-                    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Documentation overflows at 390px"
+                    expect(page.locator('#primaryNavigation a[href="../architecture.html"]')).to_have_count(0)
+                    overflow = page.evaluate("""() => {
+                        const width = window.innerWidth;
+                        return [...document.querySelectorAll("body *")].map((element) => {
+                            const rect = element.getBoundingClientRect();
+                            return {tag: element.tagName, id: element.id, className: typeof element.className === "string" ? element.className : "", left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width)};
+                        }).filter((item) => item.right > width + 1 || item.left < -1).slice(0, 12);
+                    }""")
+                    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), f"Documentation overflows at 390px: {overflow}"
                     page.locator(".nav-menu-toggle").click()
                     expect(page.locator("#primaryNavigation")).to_be_hidden()
 
@@ -197,21 +320,25 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     )
 
 
-                    # Follow the relative Architecture link from a nested documentation page.
-                    page.locator(".nav-menu-toggle").click()
-                    expect(page.locator("#primaryNavigation")).to_be_visible()
-                    page.locator('#primaryNavigation a[href="../architecture.html"]').click()
+                    # Reach the engineering reference through Documentation, not the workspace navigation.
+                    page.locator(".documentation-back").click()
+                    expect(page).to_have_url(url + "documentation/index.html")
+                    architecture_entry = page.locator('.documentation-footer a[href="../architecture.html"]')
+                    expect(architecture_entry).to_be_visible()
+                    architecture_entry.click()
                     expect(page).to_have_url(url + "architecture.html")
+                    expect(page.locator("body > .planline-preview-banner:first-child")).to_have_count(1)
                     expect(page.locator(".architecture-prose")).to_be_visible()
 
-                    # The Architecture workspace must link back into the project documentation.
+                    # The engineering reference links back to Documentation, not a separate nav tab.
                     page.set_viewport_size({"width": 390, "height": 844})
                     expect(page.locator(".nav-menu-toggle")).to_be_visible()
                     expect(page.locator("#primaryNavigation")).to_be_hidden()
                     page.locator(".nav-menu-toggle").click()
                     expect(page.locator("#primaryNavigation")).to_be_visible()
-                    expect(page.locator('#primaryNavigation a[aria-current="page"]')).to_have_text("Architecture")
+                    expect(page.locator('#primaryNavigation a[aria-current="page"]')).to_have_text("Documentation")
                     expect(page.locator('#primaryNavigation a[href="documentation/index.html"]')).to_be_visible()
+                    expect(page.locator('#primaryNavigation a[href="architecture.html"]')).to_have_count(0)
                     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Architecture overflows at 390px"
                     page.locator('#primaryNavigation a[href="documentation/index.html"]').click()
                     expect(page).to_have_url(url + "documentation/index.html")
