@@ -120,39 +120,7 @@ jobs:
             test -s "$destination/documentation/index.html"
             test -s "$destination/documentation/PLANLINE_ARCHITECTURE.md.html"
             # Audit every generated page, including nested documentation, before deploy.
-            python - "$destination" <<'PY'
-            from html.parser import HTMLParser
-            from pathlib import Path
-            import sys
-
-            root = Path(sys.argv[1]).resolve()
-
-            class StylesheetAudit(HTMLParser):
-                def __init__(self, page):
-                    super().__init__()
-                    self.page = page
-
-                def handle_starttag(self, tag, attrs):
-                    if tag != "link":
-                        return
-                    values = dict(attrs)
-                    if values.get("rel") != "stylesheet":
-                        return
-                    href = values.get("href", "")
-                    if not href or "://" in href or href.startswith(("data:", "#")):
-                        return
-                    target = (self.page.parent / href.split("?", 1)[0].split("#", 1)[0]).resolve()
-                    if not target.is_relative_to(root) or not target.is_file():
-                        raise SystemExit(f"{self.page.relative_to(root)}: missing stylesheet {href}")
-
-            pages = sorted(root.rglob("*.html"))
-            if not pages:
-                raise SystemExit("No generated HTML pages were found.")
-            for page in pages:
-                audit = StylesheetAudit(page)
-                audit.feed(page.read_text(encoding="utf-8"))
-            print(f"Verified stylesheet links on {len(pages)} generated pages.")
-            PY
+            python scripts/audit_preview_stylesheets.py "$destination"
             test -s "$destination/preview.js"
             for script in "$destination"/*.js; do
               node --check "$script"
