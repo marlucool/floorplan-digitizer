@@ -4747,9 +4747,13 @@ state.ocrCapabilitiesPromise = loadOcrCapabilities();
 state.dwgCapabilitiesPromise = loadDwgCapability();
 
 
-/* A project selected from Dashboard is handed off through IndexedDB, never localStorage. */
-if (window.PlanlineRecentProjects?.takeQueuedFile) {
-  window.PlanlineRecentProjects.takeQueuedFile().then((file) => {
+/* Dashboard passes a one-time IndexedDB key in the URL; no Web Storage flag is required. */
+const projectHandoffId = new URLSearchParams(window.location.search).get("handoff");
+if (projectHandoffId && window.PlanlineRecentProjects?.takeQueuedFile) {
+  window.PlanlineRecentProjects.takeQueuedFile(projectHandoffId).then((file) => {
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete("handoff");
+    window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
     if (file) openProjectFile(file);
   }).catch((error) => {
     showNotice("Could not open selected project", error.message || "The selected project could not be restored.");
