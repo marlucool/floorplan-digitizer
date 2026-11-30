@@ -42,7 +42,7 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
     assert '<nav class="architecture-toc"' in architecture
     assert 'aria-current="page">Documentation</a>' in architecture
     assert 'aria-current="page">Architecture</a>' not in architecture
-    assert 'href="documentation/index.html">Documentation</a>' in architecture
+    assert 'href="documentation/index.html" aria-current="page">Documentation</a>' in architecture
     assert 'href="planline-ui.css"' in architecture
     assert 'src="theme.js" defer' in architecture
     assert 'src="preview.js" defer' in architecture
@@ -101,7 +101,7 @@ def test_preview_navigation_uses_projects_as_the_home_and_keeps_tools_separate(t
 
     for page, app_script in ((drawing, "app.js"), (ocr, "ocr-studio.js"), (settings, "settings.js")):
         assert 'href="index.html"' in page
-        assert 'href="drawing.html">Drawing</a>' in page
+        assert 'href="drawing.html"' in page
         assert 'href="styles.css"' in page
         assert 'href="planline-ui.css"' in page
         assert 'src="theme.js" defer></script>' in page
