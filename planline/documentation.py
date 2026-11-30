@@ -362,6 +362,19 @@ def render_documentation_index(
         applyFilter();
         input.focus();
       }});
+      document.addEventListener("keydown", event => {{
+        const target = event.target;
+        const typing = target instanceof HTMLElement &&
+          (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+        if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {{
+          event.preventDefault();
+          input.focus();
+        }} else if (event.key === "Escape" && document.activeElement === input) {{
+          input.value = "";
+          applyFilter();
+          input.blur();
+        }}
+      }});
     }})();
   </script>
 """
