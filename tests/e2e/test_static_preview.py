@@ -174,6 +174,10 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#trainingAssetsStatus")).to_be_hidden()
                     expect(page.locator("#datasetHint")).to_be_hidden()
                     expect(page.locator("#datasetState")).to_have_text("SAMPLE")
+                    expect(page.locator("footer span:first-child")).to_have_text(
+                        "PLANLINE · DIMENSION RECOGNITION WORKSPACE"
+                    )
+                    expect(page.locator("footer")).not_to_contain_text("data stays in datasets/ocr")
                     expect(page.locator(".studio-upload small")).to_be_hidden()
 
                     page.goto(url + "settings.html", wait_until="domcontentloaded")
@@ -184,6 +188,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#updateIndicator")).to_be_hidden()
                     expect(page.locator("#currentVersion")).to_be_hidden()
                     expect(page.locator(".settings-runtime-preference")).to_be_hidden()
+                    expect(page.locator(".top-meta")).to_be_hidden()
                     expect(page.locator("#applicationSettings .settings-copy")).to_have_text(
                         "Planline is a desktop-first workspace for reviewing floor plans and preparing 2D geometry."
                     )
