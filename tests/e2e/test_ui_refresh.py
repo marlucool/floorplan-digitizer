@@ -110,9 +110,9 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 )
                 handoff = page.evaluate("""async () => {
                     const source = new File(["sample project payload"], "handoff.planline", {type: "application/json"});
-                    const handoffId = window.PlanlineRecentProjects.queueFile(source);
-                    const restored = window.PlanlineRecentProjects.takeQueuedFile(handoffId);
-                    return {handoffId, name: restored?.name, text: restored?.text()};
+                    const handoffId = await window.PlanlineRecentProjects.queueFile(source);
+                    const restored = await window.PlanlineRecentProjects.takeQueuedFile(handoffId);
+                    return {handoffId, name: restored?.name, text: await restored?.text()};
                 }""")
                 assert handoff["handoffId"]
                 assert handoff["name"] == "handoff.planline"
