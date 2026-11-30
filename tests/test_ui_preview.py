@@ -169,6 +169,8 @@ def test_static_preview_discloses_disabled_operations_and_live_app_omits_preview
     assert "GitHub Pages preview" in preview_script
     assert "no backend" in preview_script
     assert "no local backend is connected here" not in preview_script
+    assert 'control.id === "documentationSearchClear"' in preview_script
+    assert 'control.id === "documentationSidebarSearch"' in preview_script
     assert 'dataset.planlinePreview = "true"' in preview_script
     assert "html[data-planline-preview=\"true\"]" in stylesheet
     assert ".planline-preview-banner" in stylesheet
