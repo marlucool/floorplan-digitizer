@@ -364,6 +364,16 @@ internal sealed class SetupForm : Form
     private const string PaddleGpuIndex = "https://www.paddlepaddle.org.cn/packages/stable/cu126/";
     private const string PaddleCpuIndex = "https://www.paddlepaddle.org.cn/packages/stable/cpu/";
 
+    // Paddle and PyTorch ship different Intel OpenMP DLL builds with the same
+    // filename (libiomp5md.dll). Importing Paddle first can leave its older DLL
+    // loaded, causing PyTorch to fail while loading shm.dll with WinError 127.
+    // Initialise PyTorch before importing Paddle or PaddleOCR in every probe.
+    private const string DependencyImportProbe =
+        "import torch, cv2, fastapi, paddle, paddleocr, webview, ultralytics; ";
+    private const string PaddleOcrRuntimeProbe =
+        "import torch, paddle, paddleocr; paddle.utils.run_check(); " +
+        "print('PADDLE_OCR_READY=' + paddle.__version__)";
+
     private static readonly HttpClient Http = new(new HttpClientHandler
     {
         AllowAutoRedirect = true,
@@ -741,6 +751,16 @@ internal sealed class SetupForm : Form
 
         try
         {
+            Assert(
+                DependencyImportProbe.StartsWith("import torch,", StringComparison.Ordinal) &&
+                DependencyImportProbe.IndexOf("paddle", StringComparison.Ordinal) > 0,
+                "The dependency probe must initialise PyTorch before Paddle/PaddleOCR."
+            );
+            Assert(
+                PaddleOcrRuntimeProbe.StartsWith("import torch, paddle, paddleocr;", StringComparison.Ordinal),
+                "The PaddleOCR verification must initialise PyTorch before Paddle."
+            );
+
             // Pending upgrade: both previous folders must be restored.
             string pending = Path.Combine(root, "pending");
             Directory.CreateDirectory(pending);
@@ -1193,7 +1213,7 @@ internal sealed class SetupForm : Form
                 new[]
                 {
                     "-c",
-                    "import cv2, fastapi, paddle, paddleocr, torch, webview, ultralytics; " +
+                    DependencyImportProbe +
                     "print('Planline dependencies ready; torch=' + torch.__version__ + '; paddle=' + paddle.__version__)",
                 },
                 appDirectory
@@ -1407,11 +1427,9 @@ internal sealed class SetupForm : Form
     {
         try
         {
-            string probe = requireCuda
-                ? "import cv2, fastapi, paddle, paddleocr, torch, webview, ultralytics; " +
-                  "assert torch.cuda.is_available(), 'CUDA runtime unavailable'; print('PLANLINE_DEPENDENCIES_READY')"
-                : "import cv2, fastapi, paddle, paddleocr, torch, webview, ultralytics; " +
-                  "print('PLANLINE_DEPENDENCIES_READY')";
+            string probe = DependencyImportProbe + (requireCuda
+                ? "assert torch.cuda.is_available(), 'CUDA runtime unavailable'; print('PLANLINE_DEPENDENCIES_READY')"
+                : "print('PLANLINE_DEPENDENCIES_READY')");
             string result = await RunProcessAsync(python, new[] { "-c", probe }, appDirectory);
             if (!result.Contains("PLANLINE_DEPENDENCIES_READY", StringComparison.Ordinal)) return false;
             await RunProcessAsync(python, new[] { "-m", "pip", "check" }, appDirectory);
@@ -1577,8 +1595,7 @@ internal sealed class SetupForm : Form
             new[]
             {
                 "-c",
-                "import paddle, paddleocr; paddle.utils.run_check(); " +
-                "print('PADDLE_OCR_READY=' + paddle.__version__)",
+                PaddleOcrRuntimeProbe",
             },
             appDirectory
         );
