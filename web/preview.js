@@ -77,7 +77,8 @@ document.documentElement.dataset.planlinePreview = "true";
     const drawingPage = Boolean(document.querySelector("#fileInput"));
     if (!drawingPage) {
       document.querySelectorAll("input, select, textarea, button").forEach((control) => {
-        if (control.id === "themeToggle" || control.id === "refreshHealth" ||\n            control.id === "documentationSearch" ||
+        if (control.id === "themeToggle" || control.id === "refreshHealth" ||
+            control.id === "documentationSearch" ||
             control.classList.contains("nav-menu-toggle") ||
             control.classList.contains("view-nav-button")) return;
         control.disabled = true;
