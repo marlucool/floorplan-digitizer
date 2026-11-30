@@ -173,6 +173,12 @@ def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
                 page.goto(url.rstrip("/") + "/ocr.html", wait_until="networkidle")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "OCR Studio has horizontal overflow."
                 expect(page.locator("#ocrStudio")).to_be_visible()
+                ocr_top_gap = page.evaluate("""() => {
+                    const header = document.querySelector(".topbar").getBoundingClientRect();
+                    const hero = document.querySelector(".studio-hero").getBoundingClientRect();
+                    return hero.top - header.bottom;
+                }""")
+                assert 16 <= ocr_top_gap <= 36, f"OCR Studio has excessive mobile top spacing: {ocr_top_gap}px"
                 _capture_ui_review(page, "ocr-mobile.png")
 
                 page.goto(url.rstrip("/") + "/settings.html", wait_until="networkidle")
