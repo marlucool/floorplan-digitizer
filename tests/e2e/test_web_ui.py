@@ -966,6 +966,65 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
         thread.join(timeout=2)
 
 
+
+def test_drawing_keyboard_shortcuts_and_typing_guard() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    handler = partial(QuietHandler, directory=str(web_dir))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page()
+            page.route("**/api/health", lambda route: route.fulfill(json={
+                "status": "ok", "detector_weights_present": True,
+                "ocr_available": False, "dimension_association_available": True,
+                "manual_geometry_available": True,
+            }))
+            page.goto(f"http://127.0.0.1:{server.server_port}/")
+            page.evaluate("""() => {
+                window.planlineShortcutCalls = [];
+                for (const id of ["fileInput", "openProject", "saveProject"]) {
+                    const control = document.getElementById(id);
+                    control.click = () => window.planlineShortcutCalls.push(id);
+                }
+                document.addEventListener("keydown", event => {
+                    window.planlineLastShortcutPrevented = event.defaultPrevented;
+                }, true);
+            }""")
+
+            page.keyboard.press("Control+o")
+            assert page.evaluate("window.planlineShortcutCalls") == ["fileInput"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+
+            page.keyboard.press("Control+Shift+o")
+            assert page.evaluate("window.planlineShortcutCalls") == ["fileInput", "openProject"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+
+            page.locator("#saveProject").evaluate("(node) => { node.disabled = false; }")
+            page.keyboard.press("Control+s")
+            assert page.evaluate("window.planlineShortcutCalls") == ["fileInput", "openProject", "saveProject"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+
+            page.locator("#detectionSearch").focus()
+            page.keyboard.press("Control+s")
+            assert page.evaluate("window.planlineShortcutCalls") == ["fileInput", "openProject", "saveProject"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is False
+
+            page.locator("body").click(position={"x": 700, "y": 40})
+            page.locator("#analyzeButton").evaluate("(node) => { node.disabled = false; }")
+            page.keyboard.press("Control+Enter")
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+
+
 def test_pdf_page_selector_submits_selected_page() -> None:
     web_dir = Path(__file__).resolve().parents[2] / "web"
     handler = partial(QuietHandler, directory=str(web_dir))
