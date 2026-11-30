@@ -375,7 +375,10 @@ def test_detection_review_stays_inside_the_drawing_workbench() -> None:
                 assert sidebar_metrics["position"] == "static", sidebar_metrics
                 assert sidebar_metrics["maxHeight"] == "none", sidebar_metrics
                 assert sidebar_metrics["overflowY"] == "visible", sidebar_metrics
-                assert sidebar_metrics["scrollHeight"] <= sidebar_metrics["clientHeight"] + 1, sidebar_metrics
+                advanced_is_outside_sidebar = page.locator("#advancedGeometryTools").evaluate(
+                    "node => !node.closest('.sidebar')"
+                )
+                assert advanced_is_outside_sidebar
 
                 # The geometry step reveals the complete toolset from its single parent disclosure.
                 page.locator('.workflow-step[data-step="draw"]').click()
@@ -389,8 +392,9 @@ def test_detection_review_stays_inside_the_drawing_workbench() -> None:
                 expect(page.locator("#startCalibration")).to_be_visible()
                 expect(page.locator("#calibrationDistance")).to_be_visible()
                 expect(page.locator(".workflow-guide-hint")).to_contain_text("Select any step")
-                expanded_metrics = sidebar.evaluate("node => ({clientHeight: node.clientHeight, scrollHeight: node.scrollHeight})")
-                assert expanded_metrics["scrollHeight"] <= expanded_metrics["clientHeight"] + 1, expanded_metrics
+                advanced_width = page.locator("#advancedGeometryTools").evaluate("node => node.getBoundingClientRect().width")
+                main_width = page.locator("main").evaluate("node => node.getBoundingClientRect().width")
+                assert advanced_width >= main_width * 0.85, (advanced_width, main_width)
                 assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
                 _capture_ui_review(page, "drawing-desktop-geometry-expanded.png", full_page=True)
                 browser.close()
