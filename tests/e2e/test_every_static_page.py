@@ -1,0 +1,147 @@
+"""Browser-check every generated HTML page in the static Planline preview."""
+from __future__ import annotations
+
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from playwright.sync_api import sync_playwright
+
+from scripts.build_ui_preview import build_preview
+
+
+def test_every_generated_page_loads_all_stylesheets_and_renders_styled_content() -> None:
+    """Catch missing CSS, broken relative asset paths, and browser errors on any page."""
+    with TemporaryDirectory(prefix="planline-all-pages-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        pages = sorted(site.rglob("*.html"))
+        assert pages, "The static preview did not generate any HTML pages."
+
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = int(probe.getsockname()[1])
+
+        server = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "http.server",
+                str(port),
+                "--bind",
+                "127.0.0.1",
+                "--directory",
+                str(site),
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            base_url = f"http://127.0.0.1:{port}/"
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                if server.poll() is not None:
+                    raise RuntimeError("Static preview server exited before becoming ready.")
+                try:
+                    with urllib.request.urlopen(base_url, timeout=1) as response:
+                        if response.status == 200:
+                            break
+                except (OSError, urllib.error.URLError):
+                    time.sleep(0.1)
+            else:
+                raise RuntimeError("Static preview server did not become ready.")
+
+            failures: list[str] = []
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                try:
+                    page = browser.new_page(viewport={"width": 1440, "height": 1000})
+                    page.on("pageerror", lambda error: failures.append(f"JavaScript error: {error}"))
+
+                    for html_file in pages:
+                        relative_path = html_file.relative_to(site).as_posix()
+                        page_failures: list[str] = []
+                        page.on(
+                            "requestfailed",
+                            lambda request, errors=page_failures: errors.append(
+                                f"request failed: {request.url} ({request.failure})"
+                            ),
+                        )
+                        page.on(
+                            "response",
+                            lambda response, errors=page_failures: errors.append(
+                                f"HTTP {response.status}: {response.url}"
+                            )
+                            if response.status >= 400 and response.url.startswith(base_url)
+                            else None,
+                        )
+
+                        response = page.goto(base_url + relative_path, wait_until="networkidle")
+                        if response is None or not response.ok:
+                            page_failures.append(f"page did not return HTTP 2xx: {relative_path}")
+
+                        # Wait for stylesheets to finish loading before checking computed styles.
+                        page.wait_for_function(
+                            """() => [...document.querySelectorAll('link[rel="stylesheet"]')]
+                              .every(link => link.sheet && link.sheet.cssRules.length > 0)""",
+                            timeout=10000,
+                        )
+
+                        stylesheet_state = page.locator('link[rel="stylesheet"]').evaluate_all(
+                            """links => links.map(link => ({
+                              href: link.href,
+                              loaded: Boolean(link.sheet),
+                              rules: link.sheet ? link.sheet.cssRules.length : 0
+                            }))"""
+                        )
+                        if not stylesheet_state:
+                            page_failures.append("page has no linked stylesheets")
+                        for stylesheet in stylesheet_state:
+                            if not stylesheet["loaded"] or stylesheet["rules"] == 0:
+                                page_failures.append(
+                                    f"stylesheet failed to load or contains no rules: {stylesheet['href']}"
+                                )
+
+                        # Every generated page must load the canonical shared UI stylesheet.
+                        shared_css = [
+                            item for item in stylesheet_state
+                            if item["href"].split("?", 1)[0].endswith("/planline-ui.css")
+                        ]
+                        if not shared_css:
+                            page_failures.append("canonical planline-ui.css is not linked")
+
+                        body_background = page.locator("body").evaluate(
+                            "element => getComputedStyle(element).backgroundColor"
+                        )
+                        body_font = page.locator("body").evaluate(
+                            "element => getComputedStyle(element).fontFamily"
+                        )
+                        if not body_background or body_background == "rgba(0, 0, 0, 0)":
+                            page_failures.append("body background is unstyled/transparent")
+                        if not body_font or body_font in ("serif", '"Times New Roman", serif'):
+                            page_failures.append(f"unexpected default body font: {body_font}")
+
+                        if page_failures:
+                            failures.append(f"{relative_path}: " + "; ".join(page_failures))
+
+                        # Avoid accumulating per-page listeners across the full documentation set.
+                        page.remove_all_listeners("requestfailed")
+                        page.remove_all_listeners("response")
+
+                    assert not failures, (
+                        f"{len(failures)} browser/page validation failure(s):\n"
+                        + "\n".join(failures)
+                    )
+                finally:
+                    browser.close()
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait(timeout=5)
