@@ -304,6 +304,31 @@ def test_desktop_uses_persistent_workspace_rail_and_mobile_restores_compact_head
 
 
 
+def test_projects_workflow_deep_link_opens_nested_drawing_tools() -> None:
+    with TemporaryDirectory(prefix="planline-projects-geometry-handoff-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 960})
+                page.goto(url, wait_until="networkidle")
+                page.locator('.project-workflow a[href="drawing.html#geometryDetails"]').click()
+                expect(page).to_have_url(re.compile(r"/drawing\.html#geometryDetails$"))
+                expect(page.locator("#resultStatus")).to_have_text("DETECTION COMPLETE", timeout=15000)
+                expect(page.locator("#advancedGeometryTools")).to_have_attribute("open", "")
+                expect(page.locator("#geometryDetails")).to_be_visible()
+                expect(page.locator("#drawWallTool")).to_be_visible()
+                expect(page.locator("#drawRoomTool")).to_be_visible()
+                expect(page.locator("#exportDxf")).to_be_visible()
+                expect(page.locator('.workflow-step[data-step="draw"]')).to_have_attribute("aria-current", "step")
+                assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
 def test_detection_review_stays_inside_the_drawing_workbench() -> None:
     with TemporaryDirectory(prefix="planline-drawing-review-") as temporary:
         site = build_preview(Path(temporary) / "site")
