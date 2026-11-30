@@ -14,6 +14,15 @@ Planline is a drafting instrument. The drawing is the main work surface; the int
 - **Settings** contains application preferences, local runtime state, and update controls.
 - **Documentation** is user-facing help. Engineering architecture notes belong in the documentation catalogue, not the primary workspace navigation.
 
+## Copy and information density
+
+- Prefer action labels, status, and compact field labels over explanatory paragraphs.
+- Do not repeat the same workflow in the page title, a banner, a card, and a second set of instructions.
+- Keep helper text only where it changes a user's decision or prevents a consequential mistake.
+- Put longer explanations, caveats, and examples inside a disclosure or Documentation.
+- Empty states should offer one clear next action and occupy only the space their content needs.
+- Use one short sentence at most for first-run guidance; avoid multi-card tutorials on the Projects page.
+
 ## Visual system
 
 The canonical application shell, design tokens, responsive rules, feature-control styles, and page layouts are consolidated in `web/planline-ui.css`. `web/styles.css`, `web/product-shell.css` and `web/planline-studio.css` remain as legacy assets only; current pages and generated documentation must not load them. Do not add another stylesheet layer.

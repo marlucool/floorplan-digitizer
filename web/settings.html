@@ -31,7 +31,6 @@
     <section class="settings-intro">
       <p class="eyebrow">PLANLINE / PREFERENCES</p>
       <h1>Settings</h1>
-      <p>Preferences and updates.</p>
     </section>
 
     <div class="settings-layout">
@@ -48,7 +47,6 @@
         <div><p class="eyebrow">APPLICATION</p><h2 id="aboutPlanlineTitle">About Planline</h2></div>
         <span class="settings-version" id="currentVersion">Checking…</span>
       </div>
-      <p class="settings-copy">Local 2D floor-plan workspace.</p>
       <div class="settings-meta-grid">
         <div><span>Workspace</span><strong>Local desktop</strong></div>
         <div><span>Update channel</span><strong>Stable GitHub Releases</strong></div>
@@ -62,14 +60,14 @@
       </div>
       <div class="settings-preferences-grid">
         <label class="settings-preference">
-          <span><strong>Appearance</strong><small>Dark is the default.</small></span>
+          <span><strong>Appearance</strong></span>
           <select id="appearancePreference" aria-label="Appearance">
             <option value="dark">Dark</option>
             <option value="light">Light</option>
           </select>
         </label>
         <div class="settings-preference settings-runtime-preference">
-          <span><strong>Local services</strong><small>API and model status.</small></span>
+          <span><strong>Local services</strong></span>
           <span class="settings-runtime-status" id="settingsRuntimeStatus" role="status" aria-live="polite">Checking local services…</span>
         </div>
       </div>
@@ -80,7 +78,6 @@
         <div><p class="eyebrow">MAINTENANCE</p><h2 id="updatesTitle">Updates</h2></div>
         <span class="update-indicator" id="updateIndicator">Not checked</span>
       </div>
-      <p class="settings-copy">Check for updates from this fork.</p>
       <label class="auto-check-row"><input id="autoCheckUpdates" type="checkbox" checked> Check for updates on startup</label>
       <div class="update-status" id="updateStatus" role="status" aria-live="polite">
         <strong id="updateTitle">Checking update support…</strong>
@@ -95,14 +92,14 @@
         <strong>What's in this release</strong>
         <pre id="releaseNotes"></pre>
       </div>
-      <p class="settings-footnote">Downloads are checksum-verified. Your local Python runtime is preserved.</p>
+      <p class="settings-footnote">Verified downloads · Python runtime preserved.</p>
     </section>
 
     <section class="settings-card" id="workspaceSettings" aria-labelledby="workspaceSettingsTitle">
       <div class="settings-card-heading"><div><p class="eyebrow">NAVIGATION</p><h2 id="workspaceSettingsTitle">Workspaces</h2></div></div>
       <div class="workspace-links">
-        <a href="/drawing"><strong>Drawing workspace</strong><span>Detection and dimension review ↗</span></a>
-        <a href="/ocr"><strong>OCR Studio</strong><span>Crop labels and optional training ↗</span></a>
+        <a href="/drawing"><strong>Drawing workspace ↗</strong></a>
+        <a href="/ocr"><strong>OCR Studio ↗</strong></a>
       </div>
     </section>
 

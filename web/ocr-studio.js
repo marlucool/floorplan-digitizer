@@ -148,15 +148,15 @@
       if (datasetStats) datasetStats.hidden = true;
       const datasetHint = $("#datasetHint");
       if (datasetHint) {
-        datasetHint.textContent = "A dataset groups verified dimension crops by drawing and handwriting source.";
+        datasetHint.textContent = "Verified crops grouped by drawing.";
         datasetHint.hidden = false;
       }
       const datasetStep = document.querySelector('.studio-workflow a[href="#datasetSetup"]');
       if (datasetStep) {
         const title = datasetStep.querySelector("strong");
         const description = datasetStep.querySelector("small");
-        if (title) title.textContent = "Explore a dataset";
-        if (description) description.textContent = "See how labelled examples are organised";
+        if (title) title.textContent = "Dataset";
+        if (description) description.textContent = "";
       }
       const cropUpload = document.querySelector(".studio-upload");
       if (cropUpload) {
@@ -266,9 +266,9 @@
     });
     if (summary.splits_present) {
       const splits = summary.split_counts || {};
-      $("#datasetHint").textContent = `Train ${splits.train || 0} · validation ${splits.validation || 0} · held-out test ${splits.test || 0}. Editing labels invalidates these splits.`;
+      $("#datasetHint").textContent = `Train ${splits.train || 0} · Val ${splits.validation || 0} · Test ${splits.test || 0}.`;
     } else {
-      $("#datasetHint").textContent = `${summary.independent_groups || 0} independent source/writer groups. Need at least three to make leak-resistant train, validation and test splits.`;
+      $("#datasetHint").textContent = `${summary.independent_groups || 0} source/writer groups · 3 needed for reliable splits.`;
     }
     $("#datasetState").textContent = summary.valid === false ? "CHECK DATA" : "LOCAL";
     $("#exportDatasetButton").disabled = !state.datasetId || summary.valid === false;

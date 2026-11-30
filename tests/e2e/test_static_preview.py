@@ -198,6 +198,8 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                         "Verified crops grouped by drawing."
                     )
                     expect(page.locator("#datasetHint")).to_be_visible()
+                    expect(page.locator(".studio-hero > p")).to_have_count(0)
+                    expect(page.locator(".studio-optional-note")).to_have_count(0)
                     expect(page.locator(".dataset-select-row")).to_be_hidden()
                     expect(page.locator(".dataset-transfer-details")).to_be_hidden()
                     expect(page.locator("#datasetStats")).to_be_hidden()

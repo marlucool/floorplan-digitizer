@@ -31,17 +31,16 @@
   <main id="mainContent">
     <section class="intro">
       <div><p class="eyebrow">DRAWING / 2D WORKSPACE</p><h1>Drawing workspace</h1></div>
-      <p class="intro-copy">Import. Review. Draw.</p>
     </section>
 
     <section class="workflow-guide" aria-label="Drawing workflow">
       <ol class="workflow-steps">
-        <li><a class="workflow-step is-active" data-step="upload" href="#sourceDrawing" aria-current="step"><span class="workflow-step-number">1</span><span class="workflow-step-copy"><strong>Import plan</strong></span><span class="workflow-step-state">Current</span></a></li>
+        <li><a class="workflow-step is-active" data-step="upload" href="#sourceDrawing" aria-current="step"><span class="workflow-step-number">1</span><span class="workflow-step-copy"><strong>Import plan</strong></span><span class="workflow-step-state sr-only">Current</span></a></li>
         <li><a class="workflow-step" data-step="analyse" href="#analyzeButton"><span class="workflow-step-number">2</span><span class="workflow-step-copy"><strong>Find candidates</strong></span><span class="workflow-step-state">Next</span></a></li>
         <li><a class="workflow-step" data-step="review" href="#dimensionTextReview"><span class="workflow-step-number">3</span><span class="workflow-step-copy"><strong>Check dimensions</strong></span><span class="workflow-step-state">Later</span></a></li>
         <li><a class="workflow-step" data-step="draw" href="#geometryDetails"><span class="workflow-step-number">4</span><span class="workflow-step-copy"><strong>Draft geometry</strong></span><span class="workflow-step-state">Later</span></a></li>
       </ol>
-      <p class="workflow-next" id="workflowNext" aria-live="polite">Next: upload a floor-plan image or PDF.</p>
+      <p class="workflow-next sr-only" id="workflowNext" aria-live="polite">Next: upload a floor-plan image or PDF.</p>
     </section>
 
     <section class="workspace">
@@ -83,7 +82,7 @@
         </section>
         </details>
 
-        <div class="privacy-note"><span class="lock">▣</span><span><strong>Local processing</strong><br>Save a .planline file to keep your work. Requests may use temporary storage.</span></div>
+        <div class="privacy-note"><span class="lock">▣</span><span><strong>Local processing</strong><br>Requests may use temporary storage.</span></div>
         <details class="pipeline-details">
           <summary class="panel-heading section-gap"><span>Pipeline status</span><span class="disclosure-mark" aria-hidden="true">+</span></summary>
         <ol class="pipeline">
@@ -99,7 +98,7 @@
       <section class="drawing-panel">
         <div class="drawing-toolbar"><div><span class="eyebrow">DRAWING VIEW</span><strong id="drawingTitle">No drawing loaded</strong></div><div class="toolbar-actions"><button id="saveProject" class="toolbar-button save-project-button" type="button" title="Analyse a drawing before saving (Ctrl/Cmd+S)" aria-keyshortcuts="Control+S Meta+S" disabled>Save project</button><div class="zoom-controls" role="group" aria-label="Drawing zoom"><button id="zoomOut" class="toolbar-button zoom-button" type="button" aria-label="Zoom out">−</button><span id="zoomLevel" aria-live="polite">100%</span><button id="zoomIn" class="toolbar-button zoom-button" type="button" aria-label="Zoom in">+</button><button id="fitView" class="toolbar-button" type="button">Fit</button></div><button id="overlayToggle" class="toolbar-button" type="button">Hide boxes</button><span class="view-tag" id="viewTag">EMPTY CANVAS</span></div></div>
         <div class="canvas-wrap" id="canvasWrap">
-          <div class="empty-state" id="emptyState"><div class="paper-icon">▤</div><strong>Your drawing will appear here</strong><p>Upload a scan or PDF to begin detection.</p></div>
+          <div class="empty-state" id="emptyState"><div class="paper-icon">▤</div><strong>Your drawing will appear here</strong></div>
           <img id="previewImage" alt="Uploaded floor plan preview" class="hidden" draggable="false">
           <canvas id="overlay" class="hidden"></canvas>
           <div class="canvas-loader hidden" id="loader"><span></span>Analysing drawing…</div>
@@ -108,7 +107,7 @@
 
     <section class="results" id="candidateReview">
       <div class="results-head"><div><p class="eyebrow">03 / REVIEW DETECTIONS</p><h2>Candidate regions</h2></div><span class="result-status" id="resultStatus">NOT ANALYSED</span></div>
-      <div class="notice" id="notice"><b>Awaiting a drawing.</b><span>Once analysed, candidate regions will be listed here. Detector confidence is not OCR confidence.</span></div>
+      <div class="notice" id="notice"><b>No drawing yet</b><span>Import a plan to find walls and dimensions.</span></div>
       <div class="summary hidden" id="summary"></div>
       <div class="review-toolbar"><div class="review-filter"><label for="classFilter">Class</label><select id="classFilter"><option value="all">All detections</option><option value="wall">Walls</option><option value="dimension_line">Dimension lines</option><option value="dimension_value">Dimension values</option></select></div><div class="review-search"><label class="sr-only" for="detectionSearch">Search detections</label><input id="detectionSearch" type="search" placeholder="Search ID or class…" autocomplete="off"></div><div class="review-sort"><label for="detectionSort">Sort</label><select id="detectionSort"><option value="original">Original order</option><option value="confidence">Highest score</option><option value="size">Largest region</option></select></div><span class="review-hint">Select a row to locate it.</span><button id="exportReview" class="toolbar-button" type="button" disabled>Export review ↗</button></div><div class="detection-list" id="detectionList"></div><p id="noDetectionMatches" class="no-detection-matches hidden">No candidate regions match these filters. Clear the search or choose another class.</p><aside id="selectedDetection" class="selected-detection hidden" aria-live="polite"><div><span class="eyebrow">SELECTED CANDIDATE</span><strong id="selectedDetectionName">—</strong></div><div class="selected-detection-metrics"><span><small>DETECTOR SCORE</small><b id="selectedDetectionScore">—</b></span><span><small>POSITION</small><b id="selectedDetectionPosition">—</b></span><span><small>BOX SIZE</small><b id="selectedDetectionSize">—</b></span></div></aside>
       <details class="text-review hidden" id="dimensionTextReview">
@@ -124,7 +123,7 @@
               <option value="ft">Feet (ft)</option>
             </select>
           </label>
-          <p>Used only when a dimension has no written unit.</p>
+          <p>Only for values without a unit.</p>
         </div>
         <div class="ocr-assist-controls">
           <button id="runOcrButton" class="toolbar-button" type="button" disabled>Run OCR again</button>
@@ -152,7 +151,6 @@
             <output id="datasetCaptureStatus" aria-live="polite">Only verified crops are saved.</output>
           </section>
         </details>
-        <p class="dimension-interpreter-note">Check each value and wall match before confirming.</p>
         <div id="dimensionTextItems" class="dimension-text-items"></div>
       </details>
       <details class="limitations">
@@ -189,18 +187,16 @@
     </section>
     <section class="geometry-panel" id="manualGeometry" aria-labelledby="geometryHeading">
       <div class="geometry-heading"><strong id="geometryHeading">Wall geometry</strong><span id="geometryCount">No wall edges yet</span></div>
-      <p>Edit detected walls or trace them manually.</p>
       <section class="reconstruction-panel" aria-label="Generate dimension-driven wall draft">
         <div class="reconstruction-panel-heading"><strong>Dimension-scaled wall draft</strong><span>Review required</span></div>
-        <p>Use verified X/Y dimensions to create draft edges.</p>
         <button id="reconstructWalls" class="toolbar-button" type="button" disabled>Generate wall-edge draft</button>
-        <output id="reconstructionStatus" aria-live="polite">Confirm one horizontal and one vertical wall match.</output>
+        <output id="reconstructionStatus" aria-live="polite">Please verify horizontal and vertical dimensions first.</output>
         <section id="junctionReview" class="junction-review hidden" aria-label="Review possible wall junctions">
           <div class="junction-review-heading">
             <strong>Possible wall junctions</strong>
             <span id="junctionReviewSummary">No candidates</span>
           </div>
-          <p>Join only endpoints that match the drawing.</p>
+          <p>Confirm matching endpoints.</p>
           <div id="junctionCandidateList" class="junction-candidate-list"></div>
         </section>
         <section id="roomLoopReview" class="junction-review hidden" aria-label="Review possible room boundaries">
@@ -208,7 +204,7 @@
             <strong>Possible room boundaries</strong>
             <span id="roomLoopReviewSummary">No closed loops</span>
           </div>
-          <p>Check each suggested outline before adding a room.</p>
+          <p>Review before adding a room.</p>
           <div id="roomLoopCandidateList" class="junction-candidate-list"></div>
         </section>
         <section id="openingReview" class="junction-review hidden" aria-label="Review possible openings">
@@ -216,7 +212,7 @@
             <strong>Possible openings</strong>
             <span id="openingReviewSummary">No candidates</span>
           </div>
-          <p>Classify each gap as a door or window.</p>
+          <p>Identify each gap.</p>
           <div id="openingCandidateList" class="junction-candidate-list"></div>
         </section>
       </section>
@@ -245,7 +241,7 @@
       <output id="wallLength" aria-live="polite">Select a wall for its length.</output>
       <section class="wall-dimension-check" aria-label="Compare a selected wall with a verified dimension">
         <strong>Check a wall against a written dimension</strong>
-        <p>Compare a selected wall with a verified dimension. This does not change the wall.</p>
+        <p>Compare with a verified dimension.</p>
         <label for="wallDimensionSelect">Verified linear dimension<select id="wallDimensionSelect" disabled><option value="">Interpret and verify a dimension first…</option></select></label>
         <div class="wall-dimension-check-controls">
           <label for="wallDimensionTolerance">Tolerance (%)<input id="wallDimensionTolerance" type="number" min="0" max="10" step="0.1" value="1.0"></label>
@@ -256,7 +252,7 @@
 
       <output id="geometryStatus" aria-live="polite">Draw or generate wall edges.</output>
       <div class="room-heading"><strong>Manual room boundaries</strong><span id="roomCount">0 rooms</span></div>
-      <p>Click each corner, then finish the room.</p>
+      <p>Select each corner, then finish.</p>
       <div class="geometry-tools">
         <button id="drawRoomTool" class="toolbar-button" type="button" disabled>Draw room</button>
         <button id="finishRoom" class="toolbar-button" type="button" disabled>Finish room</button>
@@ -276,7 +272,7 @@
         <strong>Check a dimension chain </strong>
       </summary>
       <div class="chain-content">
-        <p class="chain-explainer">Checks the segment total. Any suggested remainder is unverified.</p>
+        <p class="chain-explainer">Compares verified segments with the overall dimension.</p>
         <div class="chain-segments-heading"><strong>Segment dimensions</strong><button id="addSegment" class="toolbar-button" type="button">＋ Add segment</button></div>
         <div id="chainSegments" class="chain-segments">
           <div class="chain-segment-row">
