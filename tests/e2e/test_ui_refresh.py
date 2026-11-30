@@ -271,6 +271,47 @@ def test_detection_review_stays_inside_the_drawing_workbench() -> None:
 
 
 
+
+def test_settings_section_navigation_works_on_desktop_and_mobile() -> None:
+    with TemporaryDirectory(prefix="planline-settings-nav-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 960})
+                page.goto(url.rstrip("/") + "/settings.html", wait_until="networkidle")
+                nav = page.get_by_role("navigation", name="Settings sections")
+                expect(nav).to_be_visible()
+                expect(nav.get_by_role("link", name="General")).to_be_visible()
+                expect(nav.get_by_role("link", name="Appearance")).to_be_visible()
+                expect(nav.get_by_role("link", name="Updates")).to_be_visible()
+                expect(nav.get_by_role("link", name="Workspaces")).to_be_visible()
+
+                nav.get_by_role("link", name="Updates").click()
+                expect(page).to_have_url(re.compile(r"#updateSettings$"))
+                expect(page.locator("#updateSettings")).to_be_visible()
+                expect(nav.get_by_role("link", name="Updates")).to_have_attribute("aria-current", "location")
+
+                page.set_viewport_size({"width": 390, "height": 844})
+                nav.get_by_role("link", name="Appearance").click()
+                expect(page).to_have_url(re.compile(r"#appearanceSettings$"))
+                expect(nav.get_by_role("link", name="Appearance")).to_have_attribute("aria-current", "location")
+                header_bottom = page.locator(".topbar").evaluate("node => node.getBoundingClientRect().bottom")
+                nav_top = nav.evaluate("node => node.getBoundingClientRect().top")
+                assert nav_top >= header_bottom, "The sticky Settings index must sit below the mobile app header."
+
+                for width in (320, 360, 390, 520, 760, 900, 1280, 1440):
+                    page.set_viewport_size({"width": width, "height": 900})
+                    assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth"), (
+                        f"Settings navigation creates page-level horizontal overflow at {width}px"
+                    )
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
 def test_drawing_toolbar_keeps_save_visible_and_canvas_is_primary() -> None:
     with TemporaryDirectory(prefix="planline-canvas-first-") as temporary:
         site = build_preview(Path(temporary) / "site")
