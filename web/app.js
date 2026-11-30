@@ -90,6 +90,7 @@ function resetWorkspace() {
   $("#analyzeButton").disabled = true;
   $("#exportReview").disabled = true;
   $("#saveProject").disabled = true;
+  $("#saveProject").title = "Analyse a drawing before saving (Ctrl/Cmd+S)";
   $("#analyzeButton").innerHTML = 'Analyse drawing <span>→</span>';
   $("#detectStep").classList.remove("complete");
   $("#sourceState").textContent = "Waiting";
@@ -2079,6 +2080,7 @@ function renderResults(payload) {
   }
   $("#exportReview").disabled = false;
   $("#saveProject").disabled = false;
+  $("#saveProject").title = "Save project (Ctrl/Cmd+S)";
   $("#brightnessControl").value = String(payload.preprocessing?.brightness ?? 0);
   $("#contrastControl").value = String(payload.preprocessing?.contrast ?? 1);
   $("#brightnessValue").textContent = String(payload.preprocessing?.brightness ?? 0);
@@ -3008,6 +3010,7 @@ async function analyse() {
   updateOcrControls();
   $("#exportReview").disabled = true;
   $("#saveProject").disabled = true;
+  $("#saveProject").title = "Analyse a drawing before saving (Ctrl/Cmd+S)";
   $("#overlay").classList.add("hidden");
   $("#summary").classList.add("hidden");
   $("#detectionList").innerHTML = "";
@@ -3557,6 +3560,7 @@ async function openProjectFile(file) {
     restoreProjectReview(project.review);
     if (state.dimensionGraphAdjustmentUndo) renderSavedDimensionNetworkAdjustmentUndo();
     $("#saveProject").disabled = false;
+  $("#saveProject").title = "Save project (Ctrl/Cmd+S)";
     window.PlanlineRecentProjects?.record(file.name, project.source.filename);
     showNotice("Project opened", "The source drawing, previous analysis, manual transcriptions, wall and room geometry, opening markers, associations and calibration were restored locally.");
   } catch (error) {
