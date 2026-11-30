@@ -228,7 +228,6 @@ def _navigation(
       <a class="repo-link" href="{ocr_href}">OCR Studio</a>
       <a class="repo-link" href="{settings_href}">Settings</a>
       <a class="repo-link active" href="{documentation_href}" aria-current="page">Documentation</a>
-      <a class="repo-link" href="{architecture_href}">Architecture</a>
       <button id="themeToggle" class="toolbar-button theme-toggle" type="button" aria-label="Switch to light theme" title="Switch to light theme" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8 8.7 8.7 0 1 0 20.2 15.1Z"/></svg>
       </button>
@@ -327,7 +326,7 @@ def render_documentation_index(
       <label class="documentation-search"><span>Search files</span><input id="documentationSearch" type="search" placeholder="Search by title, filename or type" autocomplete="off"><span id="documentationResultCount">{len(documents)} files</span></label>
     </section>
     <div class="documentation-list" id="documentationList">{rows}</div>
-    <footer class="documentation-footer"><span>PLANLINE · DOCUMENTATION</span><span><a href="https://github.com/marlucool/floorplan-digitizer/tree/main/docs" target="_blank" rel="noreferrer">Browse docs on GitHub ↗</a></span></footer>
+    <footer class="documentation-footer"><span>PLANLINE · DOCUMENTATION</span><span><a href="{architecture_href}">Engineering architecture ↗</a> · <a href="https://github.com/marlucool/floorplan-digitizer/tree/main/docs" target="_blank" rel="noreferrer">Browse docs on GitHub ↗</a></span></footer>
   </main>
   <script>
     (() => {{
