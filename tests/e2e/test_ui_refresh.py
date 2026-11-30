@@ -80,7 +80,7 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 expect(page.locator("#dashboardOpenProject")).to_be_visible()
                 expect(page.locator(".dashboard-recents")).to_be_visible()
                 expect(page.locator(".project-start")).to_have_count(0)
-                expect(page.get_by_role("heading", name="Recent files")).to_be_visible()
+                expect(page.get_by_role("heading", name="Recently opened")).to_be_visible()
                 expect(page.locator('link[rel="stylesheet"][href$="product-shell.css"]')).to_have_count(0)
                 expect(page.locator('link[rel="stylesheet"][href$="planline-studio.css"]')).to_have_count(0)
                 expect(page.locator('link[href^="https://fonts.googleapis.com"]')).to_have_count(0)
@@ -88,12 +88,14 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                 expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#10171e")
                 expect(page.get_by_role("link", name="New drawing")).to_have_attribute("href", "drawing.html")
-                expect(page.get_by_role("heading", name="Recent files")).to_be_visible()
+                expect(page.get_by_role("heading", name="Recently opened")).to_be_visible()
                 expect(page.get_by_text("Kitchen renovation plan.pdf")).to_be_visible()
+                expect(page.locator(".recent-project-cover")).to_be_visible()
+                assert page.locator("#recentProjectsList").evaluate("(node) => getComputedStyle(node).display") == "grid"
                 status_height = page.locator(".projects-status-row").evaluate("(node) => node.getBoundingClientRect().height")
                 assert status_height <= 90, f"Application status should remain compact, got {status_height}px"
                 assert page.locator(".projects-heading").bounding_box()["y"] < page.locator(".dashboard-recents").bounding_box()["y"]
-                recent_open = page.get_by_role("button", name="Locate kitchen.planline to reopen")
+                recent_open = page.get_by_role("button", name="Find kitchen.planline to reopen")
                 expect(recent_open).to_be_visible()
                 expect(recent_open).to_be_disabled()
                 clear_history = page.get_by_role("button", name="Clear list")
@@ -102,7 +104,7 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 page.evaluate("window.PlanlineRecentProjects.clear()")
                 page.reload(wait_until="networkidle")
                 empty_recent = page.locator(".recent-projects-empty")
-                expect(empty_recent).to_have_text("No recent files yet.")
+                expect(empty_recent).to_contain_text("No drawings yet")
                 assert empty_recent.evaluate("(node) => node.getBoundingClientRect().height") <= 100, (
                     "An empty recent-files state should not dominate the Projects landing page."
                 )
