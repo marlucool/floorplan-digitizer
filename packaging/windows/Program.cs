@@ -1595,7 +1595,7 @@ internal sealed class SetupForm : Form
             new[]
             {
                 "-c",
-                PaddleOcrRuntimeProbe",
+                PaddleOcrRuntimeProbe,
             },
             appDirectory
         );
