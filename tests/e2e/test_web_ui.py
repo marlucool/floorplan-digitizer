@@ -1109,13 +1109,13 @@ def test_dashboard_health_indicator_handles_online_and_unavailable_states() -> N
             assert page.locator("#healthDot").is_visible()
             assert page.locator("#healthLabel").inner_text() == "Local services online"
             assert "detector ready" in page.locator("#healthDetails").inner_text()
-            assert page.locator(".health-mark").evaluate("el => getComputedStyle(el).color") == "rgb(109, 154, 110)"
+            assert page.locator(".health-mark").evaluate("el => getComputedStyle(el).color") == "rgb(67, 203, 184)"
 
             response_state["payload"]["detector_weights_present"] = False
             page.reload(wait_until="domcontentloaded")
             page.wait_for_function("document.querySelector('#healthTitle')?.textContent === 'Local API is online'")
             assert page.locator("#healthLabel").inner_text() == "Detector model missing"
-            assert page.locator(".health-mark").evaluate("el => getComputedStyle(el).color") == "rgb(192, 138, 56)"
+            assert page.locator(".health-mark").evaluate("el => getComputedStyle(el).color") == "rgb(233, 193, 126)"
 
             response_state["status"] = 503
             response_state["payload"] = {"detail": "Test API unavailable"}
@@ -1126,7 +1126,7 @@ def test_dashboard_health_indicator_handles_online_and_unavailable_states() -> N
             actual_error_color = page.locator(".health-mark").evaluate("el => getComputedStyle(el).color")
             expected_error_color = page.evaluate("""() => {
               const probe = document.createElement("span");
-              probe.style.color = getComputedStyle(document.documentElement).getPropertyValue("--red").trim();
+              probe.style.color = getComputedStyle(document.documentElement).getPropertyValue("--studio-danger").trim();
               document.body.appendChild(probe);
               const value = getComputedStyle(probe).color;
               probe.remove();
