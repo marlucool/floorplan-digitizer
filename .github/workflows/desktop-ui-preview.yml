@@ -121,6 +121,7 @@ jobs:
             test -s "$destination/documentation/PLANLINE_ARCHITECTURE.md.html"
             # Audit every generated page, including nested documentation, before deploy.
             python scripts/audit_preview_stylesheets.py "$destination"
+            echo "Verified stylesheet links on PR #$number preview pages."
             test -s "$destination/preview.js"
             for script in "$destination"/*.js; do
               node --check "$script"
