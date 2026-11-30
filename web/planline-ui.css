@@ -3015,8 +3015,8 @@ body[data-page="drawing"] .workflow-step.is-active .workflow-step-number {
   color: var(--app-accent);
 }
 body[data-page="drawing"] .workflow-step-copy { display: grid; min-width: 0; gap: 0; }
-body[data-page="drawing"] .workflow-step-copy strong { color: inherit; font-size: 11px; font-weight: 700; }
-body[data-page="drawing"] .workflow-step-copy small { display: none; }
+body[data-page="drawing"] .workflow-step-copy strong { color: inherit; font-size: 12px; font-weight: 700; }
+body[data-page="drawing"] .workflow-step-copy small { display: block; color: var(--app-muted); font-size: 11px; line-height: 1.35; }
 body[data-page="drawing"] .workflow-step-state { margin-left: auto; color: var(--app-muted); font-size: 10px; white-space: nowrap; }
 body[data-page="drawing"] .workflow-next { margin: 5px 4px 1px; font-size: 11px; }
 
@@ -3030,17 +3030,17 @@ body[data-page="drawing"] .workspace {
   overflow: visible;
 }
 body[data-page="drawing"] .sidebar {
-  position: sticky;
-  top: 16px;
+  position: static;
+  top: auto;
   align-self: start;
-  max-height: calc(100dvh - 32px);
+  max-height: none;
+  height: auto;
   min-width: 0;
   padding: 15px;
-  overflow-y: auto;
+  overflow: visible;
   border: 0;
   border-right: 1px solid var(--app-border);
   background: var(--app-panel);
-  scrollbar-width: thin;
 }
 body[data-page="drawing"] .panel-heading { color: var(--app-muted); font: 700 10px var(--font-mono); letter-spacing: .07em; }
 body[data-page="drawing"] .dropzone {
@@ -4047,4 +4047,104 @@ body[data-page="ocr"] .studio-upload.is-preview-disabled {
 /* No crop exists in the static OCR sample, so verification must not look confirmed. */
 body[data-page="ocr"] .verified-label.is-preview-disabled {
   color: var(--app-muted) !important;
+}
+
+
+/* Guided Projects landing: make the normal drawing workflow obvious before secondary tools. */
+.project-start {
+  margin: 18px 0 22px;
+  padding: clamp(18px, 2.2vw, 26px);
+  border: 1px solid var(--app-border);
+  border-radius: 9px;
+  background: var(--app-panel);
+}
+.project-start-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 22px;
+  margin-bottom: 18px;
+}
+.project-start-heading h2 {
+  margin: 0;
+  font-size: clamp(20px, 2.1vw, 25px);
+  line-height: 1.2;
+}
+.project-start-heading p:not(.eyebrow) {
+  max-width: 760px;
+  margin: 8px 0 0;
+  color: var(--app-muted);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.project-start-action {
+  flex: none;
+  min-height: 40px;
+  padding: 10px 14px;
+  border: 1px solid var(--app-border-strong);
+  border-radius: 5px;
+  color: var(--app-text);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.project-start-action:hover { border-color: var(--app-accent); background: var(--app-accent-soft); }
+.project-workflow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.project-workflow a {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  align-items: start;
+  gap: 3px 9px;
+  min-height: 82px;
+  padding: 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+  background: var(--app-panel-soft);
+  color: var(--app-text);
+  text-decoration: none;
+}
+.project-workflow a:hover { border-color: var(--app-accent); background: var(--hover); }
+.project-workflow-number {
+  grid-row: 1 / span 2;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  border: 1px solid var(--app-border);
+  border-radius: 50%;
+  color: var(--app-accent);
+  font: 700 10px var(--font-mono);
+}
+.project-workflow strong { font-size: 13px; line-height: 1.35; }
+.project-workflow small { grid-column: 2; color: var(--app-muted); font-size: 11px; line-height: 1.45; }
+.dashboard-tools { margin-top: 18px; }
+.dashboard-tools::before {
+  content: "OPTIONAL TOOLS & HELP";
+  display: block;
+  grid-column: 1 / -1;
+  margin-bottom: 2px;
+  color: var(--app-muted);
+  font: 700 10px var(--font-mono);
+  letter-spacing: .1em;
+}
+@media (min-width: 761px) {
+  body[data-page="drawing"] .workspace { align-items: start; }
+  body[data-page="drawing"] .drawing-panel { align-self: start; }
+}
+@media (max-width: 900px) {
+  .project-workflow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .project-start-heading { flex-direction: column; }
+  .project-start-action { width: 100%; text-align: center; }
+  .project-workflow { grid-template-columns: 1fr; }
+  .project-workflow a { min-height: 0; }
 }
