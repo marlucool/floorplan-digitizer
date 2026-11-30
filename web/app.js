@@ -27,8 +27,10 @@ function revealDrawingTarget(href, requestedStage) {
   // A deep link should lead to the next available action, not a hidden panel
   // or a disabled control. Keep the original hash so it can be honoured once
   // the missing prerequisites are complete.
-  if (stage && stage !== "upload" && !state.file) {
-    destination = $("#sourceDrawing") || target;
+  if (stage && stage !== "upload" && !state.file && !PREVIEW_MODE) {
+    // The live app requires the user to provide a drawing. The static preview
+    // instead loads its sample asynchronously, so it must not show an import error.
+    destination = $("#dropzone") || $("#sourceDrawing") || target;
     destinationStage = "upload";
     blocked = true;
     const requestedStep = stage === "analyse" ? "analysis" : stage === "review" ? "dimension review" : "geometry tools";
@@ -36,6 +38,12 @@ function revealDrawingTarget(href, requestedStage) {
       "Import a drawing first",
       `Import a floor plan before opening ${requestedStep}. Analyse it to unlock the review and geometry tools.`
     );
+  } else if (needsAnalysis && !state.result && PREVIEW_MODE) {
+    // Keep the link useful while the static sample is loading/being analysed.
+    // renderResults() will then reveal the originally requested section.
+    destination = $("#analyzeButton") || target;
+    destinationStage = "analyse";
+    blocked = true;
   } else if (needsAnalysis && !state.result) {
     destination = $("#analyzeButton") || target;
     destinationStage = "analyse";

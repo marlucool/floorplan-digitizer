@@ -38,11 +38,13 @@ def test_drawing_deep_links_route_to_the_next_available_step() -> None:
                 ),
             )
             for fragment in ("dimensionTextReview", "geometryDetails"):
-                page.goto(f"{base_url}/index.html#{fragment}", wait_until="domcontentloaded")
+                # A distinct query string forces a fresh document, rather than
+                # a same-document fragment navigation that can preserve open panels.
+                page.goto(f"{base_url}/index.html?navtest={fragment}#{fragment}", wait_until="domcontentloaded")
                 expect(page.locator("#notice b")).to_have_text("Import a drawing first")
-                expect(page.locator("#sourceDrawing")).to_be_visible()
+                expect(page.locator("#dropzone")).to_be_visible()
                 expect(page.locator("#dimensionTextReview")).to_be_hidden()
-                expect(page.locator("#advancedGeometryTools")).not_to_have_attribute("open", "")
+                expect(page.locator("#geometryDetails")).to_be_hidden()
             browser.close()
     finally:
         server.shutdown()
@@ -88,6 +90,28 @@ def test_settings_still_loads_version_when_automatic_release_checks_are_off() ->
             expect(page.locator("#updateTitle")).to_have_text("Automatic check is off")
             expect(page.locator("label.auto-check-row")).to_contain_text("when Settings opens")
             assert not update_requests, "The disabled automatic check must not contact the Releases API."
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+def test_mobile_navigation_menu_is_keyboard_dismissible() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    server, base_url = _start_server(web_dir)
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page.goto(f"{base_url}/dashboard.html", wait_until="domcontentloaded")
+            toggle = page.locator(".nav-menu-toggle")
+            expect(toggle).to_be_visible()
+            expect(toggle).to_have_attribute("aria-expanded", "false")
+            toggle.click()
+            expect(toggle).to_have_attribute("aria-expanded", "true")
+            expect(page.locator('#primaryNavigation a[href="/settings"]')).to_be_visible()
+            page.keyboard.press("Escape")
+            expect(toggle).to_have_attribute("aria-expanded", "false")
+            expect(toggle).to_be_focused()
             browser.close()
     finally:
         server.shutdown()
