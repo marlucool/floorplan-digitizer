@@ -38,7 +38,7 @@ The canonical application shell, design tokens, responsive rules, feature-contro
 
 ## Layout rules
 
-- Desktop workspace navigation rail: 248px.
+- Compact horizontal top navigation with a responsive menu on narrow screens.
 - Drawing layout: compact source/task panel beside a dominant canvas; review content stays attached to the drawing workbench.
 - Projects hierarchy: New drawing and Open project first, a compact local-service indicator, then a responsive gallery of recently opened file tiles. Tile artwork is a generic drafting motif, not a preview of the actual file.
 - OCR layout: dataset and annotation actions in the left column, crop editor and sample list in the main column; optional training below.
