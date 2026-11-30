@@ -132,8 +132,7 @@
         "#ocrDependencyNote",
         "#gpuAvailabilityNote",
         "#trainingAssetsStatus",
-        "#annotationMessage",
-        "#datasetHint"
+        "#annotationMessage"
       ]) {
         const node = $(selector);
         if (node) {
@@ -142,6 +141,22 @@
         }
       }
       $("#datasetState").textContent = "SAMPLE";
+      const datasetControls = document.querySelector(".dataset-select-row");
+      if (datasetControls) datasetControls.hidden = true;
+      const datasetStats = $("#datasetStats");
+      if (datasetStats) datasetStats.hidden = true;
+      const datasetHint = $("#datasetHint");
+      if (datasetHint) {
+        datasetHint.textContent = "A dataset groups verified dimension crops by drawing and handwriting source.";
+        datasetHint.hidden = false;
+      }
+      const datasetStep = document.querySelector('.studio-workflow a[href="#datasetSetup"]');
+      if (datasetStep) {
+        const title = datasetStep.querySelector("strong");
+        const description = datasetStep.querySelector("small");
+        if (title) title.textContent = "Explore a dataset";
+        if (description) description.textContent = "See how labelled examples are organised";
+      }
       document.querySelector(".studio-upload small")?.setAttribute("hidden", "");
       const footer = document.querySelector("footer");
       const footerTitle = footer?.querySelector("span:first-child");
