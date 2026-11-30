@@ -1213,7 +1213,7 @@ def test_dashboard_health_indicator_handles_online_and_unavailable_states() -> N
             actual_error_color = page.locator(".health-mark").evaluate("el => getComputedStyle(el).backgroundColor")
             expected_error_color = page.evaluate("""() => {
               const probe = document.createElement("span");
-              probe.style.color = getComputedStyle(document.documentElement).getPropertyValue("--app-danger").trim();
+              probe.style.backgroundColor = getComputedStyle(document.documentElement).getPropertyValue("--app-danger").trim();
               document.body.appendChild(probe);
               const value = getComputedStyle(probe).backgroundColor;
               probe.remove();
