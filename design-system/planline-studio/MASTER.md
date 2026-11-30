@@ -14,9 +14,9 @@ Planline should feel like a focused architectural drafting instrument, not an ad
 **Drafting studio / technical editorial.**
 
 - Graphite application chrome with warm, paper-like drawing surfaces.
-- A decisive warm orange accent for primary actions and active tools; status colours remain semantically distinct.
+- A warm orange action accent paired with teal for focus and progress, following the productivity-tool palette; success, warning and danger remain semantically distinct.
 - A restrained, high-contrast interface with precise borders and small amounts of elevation.
-- Space Grotesk for interface and headings; IBM Plex Mono for dimensions, file metadata, identifiers and technical state.
+- Space Grotesk for headings, DM Sans for readable interface copy, and IBM Plex Mono for dimensions, file metadata, identifiers and technical state.
 - The source drawing canvas is the lightest and most visually dominant surface in the Drawing workspace.
 - Use floor-plan linework as a real product visual, not as decorative page wallpaper.
 - The Dashboard is a project launchpad, not a metrics dashboard. Avoid empty KPI cards, oversized paragraphs and generic SaaS card grids.
@@ -35,7 +35,8 @@ Implemented in web/planline-studio.css. The existing styles.css remains the comp
 | Raised surface | #263540 | #eeece4 |
 | Primary text | #f2f0e9 | #202a31 |
 | Secondary text | #a5b2b8 | #5d6b72 |
-| Accent | #f2a365 | #bd642c |
+| Action accent | #f2a365 | #ea580c |
+| Focus / progress teal | #43cbb8 | #0d9488 |
 | Drawing canvas | #e9e6dc | #e8e5db |
 | Drawing linework | #293943 | #293943 |
 | Success | #a8d6b4 | #286b46 |
