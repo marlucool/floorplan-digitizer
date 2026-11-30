@@ -176,6 +176,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     # not by typing its URL directly.
                     page.locator('.top-links a[href="documentation/index.html"]').click()
                     expect(page).to_have_url(url + "documentation/index.html")
+                    expect(page.locator("body > .planline-preview-banner:first-child")).to_have_count(1)
                     expect(page.locator("h1").first).to_have_text("Documentation.")
                     assert page.locator(".documentation-file").count() > 10
                     expect(page.locator("#documentationSearch")).to_be_enabled()
@@ -183,12 +184,14 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator('.documentation-file[href="rysunek.png.html"]')).to_be_visible()
 
                     page.goto(url + "documentation/ARCHITECTURE.md.html", wait_until="domcontentloaded")
+                    expect(page.locator("body > .planline-preview-banner:first-child")).to_have_count(1)
                     expect(page.locator(".documentation-article-heading h1")).to_contain_text("Planline architecture")
                     expect(page.locator(".documentation-toc")).to_be_visible()
                     architecture_link = page.locator('.documentation-prose a[href="PLANLINE_ARCHITECTURE.md.html"]')
                     expect(architecture_link).to_be_visible()
                     architecture_link.click()
                     expect(page).to_have_url(url + "documentation/PLANLINE_ARCHITECTURE.md.html")
+                    expect(page.locator("body > .planline-preview-banner:first-child")).to_have_count(1)
 
                     # Documentation must use the same responsive navigation as the other pages.
                     page.set_viewport_size({"width": 390, "height": 844})
@@ -255,6 +258,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(architecture_entry).to_be_visible()
                     architecture_entry.click()
                     expect(page).to_have_url(url + "architecture.html")
+                    expect(page.locator("body > .planline-preview-banner:first-child")).to_have_count(1)
                     expect(page.locator(".architecture-prose")).to_be_visible()
 
                     # The engineering reference links back to Documentation, not a separate nav tab.
