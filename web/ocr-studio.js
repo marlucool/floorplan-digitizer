@@ -142,6 +142,7 @@
         }
       }
       $("#datasetState").textContent = "PREVIEW";
+      document.querySelector(".studio-upload small")?.setAttribute("hidden", "");
       refreshTrainingButtons();
       return;
     }
