@@ -67,14 +67,14 @@ function updateWorkflow(stage) {
   };
   document.querySelectorAll(".workflow-step").forEach((step) => {
     const index = order.indexOf(step.dataset.step);
-    const complete = index < activeIndex;
+    const previous = index < activeIndex;
     const active = index === activeIndex;
-    step.classList.toggle("is-complete", complete);
+    step.classList.toggle("is-previous", previous);
     step.classList.toggle("is-active", active);
     if (active) step.setAttribute("aria-current", "step");
     else step.removeAttribute("aria-current");
     const stateLabel = step.querySelector(".workflow-step-state");
-    if (stateLabel) stateLabel.textContent = complete ? "Done" : active ? "Current" : "Later";
+    if (stateLabel) stateLabel.textContent = previous ? "Earlier" : active ? "Current" : "Next";
   });
   const next = $("#workflowNext");
   if (next) next.textContent = labels[stage] || labels.upload;
