@@ -113,7 +113,7 @@ def test_preview_navigation_uses_projects_as_the_home_and_keeps_tools_separate(t
     assert 'id="dashboardOpenProject"' in dashboard
     assert "Recent files" in dashboard
     assert "Your drawings." in dashboard
-    assert 'class="dashboard-tool-link" href="documentation/index.html"' in dashboard
+    assert 'href="documentation/index.html">Documentation</a>' in dashboard
     assert 'href="architecture.html">Architecture</a>' not in dashboard
 
     for page, app_script in ((drawing, "app.js"), (ocr, "ocr-studio.js"), (settings, "settings.js")):
