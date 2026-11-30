@@ -37,6 +37,7 @@ def render_architecture_page(
   <meta name="description" content="Planline implementation status, technical architecture, research notes and engineering roadmap.">
   <title>Planline — Architecture &amp; roadmap</title>
   <link rel="stylesheet" href="{asset_prefix}styles.css">
+  <link rel="stylesheet" href="{asset_prefix}product-shell.css">
   <script>
     (() => {{
       try {{
