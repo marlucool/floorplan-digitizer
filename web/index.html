@@ -83,113 +83,7 @@
           <small>Adjusts pixel intensity before detection and crop generation. It does not rotate, crop or move any coordinates.</small>
         </section>
         </details>
-        <details class="advanced-workflow-tools" id="advancedGeometryTools"><summary><span>Scale &amp; geometry tools</span><small>Calibration · wall editing · rooms · CAD export</small></summary><div class="advanced-workflow-content">
-        <section class="calibration-panel" aria-labelledby="calibrationHeading">
-          <div class="calibration-heading"><strong id="calibrationHeading">Drawing scale</strong><span class="calibration-state" id="calibrationState">Not set</span></div>
-          <output id="calibrationResult" aria-live="polite">Confirm a dimension's text and wall-span match below to derive scale.</output>
-          <div class="calibration-points" id="calibrationPoints" aria-live="polite">No scale reference selected.</div>
-          <button id="clearCalibration" class="toolbar-button" type="button" disabled>Clear scale</button>
-          <section class="manual-calibration" aria-labelledby="manualCalibrationHeading">
-            <div class="manual-calibration-heading">
-              <strong id="manualCalibrationHeading">Set scale manually</strong>
-              <span>Fallback when written dimensions are unavailable</span>
-            </div>
-            <p>Use this only when no readable written dimension or reliable wall-span match is available.</p>
-            <button id="startCalibration" class="toolbar-button" type="button" disabled>Pick two points</button>
-            <div class="calibration-inputs">
-              <label for="calibrationDistance">Known distance</label>
-              <input id="calibrationDistance" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 4200">
-              <select id="calibrationUnit" aria-label="Calibration distance unit">
-                <option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option><option value="in">in</option><option value="ft">ft</option>
-              </select>
-            </div>
-            <div class="calibration-actions">
-              <button id="applyCalibration" class="toolbar-button" type="button" disabled>Apply manual scale</button>
-            </div>
-          </section>
-        </section>
-        <section class="geometry-panel" id="manualGeometry" aria-labelledby="geometryHeading">
-          <div class="geometry-heading"><strong id="geometryHeading">Wall geometry</strong><span id="geometryCount">No wall edges yet</span></div>
-          <p>Build an editable wall-edge draft from detected wall regions, then refine it manually. Every generated edge remains a draft until you inspect it.</p>
-          <section class="reconstruction-panel" aria-label="Generate dimension-driven wall draft">
-            <div class="reconstruction-panel-heading"><strong>Dimension-scaled wall draft</strong><span>Review required</span></div>
-            <p>Use verified horizontal and vertical dimensions with confirmed wall matches to set X/Y scale and create editable draft edges.</p>
-            <button id="reconstructWalls" class="toolbar-button" type="button" disabled>Generate wall-edge draft</button>
-            <output id="reconstructionStatus" aria-live="polite">Analyse a drawing, verify at least one horizontal and one vertical dimension, then confirm each matching wall pair.</output>
-            <section id="junctionReview" class="junction-review hidden" aria-label="Review possible wall junctions">
-              <div class="junction-review-heading">
-                <strong>Possible wall junctions</strong>
-                <span id="junctionReviewSummary">No candidates</span>
-              </div>
-              <p>Join only endpoints that you have checked against the drawing. Joining changes the editable draft; it does not infer a complete wall network.</p>
-              <div id="junctionCandidateList" class="junction-candidate-list"></div>
-            </section>
-            <section id="roomLoopReview" class="junction-review hidden" aria-label="Review possible room boundaries">
-              <div class="junction-review-heading">
-                <strong>Possible room boundaries</strong>
-                <span id="roomLoopReviewSummary">No closed loops</span>
-              </div>
-              <p>Closed wall-edge loops are only suggestions. Add a room outline after checking it against the drawing.</p>
-              <div id="roomLoopCandidateList" class="junction-candidate-list"></div>
-            </section>
-            <section id="openingReview" class="junction-review hidden" aria-label="Review possible openings">
-              <div class="junction-review-heading">
-                <strong>Possible openings</strong>
-                <span id="openingReviewSummary">No candidates</span>
-              </div>
-              <p>Aligned wall gaps are only heuristics. Classify each candidate as a door or window before adding an editable CAD marker.</p>
-              <div id="openingCandidateList" class="junction-candidate-list"></div>
-            </section>
-          </section>
-          <section id="geometryDetails" class="geometry-tools-details" aria-labelledby="geometryToolsHeading">
-            <div class="geometry-tools-heading">
-              <strong id="geometryToolsHeading">Walls, rooms and export</strong>
-              <span>Manual editing · room outlines · CAD files</span>
-            </div>
-          <label class="geometry-snap"><input id="geometrySnap" type="checkbox" checked> Snap to existing manual endpoints and room corners (10 px)</label>
-          <div class="geometry-tools">
-            <button id="drawWallTool" class="toolbar-button" type="button" disabled>Draw wall</button>
-            <button id="selectWallTool" class="toolbar-button active-tool" type="button" disabled>Select</button>
-          </div>
-          <div class="geometry-tools">
-            <button id="undoWall" class="toolbar-button" type="button" disabled>Undo last drawn</button>
-            <button id="deleteWall" class="toolbar-button" type="button" disabled>Delete selected</button>
-          </div>
-          <div class="geometry-tools">
-            <button id="clearWalls" class="toolbar-button" type="button" disabled>Clear all</button>
-            <button id="exportGeometry" class="toolbar-button" type="button" disabled>Export SVG</button>
-            <button id="exportDxf" class="toolbar-button" type="button" disabled>Export DXF</button>
-            <button id="exportDwg" class="toolbar-button" type="button" disabled>Export DWG</button>
-          </div>
-          <p class="geometry-export-note">DXF contains your manually drawn geometry, generated wall-edge draft, reviewed opening markers and confirmed dimension annotations. Draft edges use DETECTED_WALL_DRAFT; dimension lines and transcription labels use DIMENSIONS. Dimension annotations are editable line/text entities, not associative CAD dimensions, and require a metric scale.</p>
-          <output id="dwgStatus" class="dwg-status" aria-live="polite">Checking optional DWG converter…</output>
-          <output id="wallLength" aria-live="polite">Select a wall to view its length.</output>
-          <section class="wall-dimension-check" aria-label="Compare a selected wall with a verified dimension">
-            <strong>Check a wall against a written dimension</strong>
-            <p>Choose a dimension you have interpreted and verified. This compares it with the selected manual wall using your scale reference; it never changes the wall.</p>
-            <label for="wallDimensionSelect">Verified linear dimension<select id="wallDimensionSelect" disabled><option value="">Interpret and verify a dimension first…</option></select></label>
-            <div class="wall-dimension-check-controls">
-              <label for="wallDimensionTolerance">Tolerance (%)<input id="wallDimensionTolerance" type="number" min="0" max="10" step="0.1" value="1.0"></label>
-              <button id="checkWallDimension" class="toolbar-button" type="button" disabled>Compare selected wall</button>
-            </div>
-            <output id="wallDimensionResult" aria-live="polite">Select a wall, verify an explicit dimension and apply a scale reference to compare them.</output>
-          </section>
 
-          <output id="geometryStatus" aria-live="polite">Analyse a drawing to start manually tracing wall segments.</output>
-          <div class="room-heading"><strong>Manual room boundaries</strong><span id="roomCount">0 rooms</span></div>
-          <p>Click each corner, then finish the outline. Area is only converted to square metres when you apply a scale reference.</p>
-          <div class="geometry-tools">
-            <button id="drawRoomTool" class="toolbar-button" type="button" disabled>Draw room</button>
-            <button id="finishRoom" class="toolbar-button" type="button" disabled>Finish room</button>
-          </div>
-          <div class="geometry-tools">
-            <button id="cancelRoom" class="toolbar-button" type="button" disabled>Cancel outline</button>
-            <button id="deleteRoom" class="toolbar-button" type="button" disabled>Delete room</button>
-            <button id="clearRooms" class="toolbar-button" type="button" disabled>Clear rooms</button>
-          </div>
-          <output id="roomArea" aria-live="polite">Select a room to view its area.</output>
-          </section>
-        </section></div></details>
         <div class="privacy-note"><span class="lock">▣</span><span><strong>Local-first processing</strong><br>Nothing is saved automatically. Use Save project to create a local .planline file containing the source drawing and review state. Multipart uploads may use temporary storage during receipt; request files are closed after processing.</span></div>
         <details class="pipeline-details">
           <summary class="panel-heading section-gap"><span>Pipeline status</span><span class="disclosure-mark" aria-hidden="true">+</span></summary>
@@ -266,6 +160,115 @@
     </section>
       </section>
     </section>
+
+
+    <details class="advanced-workflow-tools" id="advancedGeometryTools"><summary><span>Scale &amp; geometry tools</span><small>Calibration · wall editing · rooms · CAD export</small></summary><div class="advanced-workflow-content">
+    <section class="calibration-panel" aria-labelledby="calibrationHeading">
+      <div class="calibration-heading"><strong id="calibrationHeading">Drawing scale</strong><span class="calibration-state" id="calibrationState">Not set</span></div>
+      <output id="calibrationResult" aria-live="polite">Confirm a dimension's text and wall-span match below to derive scale.</output>
+      <div class="calibration-points" id="calibrationPoints" aria-live="polite">No scale reference selected.</div>
+      <button id="clearCalibration" class="toolbar-button" type="button" disabled>Clear scale</button>
+      <section class="manual-calibration" aria-labelledby="manualCalibrationHeading">
+        <div class="manual-calibration-heading">
+          <strong id="manualCalibrationHeading">Set scale manually</strong>
+          <span>Fallback when written dimensions are unavailable</span>
+        </div>
+        <p>Use this only when no readable written dimension or reliable wall-span match is available.</p>
+        <button id="startCalibration" class="toolbar-button" type="button" disabled>Pick two points</button>
+        <div class="calibration-inputs">
+          <label for="calibrationDistance">Known distance</label>
+          <input id="calibrationDistance" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 4200">
+          <select id="calibrationUnit" aria-label="Calibration distance unit">
+            <option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option><option value="in">in</option><option value="ft">ft</option>
+          </select>
+        </div>
+        <div class="calibration-actions">
+          <button id="applyCalibration" class="toolbar-button" type="button" disabled>Apply manual scale</button>
+        </div>
+      </section>
+    </section>
+    <section class="geometry-panel" id="manualGeometry" aria-labelledby="geometryHeading">
+      <div class="geometry-heading"><strong id="geometryHeading">Wall geometry</strong><span id="geometryCount">No wall edges yet</span></div>
+      <p>Build an editable wall-edge draft from detected wall regions, then refine it manually. Every generated edge remains a draft until you inspect it.</p>
+      <section class="reconstruction-panel" aria-label="Generate dimension-driven wall draft">
+        <div class="reconstruction-panel-heading"><strong>Dimension-scaled wall draft</strong><span>Review required</span></div>
+        <p>Use verified horizontal and vertical dimensions with confirmed wall matches to set X/Y scale and create editable draft edges.</p>
+        <button id="reconstructWalls" class="toolbar-button" type="button" disabled>Generate wall-edge draft</button>
+        <output id="reconstructionStatus" aria-live="polite">Analyse a drawing, verify at least one horizontal and one vertical dimension, then confirm each matching wall pair.</output>
+        <section id="junctionReview" class="junction-review hidden" aria-label="Review possible wall junctions">
+          <div class="junction-review-heading">
+            <strong>Possible wall junctions</strong>
+            <span id="junctionReviewSummary">No candidates</span>
+          </div>
+          <p>Join only endpoints that you have checked against the drawing. Joining changes the editable draft; it does not infer a complete wall network.</p>
+          <div id="junctionCandidateList" class="junction-candidate-list"></div>
+        </section>
+        <section id="roomLoopReview" class="junction-review hidden" aria-label="Review possible room boundaries">
+          <div class="junction-review-heading">
+            <strong>Possible room boundaries</strong>
+            <span id="roomLoopReviewSummary">No closed loops</span>
+          </div>
+          <p>Closed wall-edge loops are only suggestions. Add a room outline after checking it against the drawing.</p>
+          <div id="roomLoopCandidateList" class="junction-candidate-list"></div>
+        </section>
+        <section id="openingReview" class="junction-review hidden" aria-label="Review possible openings">
+          <div class="junction-review-heading">
+            <strong>Possible openings</strong>
+            <span id="openingReviewSummary">No candidates</span>
+          </div>
+          <p>Aligned wall gaps are only heuristics. Classify each candidate as a door or window before adding an editable CAD marker.</p>
+          <div id="openingCandidateList" class="junction-candidate-list"></div>
+        </section>
+      </section>
+      <section id="geometryDetails" class="geometry-tools-details" aria-labelledby="geometryToolsHeading">
+        <div class="geometry-tools-heading">
+          <strong id="geometryToolsHeading">Walls, rooms and export</strong>
+          <span>Manual editing · room outlines · CAD files</span>
+        </div>
+      <label class="geometry-snap"><input id="geometrySnap" type="checkbox" checked> Snap to existing manual endpoints and room corners (10 px)</label>
+      <div class="geometry-tools">
+        <button id="drawWallTool" class="toolbar-button" type="button" disabled>Draw wall</button>
+        <button id="selectWallTool" class="toolbar-button active-tool" type="button" disabled>Select</button>
+      </div>
+      <div class="geometry-tools">
+        <button id="undoWall" class="toolbar-button" type="button" disabled>Undo last drawn</button>
+        <button id="deleteWall" class="toolbar-button" type="button" disabled>Delete selected</button>
+      </div>
+      <div class="geometry-tools">
+        <button id="clearWalls" class="toolbar-button" type="button" disabled>Clear all</button>
+        <button id="exportGeometry" class="toolbar-button" type="button" disabled>Export SVG</button>
+        <button id="exportDxf" class="toolbar-button" type="button" disabled>Export DXF</button>
+        <button id="exportDwg" class="toolbar-button" type="button" disabled>Export DWG</button>
+      </div>
+      <p class="geometry-export-note">DXF contains your manually drawn geometry, generated wall-edge draft, reviewed opening markers and confirmed dimension annotations. Draft edges use DETECTED_WALL_DRAFT; dimension lines and transcription labels use DIMENSIONS. Dimension annotations are editable line/text entities, not associative CAD dimensions, and require a metric scale.</p>
+      <output id="dwgStatus" class="dwg-status" aria-live="polite">Checking optional DWG converter…</output>
+      <output id="wallLength" aria-live="polite">Select a wall to view its length.</output>
+      <section class="wall-dimension-check" aria-label="Compare a selected wall with a verified dimension">
+        <strong>Check a wall against a written dimension</strong>
+        <p>Choose a dimension you have interpreted and verified. This compares it with the selected manual wall using your scale reference; it never changes the wall.</p>
+        <label for="wallDimensionSelect">Verified linear dimension<select id="wallDimensionSelect" disabled><option value="">Interpret and verify a dimension first…</option></select></label>
+        <div class="wall-dimension-check-controls">
+          <label for="wallDimensionTolerance">Tolerance (%)<input id="wallDimensionTolerance" type="number" min="0" max="10" step="0.1" value="1.0"></label>
+          <button id="checkWallDimension" class="toolbar-button" type="button" disabled>Compare selected wall</button>
+        </div>
+        <output id="wallDimensionResult" aria-live="polite">Select a wall, verify an explicit dimension and apply a scale reference to compare them.</output>
+      </section>
+
+      <output id="geometryStatus" aria-live="polite">Analyse a drawing to start manually tracing wall segments.</output>
+      <div class="room-heading"><strong>Manual room boundaries</strong><span id="roomCount">0 rooms</span></div>
+      <p>Click each corner, then finish the outline. Area is only converted to square metres when you apply a scale reference.</p>
+      <div class="geometry-tools">
+        <button id="drawRoomTool" class="toolbar-button" type="button" disabled>Draw room</button>
+        <button id="finishRoom" class="toolbar-button" type="button" disabled>Finish room</button>
+      </div>
+      <div class="geometry-tools">
+        <button id="cancelRoom" class="toolbar-button" type="button" disabled>Cancel outline</button>
+        <button id="deleteRoom" class="toolbar-button" type="button" disabled>Delete room</button>
+        <button id="clearRooms" class="toolbar-button" type="button" disabled>Clear rooms</button>
+      </div>
+      <output id="roomArea" aria-live="polite">Select a room to view its area.</output>
+      </section>
+    </section></div></details>
 
     <details class="chain-checker" id="chainChecker">
       <summary>
