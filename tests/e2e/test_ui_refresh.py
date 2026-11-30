@@ -63,7 +63,7 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 expect(page.locator(".workspace-card.drawing-card")).to_be_visible()
                 expect(page.locator(".dashboard-health")).to_be_visible()
                 expect(page.locator("html")).to_have_attribute("data-theme", "dark")
-                expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#101713")
+                expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#111820")
                 expect(page.get_by_role("link", name="Start a drawing")).to_have_attribute("href", "drawing.html")
                 expect(page.get_by_role("heading", name="Recent projects")).to_be_visible()
                 expect(page.get_by_text("Kitchen renovation plan.pdf")).to_be_visible()
@@ -90,8 +90,8 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
 
                 page.get_by_role("button", name="Switch to light theme").click()
                 expect(page.locator("html")).to_have_attribute("data-theme", "light")
-                expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#f3f5f1")
-                page.wait_for_function("getComputedStyle(document.body).backgroundColor === 'rgb(243, 245, 241)'")
+                expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#f1f0eb")
+                page.wait_for_function("getComputedStyle(document.body).backgroundColor === 'rgb(241, 240, 235)'")
                 light_background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
                 assert light_background == "rgb(243, 245, 241)", f"Unexpected light theme background: {light_background}"
                 expect(page.get_by_role("button", name="Switch to dark theme")).to_be_visible()
