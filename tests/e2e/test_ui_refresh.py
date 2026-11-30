@@ -93,7 +93,7 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#f1f0eb")
                 page.wait_for_function("getComputedStyle(document.body).backgroundColor === 'rgb(241, 240, 235)'")
                 light_background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
-                assert light_background == "rgb(243, 245, 241)", f"Unexpected light theme background: {light_background}"
+                assert light_background == "rgb(241, 240, 235)", f"Unexpected light theme background: {light_background}"
                 expect(page.get_by_role("button", name="Switch to dark theme")).to_be_visible()
                 icon_alignment = page.locator("#themeToggle").evaluate("""button => {
                     const buttonBox = button.getBoundingClientRect();
