@@ -321,7 +321,7 @@ def render_documentation_index(
     <section class="documentation-hero">
       <p class="eyebrow">PLANLINE / KNOWLEDGE BASE</p>
       <h1>Documentation<span>.</span></h1>
-      <p>Technical guides, architecture notes, data-quality references and supporting files. The contents are generated from the repository's <code>docs/</code> folder.</p>
+      <p>Guides, examples and technical references for Planline.</p>
       <div class="documentation-search" role="search">
         <label for="documentationSearch">Find a guide</label>
         <input id="documentationSearch" type="search" placeholder="Search titles, filenames or file types" autocomplete="off" aria-controls="documentationList">
