@@ -28,7 +28,7 @@ Dimensions without a written unit need an explicit drawing-unit choice and revie
 
 ## 4. Create editable geometry
 
-Use **Scale & geometry tools** when you are ready to draft.
+Use **Scale & geometry tools** when you are ready to draft. Open it once: calibration, wall editing, room outlines, dimension comparisons and export controls are all shown together in the expanded section. You do not need to find a second disclosure inside it.
 
 A dimension-scaled wall draft requires confirmed horizontal and vertical measurements with confirmed wall matches. Generated wall edges remain editable draft geometry. Review the draft against the source plan before using it.
 
