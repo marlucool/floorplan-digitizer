@@ -139,3 +139,24 @@ def test_nested_pr_preview_contains_dashboard_and_drawing_entry_points(tmp_path:
     assert (output / "documentation" / "index.html").is_file()
     assert (output / "documentation" / "PLANLINE_ARCHITECTURE.md.html").is_file()
     assert (output / "docs" / "rysunek.png").is_file()
+
+
+def test_static_preview_is_the_shared_ui_with_preview_only_chrome(tmp_path: Path) -> None:
+    output = build_preview(tmp_path / "site")
+    preview_script = (output / "preview.js").read_text(encoding="utf-8")
+    stylesheet = (output / "product-shell.css").read_text(encoding="utf-8")
+
+    assert "STATIC DESKTOP PREVIEW" in preview_script
+    assert "no local backend is connected here" in preview_script
+    assert 'data-planline-preview = "true"' in preview_script
+    assert ".planline-preview-banner" in stylesheet
+    assert 'src="preview.js" defer></script>' in (output / "index.html").read_text(encoding="utf-8")
+    assert 'src="preview.js" defer></script>' in (output / "drawing.html").read_text(encoding="utf-8")
+
+    # The source HTML used by the real FastAPI/desktop app must not load the
+    # preview shim. Only the static-site builder injects it.
+    repository = Path(__file__).resolve().parents[1]
+    for source in ("dashboard.html", "index.html", "ocr.html", "settings.html"):
+        html = (repository / "web" / source).read_text(encoding="utf-8")
+        assert 'src="/preview.js"' not in html
+        assert "STATIC DESKTOP PREVIEW" not in html
