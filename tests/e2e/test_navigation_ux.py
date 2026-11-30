@@ -347,6 +347,13 @@ def test_desktop_app_shell_uses_persistent_workspace_rail_on_every_page() -> Non
                     assert metrics["navDirection"] == "column", (path, metrics)
                     assert metrics["mainLeft"] >= 247, (path, metrics)
                     assert metrics["pageWidth"] <= metrics["viewportWidth"], (path, metrics)
+                    output = Path("artifacts/ui-review")
+                    output.mkdir(parents=True, exist_ok=True)
+                    slug = path.strip("/").replace("/", "-").replace(".html", "") or "home"
+                    page.screenshot(path=str(output / f"rail-{slug}-dark.png"), full_page=True, animations="disabled")
+                    page.locator("#themeToggle").click()
+                    page.screenshot(path=str(output / f"rail-{slug}-light.png"), full_page=True, animations="disabled")
+                    page.locator("#themeToggle").click()
                 browser.close()
         finally:
             server.shutdown()
