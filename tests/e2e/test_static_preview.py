@@ -38,6 +38,11 @@ def _assert_preview_banner_is_the_only_backend_notice(page) -> None:
         "static ocr preview",
         "uploads are disabled in this preview",
         "static sample · no upload",
+        "local-first processing",
+        "processes drawings locally",
+        "ocr datasets and training jobs are stored",
+        "stored locally under the repository",
+        "multipart uploads may use temporary storage",
     )
     for notice in repeated_notices:
         assert notice not in outside_banner, f"Repeated preview notice outside the banner: {notice}"
@@ -144,6 +149,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     _assert_preview_banner_is_the_only_backend_notice(page)
                     expect(page.locator("#apiStatus")).to_be_hidden()
                     expect(page.locator("#apiDot")).to_be_hidden()
+                    expect(page.locator(".privacy-note")).to_be_hidden()
                     expect(page.locator("#detectionList .detection-row")).to_have_count(11)
                     expect(page.locator("#ocrAssistStatus")).to_have_text("Manual transcription only.")
                     expect(page.locator("#fileInput")).to_be_disabled()
@@ -167,6 +173,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#gpuAvailabilityNote")).to_be_hidden()
                     expect(page.locator("#trainingAssetsStatus")).to_be_hidden()
                     expect(page.locator("#datasetHint")).to_be_hidden()
+                    expect(page.locator("#datasetState")).to_have_text("SAMPLE")
                     expect(page.locator(".studio-upload small")).to_be_hidden()
 
                     page.goto(url + "settings.html", wait_until="domcontentloaded")
@@ -177,6 +184,9 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#updateIndicator")).to_be_hidden()
                     expect(page.locator("#currentVersion")).to_be_hidden()
                     expect(page.locator(".settings-runtime-preference")).to_be_hidden()
+                    expect(page.locator("#applicationSettings .settings-copy")).to_have_text(
+                        "Planline is a desktop-first workspace for reviewing floor plans and preparing 2D geometry."
+                    )
 
                     # Settings content, including release badges and update controls,
                     # must remain inside the viewport on narrow phones and tablets.
