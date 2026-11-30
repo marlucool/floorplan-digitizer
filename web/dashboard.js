@@ -103,8 +103,8 @@ recentInput?.addEventListener("change", async () => {
     return;
   }
   try {
-    await window.PlanlineRecentProjects.queueFile(file);
-    window.location.href = "/drawing";
+    const handoffId = await window.PlanlineRecentProjects.queueFile(file);
+    window.location.href = "/drawing?handoff=" + encodeURIComponent(handoffId);
   } catch (error) {
     if (status) status.textContent = error.message || "Could not prepare that project file.";
   }
