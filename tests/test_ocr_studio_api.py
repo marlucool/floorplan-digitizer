@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import builtins
 import io
 import json
 import re
@@ -326,6 +327,28 @@ def test_review_recognition_returns_unverified_crop_predictions(monkeypatch) -> 
 )
 def test_paddle_python_compatibility_range(version, expected) -> None:
     assert ocr_studio_api.paddle_python_supported(version) is expected
+
+
+def test_paddle_gpu_probe_imports_torch_before_paddle(monkeypatch) -> None:
+    imported: list[str] = []
+    fake_paddle = types.ModuleType("paddle")
+    fake_paddle.device = types.SimpleNamespace(
+        is_compiled_with_cuda=lambda: False,
+        cuda=types.SimpleNamespace(device_count=lambda: 0),
+    )
+    monkeypatch.setitem(sys.modules, "torch", types.ModuleType("torch"))
+    monkeypatch.setitem(sys.modules, "paddle", fake_paddle)
+    original_import = builtins.__import__
+
+    def recording_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if name in {"torch", "paddle"}:
+            imported.append(name)
+        return original_import(name, globals, locals, fromlist, level)
+
+    monkeypatch.setattr(builtins, "__import__", recording_import)
+
+    assert ocr_studio_api._paddle_gpu_available() is False
+    assert imported[:2] == ["torch", "paddle"]
 
 
 def test_ocr_status_exposes_runtime_compatibility() -> None:
