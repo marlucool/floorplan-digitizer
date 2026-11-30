@@ -33,7 +33,7 @@
       <div class="projects-heading-copy">
         <p class="eyebrow">PLANLINE / PROJECTS</p>
         <h1>Your drawings.</h1>
-        <p>For a new job, start in Drawing. Import a floor plan, check the detected dimensions, then create an editable wall and room draft.</p>
+        <p>Create and review 2D floor plans.</p>
       </div>
       <div class="projects-actions">
         <a class="primary-button" href="/drawing">New drawing <span aria-hidden="true">→</span></a>
@@ -57,40 +57,31 @@
     <section class="project-start" aria-labelledby="projectStartTitle">
       <div class="project-start-heading">
         <div>
-          <p class="eyebrow">START HERE / TYPICAL WORKFLOW</p>
-          <h2 id="projectStartTitle">From floor plan to editable geometry</h2>
-          <p>Stay in the Drawing workspace for the normal workflow. OCR Studio is optional; use it only when you want to build a custom handwriting dataset or improve dimension recognition.</p>
+          <p class="eyebrow">START HERE</p>
+          <h2 id="projectStartTitle">Create a drawing</h2>
+          <p>Import. Review. Draw.</p>
         </div>
-        <a class="project-start-action" href="/drawing">Open Drawing workspace <span aria-hidden="true">→</span></a>
       </div>
       <ol class="project-workflow" aria-label="Typical drawing steps">
-        <li><a href="/drawing#sourceDrawing"><span class="project-workflow-number">01</span><strong>Import your plan</strong><small>Choose an image or PDF.</small></a></li>
-        <li><a href="/drawing#analyzeButton"><span class="project-workflow-number">02</span><strong>Find candidates</strong><small>Detect walls and written dimensions.</small></a></li>
-        <li><a href="/drawing#dimensionTextReview"><span class="project-workflow-number">03</span><strong>Check dimensions</strong><small>Confirm the text and wall matches.</small></a></li>
-        <li><a href="/drawing#geometryDetails"><span class="project-workflow-number">04</span><strong>Draft walls and rooms</strong><small>Refine the geometry, then export.</small></a></li>
+        <li><a href="/drawing#sourceDrawing"><span class="project-workflow-number">01</span><strong>Import your plan</strong><small>Image or PDF</small></a></li>
+        <li><a href="/drawing#analyzeButton"><span class="project-workflow-number">02</span><strong>Find candidates</strong><small>Walls and dimensions</small></a></li>
+        <li><a href="/drawing#dimensionTextReview"><span class="project-workflow-number">03</span><strong>Check dimensions</strong><small>Text and wall matches</small></a></li>
+        <li><a href="/drawing#geometryDetails"><span class="project-workflow-number">04</span><strong>Draft walls and rooms</strong><small>Walls, rooms, export</small></a></li>
       </ol>
     </section>
 
     <section class="dashboard-recents" aria-labelledby="recentProjectsTitle">
       <div class="dashboard-recents-heading">
-        <div><p class="eyebrow">PICK UP WHERE YOU LEFT OFF</p><h2 id="recentProjectsTitle">Recent files</h2></div>
+        <div><h2 id="recentProjectsTitle">Recent files</h2></div>
         <button id="clearRecentProjects" class="toolbar-button quiet-button" type="button" hidden>Clear list</button>
       </div>
-      <p class="dashboard-recents-note">This list remembers file names and opening times, not copies of your drawings. Use “Locate file” to reopen the original project.</p>
       <div id="recentProjectsList" class="recent-projects-list" aria-live="polite">
         <div class="projects-empty-state">
           <span class="empty-state-symbol" aria-hidden="true">＋</span>
-          <strong>No recent files</strong>
-          <span>Start a drawing or open an existing .planline project.</span>
+          <strong>No recent files yet</strong>
         </div>
       </div>
       <p id="recentProjectStatus" class="recent-project-status" role="status" aria-live="polite"></p>
-    </section>
-
-    <section class="dashboard-tools" aria-label="Optional tools and help">
-      <a class="dashboard-tool-link" href="/ocr"><span class="tool-icon" aria-hidden="true">Aa</span><span><strong>OCR Studio · optional</strong><small>Manage handwriting datasets and improve dimension recognition. Not required for everyday drawing work.</small></span><b aria-hidden="true">↗</b></a>
-      <a class="dashboard-tool-link" href="/settings"><span class="tool-icon" aria-hidden="true">⌘</span><span><strong>Application settings</strong><small>Appearance, local service status and updates</small></span><b aria-hidden="true">↗</b></a>
-      <a class="dashboard-tool-link" href="/documentation"><span class="tool-icon" aria-hidden="true">?</span><span><strong>Guides and help</strong><small>Step-by-step instructions and explanations of each workspace.</small></span><b aria-hidden="true">↗</b></a>
     </section>
 
     <footer><span>PLANLINE · LOCAL 2D FLOOR-PLAN WORKSPACE</span><span><a href="https://github.com/marlucool/floorplan-digitizer" target="_blank" rel="noreferrer">Source repository ↗</a></span></footer>
