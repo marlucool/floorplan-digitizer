@@ -1,6 +1,6 @@
-/* Planline product-shell refresh.
-   A migration layer for the new CAD-first hierarchy; legacy interaction styles remain
-   in styles.css until each workspace is migrated and covered by browser tests. */
+/* Legacy Planline product-shell migration experiment.
+   All active workspaces have migrated to web/planline-ui.css.
+   This file is not referenced by current entry points and must not be layered over the active stylesheet. */
 :root {
   --shell-width: 1600px;
   --shell-rail: 232px;
