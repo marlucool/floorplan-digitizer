@@ -19,7 +19,7 @@ async function refreshHealth() {
     const recentsNote = $(".dashboard-recents-note");
     if (recentsNote) recentsNote.textContent = "Recently opened drawings appear here.";
     const ocrToolDescription = $('.dashboard-tool-link[href*="ocr"] small');
-    if (ocrToolDescription) ocrToolDescription.textContent = "Explore handwriting samples and dataset workflows.";
+    if (ocrToolDescription) ocrToolDescription.textContent = "Dataset annotation and optional model training.";
     const settingsToolDescription = $('.dashboard-tool-link[href*="settings"] small');
     if (settingsToolDescription) settingsToolDescription.textContent = "Appearance and update preferences.";
     return;
