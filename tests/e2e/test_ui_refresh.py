@@ -41,11 +41,11 @@ def _serve_preview(site: Path):
     raise RuntimeError("Static preview server did not become ready.")
 
 
-def _capture_ui_review(page, filename: str) -> None:
+def _capture_ui_review(page, filename: str, *, full_page: bool = False) -> None:
     """Persist rendered Chromium screenshots for visual review in CI."""
     output = Path("artifacts/ui-review")
     output.mkdir(parents=True, exist_ok=True)
-    page.screenshot(path=str(output / filename), animations="disabled")
+    page.screenshot(path=str(output / filename), animations="disabled", full_page=full_page)
 
 
 def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
@@ -171,6 +171,7 @@ def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
                 # Static Pages must not imply that local services are running.
                 expect(page.locator(".settings-runtime-preference")).to_be_hidden()
                 _capture_ui_review(page, "settings-mobile.png")
+                _capture_ui_review(page, "settings-mobile-full.png", full_page=True)
 
                 browser.close()
         finally:
@@ -279,6 +280,7 @@ def test_detection_review_stays_inside_the_drawing_workbench() -> None:
                 assert canvas.evaluate("(node) => node.compareDocumentPosition(document.querySelector('#candidateReview')) & Node.DOCUMENT_POSITION_FOLLOWING")
                 assert page.locator(".workspace > .sidebar").is_visible()
                 assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+                _capture_ui_review(page, "drawing-desktop-full.png", full_page=True)
                 browser.close()
         finally:
             server.terminate()
@@ -297,6 +299,7 @@ def test_settings_section_navigation_works_on_desktop_and_mobile() -> None:
                 browser = playwright.chromium.launch()
                 page = browser.new_page(viewport={"width": 1440, "height": 960})
                 page.goto(url.rstrip("/") + "/settings.html", wait_until="networkidle")
+                _capture_ui_review(page, "settings-desktop-full.png", full_page=True)
                 nav = page.get_by_role("navigation", name="Settings sections")
                 expect(nav).to_be_visible()
                 expect(nav.get_by_role("link", name="General")).to_be_visible()
