@@ -1,88 +1,99 @@
 /* -------------------------------------------------------------------------
    Planline design tokens — single source of truth for every workspace.
    ------------------------------------------------------------------------- */
-:root{
-  color-scheme:dark;
-  --app-bg:#101713;
-  --app-panel:#171f1a;
-  --app-panel-raised:#202a23;
-  --app-panel-soft:#141c17;
-  --app-border:#2d3b31;
-  --app-border-strong:#405345;
-  --app-text:#edf2ed;
-  --app-muted:#a6b3a8;
-  --app-accent:#a9cda3;
-  --app-accent-strong:#8fbd88;
-  --app-accent-soft:#26392a;
-  --app-shadow:0 1px 2px rgb(0 0 0 / .18),0 16px 44px rgb(0 0 0 / .16);
-  --app-radius:16px;
-  --app-grid-line:rgb(161 185 164 / .10);
-  --control-height:44px;
-  --app-warning-bg:rgba(216,174,112,.11);
-  --app-warning-border:rgba(216,174,112,.35);
-  --app-success-bg:rgba(112,164,108,.13);
-  --app-success-border:rgba(159,189,153,.35);
-  --app-danger-bg:rgba(217,134,120,.11);
-  --app-danger-border:rgba(217,134,120,.35);
-  --font-heading:"Manrope","Segoe UI",sans-serif;
-  --font-body:"Manrope","Segoe UI",sans-serif;
-  --ink:var(--app-text);
-  --muted:var(--app-muted);
-  --line:var(--app-border);
-  --paper:var(--app-bg);
-  --canvas:#151e18;
-  --green:var(--app-accent);
-  --green-dark:var(--app-accent-strong);
-  --amber:#d8ae70;
-  --red:#d98678;
-  --panel:var(--app-panel);
-  --panel-raised:var(--app-panel-raised);
-  --panel-soft:var(--app-panel-soft);
-  --surface:var(--app-panel-raised);
-  --hover:var(--app-accent-soft);
-  --accent:var(--app-accent-strong);
-  --text:var(--app-text);
-  --warning:var(--amber);
-  --docs-anchor-offset:112px;
+:root {
+  color-scheme: dark;
+  --app-bg: #10171e;
+  --app-panel: #18232c;
+  --app-panel-raised: #24333e;
+  --app-panel-soft: #1d2a34;
+  --app-border: #344550;
+  --app-border-strong: #50616d;
+  --app-text: #edf1ef;
+  --app-muted: #a8b5ba;
+  --app-accent: #efad78;
+  --app-accent-strong: #f4b987;
+  --app-accent-soft: rgba(239, 173, 120, .13);
+  --app-shadow: 0 14px 40px rgba(0, 0, 0, .18);
+  --app-radius: 10px;
+  --app-grid-line: rgb(161 185 164 / .10);
+  --control-height: 42px;
+  --app-warning-bg: rgba(216,174,112,.11);
+  --app-warning-border: rgba(216,174,112,.35);
+  --app-success-bg: rgba(112,164,108,.13);
+  --app-success-border: rgba(159,189,153,.35);
+  --app-danger-bg: rgba(217,134,120,.11);
+  --app-danger-border: rgba(217,134,120,.35);
+  --font-heading: "Segoe UI", Inter, system-ui, sans-serif;
+  --font-body: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+  --ink: var(--app-text);
+  --muted: var(--app-muted);
+  --line: var(--app-border);
+  --paper: var(--app-bg);
+  --canvas: #151e18;
+  --green: var(--app-accent);
+  --green-dark: var(--app-accent-strong);
+  --amber: #d8ae70;
+  --red: #d98678;
+  --panel: var(--app-panel);
+  --panel-raised: var(--app-panel-raised);
+  --panel-soft: var(--app-panel-soft);
+  --surface: var(--app-panel-raised);
+  --hover: var(--app-accent-soft);
+  --accent: var(--app-accent-strong);
+  --text: var(--app-text);
+  --warning: var(--amber);
+  --docs-anchor-offset: 112px;
+  --app-teal: #66c8bb;
+  --app-danger: #e58e82;
+  --app-warning: #e9c17e;
+  --app-success: #9bd1ad;
+  --shell-rail: 248px;
+  --shell-gutter: clamp(22px, 3vw, 52px);
+  --font-mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 }
-html[data-theme="light"]{
-  color-scheme:light;
-  --app-bg:#f3f5f1;
-  --app-panel:#fff;
-  --app-panel-raised:#fafcf9;
-  --app-panel-soft:#edf2ec;
-  --app-border:#dce4dc;
-  --app-border-strong:#bdcbbd;
-  --app-text:#202a22;
-  --app-muted:#5f6d61;
-  --app-accent:#527c55;
-  --app-accent-strong:#3f6944;
-  --app-accent-soft:#e6f0e5;
-  --app-shadow:0 1px 2px rgb(22 39 24 / .04),0 14px 38px rgb(22 39 24 / .07);
-  --app-grid-line:rgb(72 103 74 / .10);
-  --app-warning-bg:rgba(149,104,46,.08);
-  --app-warning-border:rgba(149,104,46,.24);
-  --app-success-bg:rgba(70,107,75,.09);
-  --app-success-border:rgba(70,107,75,.24);
-  --app-danger-bg:rgba(168,78,67,.08);
-  --app-danger-border:rgba(168,78,67,.24);
-  --ink:var(--app-text);
-  --muted:var(--app-muted);
-  --line:var(--app-border);
-  --paper:var(--app-bg);
-  --canvas:#e9eee7;
-  --green:var(--app-accent);
-  --green-dark:var(--app-accent-strong);
-  --amber:#95682e;
-  --red:#a84e43;
-  --panel:var(--app-panel);
-  --panel-raised:var(--app-panel-raised);
-  --panel-soft:var(--app-panel-soft);
-  --surface:var(--app-panel-raised);
-  --hover:var(--app-accent-soft);
-  --accent:var(--app-accent-strong);
-  --text:var(--app-text);
-  --warning:var(--amber);
+html[data-theme="light"] {
+  color-scheme: light;
+  --app-bg: #f2f3f1;
+  --app-panel: #ffffff;
+  --app-panel-raised: #eef1ee;
+  --app-panel-soft: #f8f9f7;
+  --app-border: #d9e0dc;
+  --app-border-strong: #c2ccc6;
+  --app-text: #202c31;
+  --app-muted: #647278;
+  --app-accent: #b75f29;
+  --app-accent-strong: #9d4e20;
+  --app-accent-soft: rgba(183, 95, 41, .09);
+  --app-shadow: 0 10px 30px rgba(27, 42, 35, .07);
+  --app-grid-line: rgb(72 103 74 / .10);
+  --app-warning-bg: rgba(149,104,46,.08);
+  --app-warning-border: rgba(149,104,46,.24);
+  --app-success-bg: rgba(70,107,75,.09);
+  --app-success-border: rgba(70,107,75,.24);
+  --app-danger-bg: rgba(168,78,67,.08);
+  --app-danger-border: rgba(168,78,67,.24);
+  --ink: var(--app-text);
+  --muted: var(--app-muted);
+  --line: var(--app-border);
+  --paper: var(--app-bg);
+  --canvas: #e9eee7;
+  --green: var(--app-accent);
+  --green-dark: var(--app-accent-strong);
+  --amber: #95682e;
+  --red: #a84e43;
+  --panel: var(--app-panel);
+  --panel-raised: var(--app-panel-raised);
+  --panel-soft: var(--app-panel-soft);
+  --surface: var(--app-panel-raised);
+  --hover: var(--app-accent-soft);
+  --accent: var(--app-accent-strong);
+  --text: var(--app-text);
+  --warning: var(--amber);
+  --app-teal: #147f74;
+  --app-danger: #a64036;
+  --app-warning: #94601b;
+  --app-success: #286b46;
 }
 
 
@@ -2548,51 +2559,9 @@ html[data-theme="dark"] .primary-button{color:#101910}
    styles.css remains the compatibility layer for established drawing controls.
    This file owns the current product layout, navigation and visual hierarchy. */
 
-:root {
-  --app-bg: #10171e;
-  --app-panel: #18232c;
-  --app-panel-soft: #1d2a34;
-  --app-panel-raised: #24333e;
-  --app-border: #344550;
-  --app-border-strong: #50616d;
-  --app-text: #edf1ef;
-  --app-muted: #a8b5ba;
-  --app-accent: #efad78;
-  --app-accent-strong: #f4b987;
-  --app-accent-soft: rgba(239, 173, 120, .13);
-  --app-teal: #66c8bb;
-  --app-danger: #e58e82;
-  --app-warning: #e9c17e;
-  --app-success: #9bd1ad;
-  --app-shadow: 0 14px 40px rgba(0, 0, 0, .18);
-  --app-radius: 10px;
-  --shell-rail: 248px;
-  --shell-gutter: clamp(22px, 3vw, 52px);
-  --font-body: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-heading: "Segoe UI", Inter, system-ui, sans-serif;
-  --font-mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
-  --control-height: 42px;
-}
 
-html[data-theme="light"] {
-  color-scheme: light;
-  --app-bg: #f2f3f1;
-  --app-panel: #ffffff;
-  --app-panel-soft: #f8f9f7;
-  --app-panel-raised: #eef1ee;
-  --app-border: #d9e0dc;
-  --app-border-strong: #c2ccc6;
-  --app-text: #202c31;
-  --app-muted: #647278;
-  --app-accent: #b75f29;
-  --app-accent-strong: #9d4e20;
-  --app-accent-soft: rgba(183, 95, 41, .09);
-  --app-teal: #147f74;
-  --app-danger: #a64036;
-  --app-warning: #94601b;
-  --app-success: #286b46;
-  --app-shadow: 0 10px 30px rgba(27, 42, 35, .07);
-}
+
+
 
 html[data-theme="dark"] { color-scheme: dark; }
 
@@ -3390,7 +3359,7 @@ body.architecture-page[data-page] .documentation-layout { color: var(--app-text)
 
 /* Responsive layout */
 @media (max-width: 1120px) and (min-width: 761px) {
-  :root { --shell-rail: 206px; --shell-gutter: 24px; }
+  body[data-page] { --shell-rail: 206px; --shell-gutter: 24px; }
   body[data-page="drawing"] .workspace { grid-template-columns: minmax(230px, 260px) minmax(0,1fr); }
   body[data-page="drawing"] .toolbar-actions { gap: 4px; }
   body[data-page="drawing"] .view-tag { display: none; }
