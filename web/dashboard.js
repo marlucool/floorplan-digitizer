@@ -5,17 +5,13 @@ async function refreshHealth() {
   const headerDot = $("#headerHealthDot");
   const label = $("#healthLabel");
   if (window.PLANLINE_PREVIEW === true) {
-    $("#healthTitle").textContent = "Preview build";
-    $("#healthDetails").textContent = "";
-    $("#healthDetails").hidden = true;
-    card.dataset.state = "preview";
-    if (dot) dot.style.background = "var(--app-muted)";
+    // The banner is the sole explanation of the backend-free Pages preview.
+    // Remove the local-service status row instead of replacing it with a second preview badge.
+    const statusRow = $(".projects-status-row");
+    if (statusRow) statusRow.hidden = true;
     if (headerDot) headerDot.hidden = true;
     if (label) label.hidden = true;
     $(".top-meta .divider")?.setAttribute("hidden", "");
-    $("#refreshHealth").hidden = true;
-    const localNote = $(".projects-local-note");
-    if (localNote) localNote.hidden = true;
     return;
   }
   $("#healthTitle").textContent = "Connecting to local API";
