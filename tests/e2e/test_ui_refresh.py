@@ -313,6 +313,48 @@ def test_settings_section_navigation_works_on_desktop_and_mobile() -> None:
             server.wait(timeout=5)
 
 
+
+def test_mobile_drawing_places_canvas_before_advanced_tools() -> None:
+    with TemporaryDirectory(prefix="planline-mobile-canvas-flow-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                page.goto(url.rstrip("/") + "/drawing.html", wait_until="networkidle")
+                positions = page.evaluate("""() => {
+                    const top = selector => {
+                        const node = document.querySelector(selector);
+                        return node ? node.getBoundingClientRect().top + window.scrollY : null;
+                    };
+                    return {
+                        openProject: top("#openProject"),
+                        analyse: top("#analyzeButton"),
+                        canvas: top("#canvasWrap"),
+                        review: top("#candidateReview"),
+                        imageOptions: top("details.advanced-options"),
+                        geometryOptions: top("details.advanced-workflow-tools")
+                    };
+                }""")
+                assert positions["openProject"] < positions["analyse"]
+                assert positions["analyse"] < positions["canvas"]
+                assert positions["canvas"] < positions["review"]
+                assert positions["review"] < positions["imageOptions"]
+                assert positions["imageOptions"] < positions["geometryOptions"]
+                assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+
+                page.locator("#canvasWrap").scroll_into_view_if_needed()
+                toolbar_top = page.locator(".drawing-toolbar").evaluate("node => node.getBoundingClientRect().top")
+                assert abs(toolbar_top - 62) <= 2
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+
+
 def test_drawing_toolbar_keeps_save_visible_and_canvas_is_primary() -> None:
     with TemporaryDirectory(prefix="planline-canvas-first-") as temporary:
         site = build_preview(Path(temporary) / "site")
