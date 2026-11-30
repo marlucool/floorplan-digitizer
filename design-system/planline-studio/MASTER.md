@@ -33,7 +33,7 @@ The canonical application shell, design tokens, responsive rules, feature-contro
 - Drawing layout: compact source/task panel beside a dominant canvas; review content stays attached to the drawing workbench.
 - Dashboard hierarchy: New drawing and Open project first, then honest local-service status and recent-file metadata, then secondary tools.
 - OCR layout: dataset and annotation actions in the left column, crop editor and sample list in the main column; optional training below.
-- Narrow screens: compact top navigation, vertical workspaces, no page-level horizontal overflow.
+- Narrow screens: compact top navigation, vertical workspaces, no page-level horizontal overflow. In Drawing, keep source selection and Analyse first, then the canvas and detection review, with advanced tools after the work surface.
 
 ## Product integrity
 
@@ -43,6 +43,14 @@ The canonical application shell, design tokens, responsive rules, feature-contro
 - Generated wall edges remain editable drafts; do not describe them as a finished wall network.
 - DWG support is dependent on the local ODA File Converter.
 - Never claim project autosave, recovery, or a persistent project library until those operations have been implemented and tested.
+
+## Drawing shortcuts
+
+- `Ctrl/Cmd+O`: import a drawing image or PDF.
+- `Ctrl/Cmd+Shift+O`: open a saved `.planline` project.
+- `Ctrl/Cmd+S`: save the current analysed project.
+- `Ctrl/Cmd+Enter`: analyse the selected source.
+- Ignore application shortcuts while the user is typing in a form field.
 
 ## Settings navigation
 
