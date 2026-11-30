@@ -263,3 +263,41 @@ def test_detection_review_stays_inside_the_drawing_workbench() -> None:
         finally:
             server.terminate()
             server.wait(timeout=5)
+
+
+
+def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
+    with TemporaryDirectory(prefix="planline-documentation-shell-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 960})
+                for route, content_selector in [
+                    ("/documentation/index.html", ".documentation-hub"),
+                    ("/architecture.html", ".architecture-shell"),
+                ]:
+                    page.goto(url.rstrip("/") + route, wait_until="networkidle")
+                    rail = page.locator(".topbar")
+                    expect(rail).to_be_visible()
+                    geometry = rail.evaluate("""node => {
+                        const box = node.getBoundingClientRect();
+                        return {width: box.width, position: getComputedStyle(node).position};
+                    }""")
+                    assert geometry["width"] == 232
+                    assert geometry["position"] == "fixed"
+                    expect(page.locator(content_selector)).to_be_visible()
+                    if route == "/documentation/index.html":
+                        assert page.locator(".documentation-hub").evaluate(
+                            "node => parseFloat(getComputedStyle(node).marginLeft)"
+                        ) == 232
+                    else:
+                        assert page.locator(".architecture-shell").evaluate(
+                            "node => parseFloat(getComputedStyle(node).marginLeft)"
+                        ) == 232
+                    assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
