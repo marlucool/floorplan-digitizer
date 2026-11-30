@@ -4503,3 +4503,10 @@ body.documentation-page[data-page] .documentation-article {
   .documentation-search input { width: 100%; flex: 1 1 65%; }
   .documentation-search > span:last-child { margin-left: auto; }
 }
+
+/* When the document H1 is shown in the page header, the first body section starts immediately. */
+.documentation-prose > h2:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
