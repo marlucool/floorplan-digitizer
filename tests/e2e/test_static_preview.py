@@ -169,6 +169,9 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator(".dimension-text-empty strong")).to_have_text(
                         "No reviewable dimension-text crops were returned."
                     )
+                    expect(page.locator(".dimension-text-empty p")).to_have_text(
+                        "These sample detections include dimension-value boxes but no OCR-ready text crops. In the installed app, available crops appear here for transcription and line/wall matching."
+                    )
                     _assert_preview_banner_is_the_only_backend_notice(page)
                     expect(page.locator("#apiStatus")).to_be_hidden()
                     expect(page.locator("#apiDot")).to_be_hidden()
