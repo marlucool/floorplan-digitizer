@@ -3736,9 +3736,9 @@ html[data-planline-preview="true"] body[data-page] .topbar {
 }
 @media (max-width: 760px) {
   html[data-planline-preview="true"] body[data-page] .topbar {
-    position: relative;
+    position: sticky;
     inset: auto;
-    top: auto;
+    top: 0;
     height: 62px;
   }
   html[data-planline-preview="true"] body[data-page] > main,
