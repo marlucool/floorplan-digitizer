@@ -320,7 +320,7 @@ def test_projects_workflow_links_open_the_matching_drawing_controls() -> None:
                 steps = (
                     ("sourceDrawing", "upload"),
                     ("analyzeButton", "analyse"),
-                    ("candidateReview", "review"),
+                    ("dimensionTextReview", "review"),
                     ("geometryDetails", "draw"),
                 )
                 for target_id, workflow_stage in steps:
