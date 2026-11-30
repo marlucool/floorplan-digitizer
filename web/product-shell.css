@@ -521,3 +521,50 @@ body.documentation-page .documentation-sidebar {
   }
   body.documentation-page .documentation-sidebar { top: 86px; }
 }
+
+
+/* Preview-only chrome. The static Pages build injects this notice; the native
+   desktop app never loads preview.js and therefore never receives this banner. */
+.planline-preview-banner {
+  position: sticky;
+  top: 0;
+  z-index: 10000;
+  display: flex;
+  min-height: 46px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 7px 14px;
+  padding: 9px 18px;
+  border-bottom: 1px solid color-mix(in srgb, var(--app-accent) 35%, transparent);
+  background: #263d2b;
+  color: #f4f8f3;
+  text-align: center;
+  font: 500 12px/1.45 var(--font-body);
+}
+.planline-preview-banner strong {
+  flex: none;
+  color: #d9f0d3;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .12em;
+}
+.planline-preview-banner span { max-width: 980px; }
+html[data-planline-preview="true"] body[data-page] .topbar {
+  top: 46px;
+  height: calc(100dvh - 46px);
+}
+@media (max-width: 760px) {
+  .planline-preview-banner {
+    position: relative;
+    min-height: 0;
+    gap: 4px;
+    padding: 8px 12px;
+    font-size: 11px;
+  }
+  .planline-preview-banner strong { font-size: 10px; }
+  html[data-planline-preview="true"] body[data-page] .topbar {
+    top: 0;
+    height: 58px;
+  }
+}
