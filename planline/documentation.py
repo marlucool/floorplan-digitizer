@@ -276,9 +276,10 @@ def _page_shell(
     (() => {{
       const root = document.documentElement;
       const syncOffset = () => {{
+        const compactHeader = window.matchMedia("(max-width: 760px)").matches;
         const header = document.querySelector(".topbar");
-        if (!header) return;
-        root.style.setProperty("--docs-anchor-offset", Math.ceil(header.getBoundingClientRect().height + 28) + "px");
+        const headerHeight = compactHeader && header ? header.getBoundingClientRect().height : 0;
+        root.style.setProperty("--docs-anchor-offset", Math.ceil(headerHeight + 28) + "px");
       }};
       document.addEventListener("DOMContentLoaded", () => {{
         syncOffset();
