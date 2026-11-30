@@ -358,3 +358,32 @@ def test_desktop_app_shell_uses_persistent_workspace_rail_on_every_page() -> Non
         finally:
             server.shutdown()
             server.server_close()
+
+def test_drawing_pipeline_marks_source_import_only_after_a_file_is_selected() -> None:
+    with TemporaryDirectory(prefix="planline-source-pipeline-ux-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 1280, "height": 900})
+                page.goto(f"{base_url}/index.html", wait_until="networkidle")
+                source_step = page.locator("#sourceStep")
+                expect(source_step).to_be_visible()
+                expect(source_step).not_to_have_class("complete")
+                expect(source_step.locator("i")).to_have_text("○")
+
+                fixture = Path(__file__).resolve().parents[2] / "web" / "demo-floorplan.svg"
+                page.locator("#fileInput").set_input_files(str(fixture))
+                expect(source_step).to_have_class("complete")
+                expect(source_step.locator("i")).to_have_text("●")
+                expect(page.locator("#sourceState")).to_have_text("Selected")
+
+                page.locator("#removeFile").click()
+                expect(source_step).not_to_have_class("complete")
+                expect(source_step.locator("i")).to_have_text("○")
+                expect(page.locator("#sourceState")).to_have_text("Waiting")
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
