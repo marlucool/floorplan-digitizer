@@ -24,6 +24,7 @@ def render_architecture_page(
     )
     article = parser.convert(markdown_source)
     toc = parser.toc or '<p class="architecture-toc-empty">No section links available.</p>'
+    preview_script = f'<script src="{asset_prefix}preview.js" defer></script>' if asset_prefix != "/" else ""
 
     # All URL arguments are fixed by the application or the trusted static-site
     # builder. The Markdown source itself is repository-maintained, not user input.
@@ -36,12 +37,8 @@ def render_architecture_page(
   <meta name="theme-color" content="#10171e">
   <meta name="description" content="Planline implementation status, technical architecture, research notes and engineering roadmap.">
   <title>Planline — Architecture &amp; roadmap</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{asset_prefix}styles.css">
-  <link rel="stylesheet" href="{asset_prefix}product-shell.css">
-  <link rel="stylesheet" href="{asset_prefix}planline-studio.css">
+  <link rel="stylesheet" href="{asset_prefix}planline-ui.css">
   <script>
     (() => {{
       try {{
@@ -53,6 +50,7 @@ def render_architecture_page(
     }})();
   </script>
   <script src="{asset_prefix}theme.js" defer></script>
+  {preview_script}
   <script>
     (() => {{
       const root = document.documentElement;
