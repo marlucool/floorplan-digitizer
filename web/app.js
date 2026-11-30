@@ -2,24 +2,31 @@ const $ = (selector) => document.querySelector(selector);
 const PREVIEW_MODE = window.PLANLINE_PREVIEW === true;
 const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, dimensionGraphSolvedGeometrySignature: null, dimensionGraphAdjustmentUndo: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressClickUntil: 0, suppressClickPoint: null, lastSnap: null } };
 
-function revealDrawingTarget(link) {
-  const href = link.getAttribute("href");
+function revealDrawingTarget(href, requestedStage) {
   if (!href || !href.startsWith("#")) return;
-  const target = document.querySelector(href);
+  const target = document.getElementById(href.slice(1));
   if (!target) return;
 
-  // Open every disclosure between the link and its destination before scrolling.
+  // Open every disclosure between the page and the destination before scrolling.
   let ancestor = target;
   while (ancestor && ancestor !== document.body) {
     if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
     ancestor = ancestor.parentElement;
   }
 
-  // The full wall/room/export toolset is shown by opening its single parent disclosure.
-  if (target.id === "manualGeometry" || target.id === "geometryDetails" || link.dataset.step === "draw") {
+  const stageByTarget = {
+    sourceDrawing: "upload",
+    analyzeButton: "analyse",
+    candidateReview: "review",
+    geometryDetails: "draw",
+    manualGeometry: "draw"
+  };
+  const stage = requestedStage || stageByTarget[target.id];
+  if (target.id === "manualGeometry" || target.id === "geometryDetails" || stage === "draw") {
     const advancedTools = $("#advancedGeometryTools");
     if (advancedTools) advancedTools.open = true;
   }
+  if (stage) updateWorkflow(stage);
 
   window.requestAnimationFrame(() => {
     target.scrollIntoView({
@@ -32,8 +39,13 @@ function revealDrawingTarget(link) {
 document.querySelectorAll('.workflow-step, a[href="#manualGeometry"]').forEach((link) => {
   if (link.dataset.revealsDrawingTools === "true") return;
   link.dataset.revealsDrawingTools = "true";
-  link.addEventListener("click", () => revealDrawingTarget(link));
+  link.addEventListener("click", () => revealDrawingTarget(link.getAttribute("href"), link.dataset.step));
 });
+
+// Honour Projects and documentation deep links on first load, including targets inside disclosures.
+if (window.location.hash) {
+  revealDrawingTarget(window.location.hash);
+}
 
 function updateWorkflow(stage) {
   const advancedTools = $("#advancedGeometryTools");
