@@ -15,12 +15,10 @@ function revealDrawingTarget(link) {
     ancestor = ancestor.parentElement;
   }
 
-  // Geometry tools are deliberately nested: expose both levels for a direct jump.
+  // The full wall/room/export toolset is shown by opening its single parent disclosure.
   if (target.id === "manualGeometry" || target.id === "geometryDetails" || link.dataset.step === "draw") {
     const advancedTools = $("#advancedGeometryTools");
-    const geometryTools = $("#geometryDetails");
     if (advancedTools) advancedTools.open = true;
-    if (geometryTools) geometryTools.open = true;
   }
 
   window.requestAnimationFrame(() => {
@@ -39,11 +37,7 @@ document.querySelectorAll('.workflow-step, a[href="#manualGeometry"]').forEach((
 
 function updateWorkflow(stage) {
   const advancedTools = $("#advancedGeometryTools");
-  if (advancedTools && stage === "draw") {
-    advancedTools.open = true;
-    const geometryTools = $("#geometryDetails");
-    if (geometryTools) geometryTools.open = true;
-  }
+  if (advancedTools && stage === "draw") advancedTools.open = true;
   const order = ["upload", "analyse", "review", "draw"];
   const activeIndex = Math.max(0, order.indexOf(stage));
   const labels = {
@@ -1612,7 +1606,6 @@ async function reconstructWallDraft() {
     state.calibration = { points: [], picking: false, applied: null };
     renderCalibrationStatus();
     renderGeometryControls();
-    $("#geometryDetails").open = true;
     const skipped = result.skipped_walls?.length || 0;
     const junctions = result.junction_candidates?.length || 0;
     const openings = result.opening_candidates?.length || 0;
@@ -3072,7 +3065,6 @@ async function analyse() {
     $("#detectStep").classList.add("complete");
     renderResults(payload);
     updateWorkflow("review");
-    $("#geometryDetails").open = true;
     if (state.ocrCapabilitiesPromise) await state.ocrCapabilitiesPromise;
     if (state.result === payload && state.ocrReady && payload.dimension_regions?.length) {
       void runOcrOnCandidates();
@@ -3589,7 +3581,6 @@ async function openProjectFile(file) {
     state.detections = project.analysis_result.detections || [];
     renderResults(state.result);
     updateWorkflow("review");
-    $("#geometryDetails").open = true;
     renderGeometryControls();
     restoreProjectReview(project.review);
     if (state.dimensionGraphAdjustmentUndo) renderSavedDimensionNetworkAdjustmentUndo();
