@@ -322,18 +322,26 @@ def render_documentation_index(
       <p class="eyebrow">PLANLINE / KNOWLEDGE BASE</p>
       <h1>Documentation<span>.</span></h1>
       <p>Technical guides, architecture notes, data-quality references and supporting files. The contents are generated from the repository's <code>docs/</code> folder.</p>
-      <label class="documentation-search"><span>Search files</span><input id="documentationSearch" type="search" placeholder="Search by title, filename or type" autocomplete="off"><span id="documentationResultCount">{len(documents)} files</span></label>
+      <div class="documentation-search" role="search">
+        <label for="documentationSearch">Find a guide</label>
+        <input id="documentationSearch" type="search" placeholder="Search titles, filenames or file types" autocomplete="off" aria-controls="documentationList">
+        <button id="documentationSearchClear" type="button" hidden>Clear</button>
+        <span id="documentationResultCount" role="status" aria-live="polite">{len(documents)} files</span>
+      </div>
     </section>
     <div class="documentation-list" id="documentationList">{rows}</div>
+    <p class="documentation-empty-state" id="documentationEmptyState" role="status" hidden>No matching documents. Try another search or clear the filter.</p>
     <footer class="documentation-footer"><span>PLANLINE · DOCUMENTATION</span><span><a href="{architecture_href}">Engineering architecture ↗</a> · <a href="https://github.com/marlucool/floorplan-digitizer/tree/main/docs" target="_blank" rel="noreferrer">Browse docs on GitHub ↗</a></span></footer>
   </main>
   <script>
     (() => {{
       const input = document.querySelector("#documentationSearch");
-      const rows = [...document.querySelectorAll(".documentation-file")];
+      const clearButton = document.querySelector("#documentationSearchClear");
+      const rows = [...document.querySelectorAll(".documentation-list .documentation-file")];
       const counter = document.querySelector("#documentationResultCount");
-      const groups = [...document.querySelectorAll(".documentation-group")];
-      input?.addEventListener("input", () => {{
+      const groups = [...document.querySelectorAll(".documentation-list .documentation-group")];
+      const emptyState = document.querySelector("#documentationEmptyState");
+      const applyFilter = () => {{
         const query = input.value.trim().toLocaleLowerCase();
         let visible = 0;
         for (const row of rows) {{
@@ -345,6 +353,14 @@ def render_documentation_index(
           group.hidden = !group.querySelector(".documentation-file:not([hidden])");
         }}
         if (counter) counter.textContent = visible + (visible === 1 ? " file" : " files");
+        if (emptyState) emptyState.hidden = visible > 0;
+        if (clearButton) clearButton.hidden = !query;
+      }};
+      input?.addEventListener("input", applyFilter);
+      clearButton?.addEventListener("click", () => {{
+        input.value = "";
+        applyFilter();
+        input.focus();
       }});
     }})();
   </script>
@@ -507,8 +523,16 @@ def render_document_page(
   <main class="documentation-layout" id="mainContent">
     <aside class="documentation-sidebar">
       <a class="documentation-back" href="{documentation_href}">← All documentation</a>
-      <p class="eyebrow">FILES</p>
-      <nav class="documentation-file-list">{sidebar_links}</nav>
+      <div class="documentation-sidebar-heading">
+        <p class="eyebrow">DOCUMENTS</p>
+        <span class="documentation-sidebar-count">{len(documents)} files</span>
+      </div>
+      <label class="documentation-sidebar-search">
+        <span class="sr-only">Search documentation</span>
+        <input id="documentationSidebarSearch" type="search" placeholder="Filter files…" autocomplete="off" aria-controls="documentationFileList">
+      </label>
+      <nav class="documentation-file-list" id="documentationFileList" aria-label="Documentation files">{sidebar_links}</nav>
+      <p class="documentation-sidebar-empty" id="documentationSidebarEmpty" role="status" hidden>No matching files.</p>
       {"<p class='eyebrow documentation-toc-heading'>ON THIS PAGE</p><nav class='documentation-toc' aria-label='On this page'>" + toc_html + "</nav>" if toc_html else ""}
     </aside>
     <article class="documentation-article">
@@ -522,6 +546,44 @@ def render_document_page(
       <footer class="documentation-footer"><span>PLANLINE · DOCUMENTATION</span><span><a href="{documentation_href}">Back to documentation</a></span></footer>
     </article>
   </main>
+  <script>
+    (() => {{
+      const input = document.querySelector("#documentationSidebarSearch");
+      const rows = [...document.querySelectorAll("#documentationFileList .documentation-file")];
+      const groups = [...document.querySelectorAll("#documentationFileList .documentation-group")];
+      const empty = document.querySelector("#documentationSidebarEmpty");
+      const count = document.querySelector(".documentation-sidebar-count");
+      if (!input) return;
+      const applyFilter = () => {{
+        const query = input.value.trim().toLocaleLowerCase();
+        let visible = 0;
+        for (const row of rows) {{
+          const shown = !query || row.dataset.search.includes(query);
+          row.hidden = !shown;
+          if (shown) visible += 1;
+        }}
+        for (const group of groups) {{
+          group.hidden = !group.querySelector(".documentation-file:not([hidden])");
+        }}
+        if (empty) empty.hidden = visible > 0;
+        if (count) count.textContent = visible + (visible === 1 ? " file" : " files");
+      }};
+      input.addEventListener("input", applyFilter);
+      document.addEventListener("keydown", event => {{
+        const target = event.target;
+        const typing = target instanceof HTMLElement &&
+          (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+        if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {{
+          event.preventDefault();
+          input.focus();
+        }} else if (event.key === "Escape" && document.activeElement === input) {{
+          input.value = "";
+          applyFilter();
+          input.blur();
+        }}
+      }});
+    }})();
+  </script>
 """
     # Keep the doc path available for assistive technology and browser tests.
     return _page_shell(
