@@ -42,17 +42,13 @@ document.documentElement.dataset.planlinePreview = "true";
         detections: demoDetections,
         dimension_regions: [],
         association_candidates: [],
-        notes: [
-          "This is a static interface demonstration using fixed sample detections.",
-          "No detector, OCR model, training job or backend API is running.",
-          "The sample confidence values and boxes are illustrative, not model output."
-        ],
+        notes: [],
         export_ready: false
       }, 200);
     }
 
     return jsonResponse({
-      detail: "Backend features are disabled in the public desktop UI preview. No files or drawings are sent to a server."
+      detail: "Unavailable."
     });
   };
 
@@ -64,7 +60,7 @@ document.documentElement.dataset.planlinePreview = "true";
     const label = document.createElement("strong");
     label.textContent = "STATIC DESKTOP PREVIEW";
     const message = document.createElement("span");
-    message.textContent = "Same interface as the desktop app; no local backend is connected here. Sample detections only — uploads, OCR, training and exports are disabled.";
+    message.textContent = "GitHub Pages preview · static interface only. Sample detections; no backend. Uploads, OCR, training, exports and live updates are disabled.";
     banner.append(label, message);
     document.body.prepend(banner);
     const syncPreviewOffset = () => {
@@ -96,9 +92,7 @@ document.documentElement.dataset.planlinePreview = "true";
       dropzone.style.pointerEvents = "none";
       dropzone.setAttribute("aria-disabled", "true");
       const title = dropzone.querySelector("strong");
-      const detail = dropzone.querySelector("span");
       if (title) title.textContent = "Sample drawing loaded below";
-      if (detail) detail.textContent = "Uploads are disabled in this preview";
     }
 
     try {
@@ -110,7 +104,7 @@ document.documentElement.dataset.planlinePreview = "true";
         throw new Error("The drawing workspace did not finish loading.");
       }
       window.setFile(file);
-      document.querySelector("#fileMeta").textContent = "Static sample · no upload";
+      document.querySelector("#fileMeta").textContent = "Sample drawing";
       window.setTimeout(async () => {
         await window.analyse();
         ["#fileInput", "#exportReview", "#saveProject", "#exportDxf", "#checkChain", "#runOcrButton"].forEach((selector) => {
