@@ -3917,3 +3917,51 @@ body[data-page="ocr"] .dataset-stats span { font-size: 10px; }
   body[data-page="ocr"] .studio-form-fields label { font-size: 12px; }
   body[data-page="ocr"] .studio-card .studio-hint { font-size: 11px; }
 }
+
+/* Narrow documentation reader: contain the article and let long tables wrap. */
+@media (max-width: 760px) {
+  body.documentation-page[data-page] > main.documentation-layout {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 20px 13px 34px;
+  }
+  body.documentation-page[data-page] .documentation-sidebar {
+    width: 100%;
+    max-width: 100%;
+    margin: 0 0 16px;
+  }
+  body.documentation-page[data-page] .documentation-article,
+  body.documentation-page[data-page] .documentation-prose {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  body.documentation-page[data-page] .documentation-prose table {
+    display: table;
+    width: 100%;
+    max-width: 100%;
+    table-layout: fixed;
+    overflow-wrap: anywhere;
+  }
+  body.documentation-page[data-page] .documentation-prose th,
+  body.documentation-page[data-page] .documentation-prose td {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  body.documentation-page[data-page] .topbar {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    border-radius: 0;
+  }
+  body.documentation-page[data-page] .top-links {
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+  }
+}
