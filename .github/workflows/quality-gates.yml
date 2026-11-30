@@ -59,7 +59,7 @@ jobs:
         env:
           PYTHONPATH: .
         run: |
-          python -m pytest -q tests -k "documentation or architecture or docs"
+          python -m pytest -q tests/test_api.py tests/test_ui_preview.py
 
   dependency-audit:
     name: Python dependency vulnerability audit
@@ -88,11 +88,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
+        uses: github/codeql-action/init@v4
         with:
           languages: python, javascript
           build-mode: none
       - name: Perform CodeQL analysis
-        uses: github/codeql-action/analyze@v3
+        uses: github/codeql-action/analyze@v4
         with:
           category: "/language:python-javascript"
