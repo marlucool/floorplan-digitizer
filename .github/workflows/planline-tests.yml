@@ -53,6 +53,14 @@ jobs:
       - name: Run browser UI tests
         # The dedicated quality-gates workflow installs axe-core and runs the accessibility test.
         run: python -m pytest -q tests/e2e --ignore=tests/e2e/test_accessibility.py
+      - name: Upload rendered UI review screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: planline-ui-rendered-screenshots
+          path: artifacts/ui-review/
+          if-no-files-found: warn
+          retention-days: 7
 
   dependency-audit:
     name: Audit runtime and development dependencies
