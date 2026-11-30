@@ -1126,13 +1126,13 @@ def test_dashboard_health_indicator_handles_online_and_unavailable_states() -> N
             assert page.locator("#healthDot").is_visible()
             assert page.locator("#healthLabel").inner_text() == "Local services online"
             assert "detector ready" in page.locator("#healthDetails").inner_text()
-            assert page.locator(".health-mark").evaluate("el => getComputedStyle(el).color") == "rgb(67, 203, 184)"
+            assert page.locator(".health-mark").evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(155, 209, 173)"
 
             response_state["payload"]["detector_weights_present"] = False
             page.reload(wait_until="domcontentloaded")
             page.wait_for_function("document.querySelector('#healthTitle')?.textContent === 'Local API is online'")
             assert page.locator("#healthLabel").inner_text() == "Detector model missing"
-            assert page.locator(".health-mark").evaluate("el => getComputedStyle(el).color") == "rgb(233, 193, 126)"
+            assert page.locator(".health-mark").evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(233, 193, 126)"
 
             response_state["status"] = 503
             response_state["payload"] = {"detail": "Test API unavailable"}
@@ -1140,12 +1140,12 @@ def test_dashboard_health_indicator_handles_online_and_unavailable_states() -> N
             page.wait_for_function("document.querySelector('#healthTitle')?.textContent === 'Local API unavailable'")
             assert page.locator("#healthLabel").inner_text() == "API unavailable"
             assert page.locator("#healthDetails").inner_text().startswith("Local API returned HTTP 503")
-            actual_error_color = page.locator(".health-mark").evaluate("el => getComputedStyle(el).color")
+            actual_error_color = page.locator(".health-mark").evaluate("el => getComputedStyle(el).backgroundColor")
             expected_error_color = page.evaluate("""() => {
               const probe = document.createElement("span");
-              probe.style.color = getComputedStyle(document.documentElement).getPropertyValue("--studio-danger").trim();
+              probe.style.color = getComputedStyle(document.documentElement).getPropertyValue("--app-danger").trim();
               document.body.appendChild(probe);
-              const value = getComputedStyle(probe).color;
+              const value = getComputedStyle(probe).backgroundColor;
               probe.remove();
               return value;
             }""")
