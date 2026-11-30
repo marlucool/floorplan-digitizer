@@ -239,3 +239,27 @@ def test_desktop_uses_persistent_workspace_rail_and_mobile_restores_compact_head
         finally:
             server.terminate()
             server.wait(timeout=5)
+
+
+
+def test_detection_review_stays_inside_the_drawing_workbench() -> None:
+    with TemporaryDirectory(prefix="planline-drawing-review-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 1000})
+                page.goto(url.rstrip("/") + "/drawing.html", wait_until="networkidle")
+                review = page.locator("#candidateReview")
+                canvas = page.locator("#canvasWrap")
+                expect(review).to_be_visible()
+                expect(canvas).to_be_visible()
+                assert review.locator("xpath=..").get_attribute("class") == "drawing-panel"
+                assert canvas.evaluate("(node) => node.compareDocumentPosition(document.querySelector('#candidateReview')) & Node.DOCUMENT_POSITION_FOLLOWING")
+                assert page.locator(".workspace > .sidebar").is_visible()
+                assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
