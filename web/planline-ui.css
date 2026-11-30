@@ -4036,3 +4036,10 @@ body[data-page="ocr"] .dataset-stats span { font-size: 10px; }
   body[data-page="ocr"] .ocr-studio { padding-top: 0; }
   body[data-page="ocr"] .studio-hero { margin-top: 0; }
 }
+
+/* Disabled OCR sample controls should read as unavailable, not as active drop targets. */
+body[data-page="ocr"] .studio-upload.is-preview-disabled {
+  opacity: .56;
+  cursor: not-allowed;
+  pointer-events: none;
+}
