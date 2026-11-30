@@ -1869,7 +1869,7 @@ async function loadDwgCapability() {
   const status = $("#dwgStatus");
   if (PREVIEW_MODE) {
     state.dwgAvailable = false;
-    status.textContent = "DWG export is disabled in the static preview.";
+    status.textContent = "";
     renderGeometryControls();
     return;
   }
@@ -2794,7 +2794,7 @@ function updateOcrControls() {
   $("#runOcrButton").disabled = !state.ocrReady || !hasCandidates || state.ocrRunning || !$("#ocrModelSelect").value;
   if (!state.ocrReady) {
     $("#ocrAssistStatus").textContent = PREVIEW_MODE
-      ? "OCR is disabled in this static UI preview. No recognition or training runs here."
+      ? "Manual transcription only."
       : "Optional PaddleOCR runtime not detected. Manual transcription and dataset tools remain available.";
   } else if (state.ocrRunning) {
     $("#ocrAssistStatus").textContent = "Recognising dimension crops…";
@@ -3914,7 +3914,7 @@ function isValidDimensionNetworkAdjustment(snapshot, project) {
 function buildDimensionNetworkGeometryPlan() {
   const reject = (reason) => ({ available: false, reason });
   const result = state.dimensionGraphResult;
-  if (PREVIEW_MODE) return reject("Geometry adjustments are disabled in the static preview.");
+  if (PREVIEW_MODE) return reject("Action unavailable.");
   if (!state.result || !state.reconstruction) return reject("Generate a measured wall-face draft first.");
   if (!state.dimensionGraphSolvedGeometrySignature ||
       state.dimensionGraphSolvedGeometrySignature !== dimensionGeometrySignature()) {
@@ -4741,7 +4741,9 @@ dropzone.addEventListener("keydown", (event) => {
 }));
 dropzone.addEventListener("drop", (event) => setFile(event.dataTransfer.files[0]));
 if (PREVIEW_MODE) {
-  $("#apiStatus").textContent = "Static UI preview · backend disabled";
+  $("#apiStatus").hidden = true;
+  $("#apiDot").hidden = true;
+  $(".top-meta .divider")?.setAttribute("hidden", "");
   $(".local-dot").classList.add("preview-mode");
 } else {
   fetch("/api/health").then((r) => r.json()).then((health) => {
