@@ -344,7 +344,11 @@ def test_mobile_drawing_places_canvas_before_advanced_tools() -> None:
                 assert positions["imageOptions"] < positions["geometryOptions"]
                 assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
 
-                page.locator("#canvasWrap").scroll_into_view_if_needed()
+                page.evaluate("""() => {
+                    const toolbar = document.querySelector(".drawing-toolbar");
+                    window.scrollTo(0, window.scrollY + toolbar.getBoundingClientRect().top + 160);
+                }""")
+                page.wait_for_timeout(80)
                 toolbar_top = page.locator(".drawing-toolbar").evaluate("node => node.getBoundingClientRect().top")
                 assert abs(toolbar_top - 62) <= 2
                 browser.close()
