@@ -132,3 +132,35 @@ if (window.PLANLINE_PREVIEW === true) {
   loadCurrentVersion();
   if (autoCheck.checked) checkUpdates();
 }
+
+/* Keep the Settings section index aligned with the section nearest the top. */
+(() => {
+  const links = [...document.querySelectorAll(".settings-nav a[href^='#']")];
+  if (!links.length) return;
+  const sections = links
+    .map((link) => document.querySelector(link.getAttribute("href")))
+    .filter(Boolean);
+  const setCurrent = (section) => {
+    for (const link of links) {
+      if (link.hash === "#" + section.id) {
+        link.setAttribute("aria-current", "location");
+      } else {
+        link.removeAttribute("aria-current");
+      }
+    }
+  };
+  if ("IntersectionObserver" in window) {
+    const observer = new IntersectionObserver((entries) => {
+      const visible = entries
+        .filter((entry) => entry.isIntersecting)
+        .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+      if (visible[0]) setCurrent(visible[0].target);
+    }, { rootMargin: "-12% 0px -72% 0px", threshold: [0, 0.1, 0.4] });
+    sections.forEach((section) => observer.observe(section));
+  }
+  links.forEach((link) => link.addEventListener("click", () => {
+    const section = document.querySelector(link.hash);
+    if (section) setCurrent(section);
+  }));
+  if (sections[0]) setCurrent(sections[0]);
+})();
