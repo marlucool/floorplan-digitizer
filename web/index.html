@@ -55,7 +55,7 @@
           <small>PNG · JPG · WEBP · TIFF · PDF<br>Maximum file size: 25 MB</small>
         </label>
         <div class="project-controls">
-          <button id="openProject" class="toolbar-button" type="button">Open project…</button>
+          <button id="openProject" class="toolbar-button" type="button" title="Open a saved Planline project (Ctrl/Cmd+Shift+O)">Open project…</button>
           <input id="projectInput" type="file" accept=".planline,.json,application/json" hidden>
           <small>Open a saved .planline workspace, including its source drawing and review state.</small>
         </div>
@@ -65,7 +65,7 @@
           <div class="pdf-page-input"><input id="pdfPageNumber" type="number" min="1" step="1" value="1" inputmode="numeric"><span id="pdfPageCount">Page count will be confirmed after analysis.</span></div>
           <small>Choose any page in the PDF. You can analyse other pages without uploading the file again.</small>
         </div>
-        <button id="analyzeButton" class="primary-button" type="button" disabled>Analyse drawing <span>→</span></button>
+        <button id="analyzeButton" class="primary-button" type="button" title="Analyse drawing (Ctrl/Cmd+Enter)" disabled>Analyse drawing <span>→</span></button>
         <details class="advanced-options">
           <summary>Advanced image options <span>Threshold · brightness · contrast</span></summary>
         <div class="confidence-control">
@@ -197,7 +197,7 @@
       </aside>
 
       <section class="drawing-panel">
-        <div class="drawing-toolbar"><div><span class="eyebrow">DRAWING VIEW</span><strong id="drawingTitle">No drawing loaded</strong></div><div class="toolbar-actions"><button id="saveProject" class="toolbar-button save-project-button" type="button" disabled>Save project</button><div class="zoom-controls" role="group" aria-label="Drawing zoom"><button id="zoomOut" class="toolbar-button zoom-button" type="button" aria-label="Zoom out">−</button><span id="zoomLevel" aria-live="polite">100%</span><button id="zoomIn" class="toolbar-button zoom-button" type="button" aria-label="Zoom in">+</button><button id="fitView" class="toolbar-button" type="button">Fit</button></div><button id="overlayToggle" class="toolbar-button" type="button">Hide boxes</button><span class="view-tag" id="viewTag">EMPTY CANVAS</span></div></div>
+        <div class="drawing-toolbar"><div><span class="eyebrow">DRAWING VIEW</span><strong id="drawingTitle">No drawing loaded</strong></div><div class="toolbar-actions"><button id="saveProject" class="toolbar-button save-project-button" type="button" title="Save project (Ctrl/Cmd+S)" disabled>Save project</button><div class="zoom-controls" role="group" aria-label="Drawing zoom"><button id="zoomOut" class="toolbar-button zoom-button" type="button" aria-label="Zoom out">−</button><span id="zoomLevel" aria-live="polite">100%</span><button id="zoomIn" class="toolbar-button zoom-button" type="button" aria-label="Zoom in">+</button><button id="fitView" class="toolbar-button" type="button">Fit</button></div><button id="overlayToggle" class="toolbar-button" type="button">Hide boxes</button><span class="view-tag" id="viewTag">EMPTY CANVAS</span></div></div>
         <div class="canvas-wrap" id="canvasWrap">
           <div class="empty-state" id="emptyState"><div class="paper-icon">▤</div><strong>Your drawing will appear here</strong><p>Upload a scan or PDF to begin detection.</p></div>
           <img id="previewImage" alt="Uploaded floor plan preview" class="hidden" draggable="false">
