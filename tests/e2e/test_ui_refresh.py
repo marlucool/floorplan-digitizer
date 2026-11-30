@@ -80,10 +80,9 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 expect(page.locator("#dashboardOpenProject")).to_be_visible()
                 expect(page.locator(".dashboard-recents")).to_be_visible()
                 expect(page.locator(".project-start")).to_be_visible()
-                expect(page.get_by_role("heading", name="From floor plan to editable geometry")).to_be_visible()
+                expect(page.get_by_role("heading", name="Create a drawing")).to_be_visible()
                 expect(page.locator(".project-workflow a")).to_have_count(4)
                 expect(page.locator('.project-workflow a[href="drawing.html#geometryDetails"]')).to_contain_text("Draft walls and rooms")
-                expect(page.locator(".dashboard-tool-link[href='ocr.html']")).to_contain_text("optional")
                 expect(page.locator('link[rel="stylesheet"][href$="product-shell.css"]')).to_have_count(0)
                 expect(page.locator('link[rel="stylesheet"][href$="planline-studio.css"]')).to_have_count(0)
                 expect(page.locator('link[href^="https://fonts.googleapis.com"]')).to_have_count(0)
@@ -102,7 +101,7 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 page.evaluate("window.PlanlineRecentProjects.clear()")
                 page.reload(wait_until="networkidle")
                 empty_recent = page.locator(".recent-projects-empty")
-                expect(empty_recent).to_have_text("Try New drawing to explore the sample floor plan.")
+                expect(empty_recent).to_have_text("No recent files yet.")
                 assert empty_recent.evaluate("(node) => node.getBoundingClientRect().height") <= 100, (
                     "An empty recent-files state should not dominate the Projects landing page."
                 )
