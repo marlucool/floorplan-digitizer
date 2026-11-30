@@ -96,7 +96,7 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
             f"{page.relative_to(output)} has a broken Documentation link"
         )
         stylesheet_link = re.search(
-            r'<link rel="stylesheet" href="([^"]*planline-ui\\.css)">',
+            r'<link rel="stylesheet" href="([^"]*planline-ui[.]css)">',
             page_html,
         )
         assert stylesheet_link, f"{page.relative_to(output)} does not load the canonical UI stylesheet"
