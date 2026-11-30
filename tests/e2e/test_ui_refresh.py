@@ -625,6 +625,20 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
                 assert reader_styles["border"] != "0px"
                 assert reader_styles["padding"] != "0px"
                 assert reader_styles["fontSize"] >= 15
+                first_section = page.locator(".documentation-prose > h2").first
+                first_section_style = first_section.evaluate("""node => {
+                    const style = getComputedStyle(node);
+                    return {
+                        marginTop: style.marginTop,
+                        paddingTop: style.paddingTop,
+                        borderTopWidth: style.borderTopWidth
+                    };
+                }""")
+                assert first_section_style == {
+                    "marginTop": "0px",
+                    "paddingTop": "0px",
+                    "borderTopWidth": "0px",
+                }
                 _capture_ui_review(page, "documentation-article-desktop.png")
 
                 # The file index can be narrowed without losing the active reader or its section links.
