@@ -164,6 +164,11 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     _assert_canonical_stylesheet(page)
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                     expect(page.locator("#resultStatus")).to_have_text("DETECTION COMPLETE", timeout=15000)
+                    expect(page.locator("#dimensionTextReview")).to_be_visible()
+                    expect(page.locator("#dimensionTextReview")).to_have_attribute("open", "")
+                    expect(page.locator(".dimension-text-empty strong")).to_have_text(
+                        "No reviewable dimension-text crops were returned."
+                    )
                     _assert_preview_banner_is_the_only_backend_notice(page)
                     expect(page.locator("#apiStatus")).to_be_hidden()
                     expect(page.locator("#apiDot")).to_be_hidden()
