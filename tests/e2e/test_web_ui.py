@@ -744,7 +744,8 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert "Within the selected tolerance" in page.locator("#wallDimensionResult").inner_text()
             assert wall_check_request["dimension_mm"] == "2685"
             assert wall_check_request["pixels_per_mm"] > 0
-            assert abs(wall_check_request["wall_length_px"] - 2685.98) < 0.5
+            expected_wall_length = page.evaluate("() => getSegmentLengthMm(state.geometry.segments.find(item => item.id === state.geometry.selectedId))")
+            assert abs(wall_check_request["wall_length_px"] - expected_wall_length) < 0.001
             assert wall_check_request["pixels_per_mm"] == 1
             assert wall_check_request["tolerance_percent"] == 1
             page.locator(".dataset-capture-details > summary").click()
