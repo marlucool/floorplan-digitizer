@@ -377,7 +377,7 @@ def test_detection_review_stays_inside_the_drawing_workbench() -> None:
                 assert sidebar_metrics["overflowY"] == "visible", sidebar_metrics
                 assert sidebar_metrics["scrollHeight"] <= sidebar_metrics["clientHeight"] + 1, sidebar_metrics
 
-                # Open both levels of the nested tools using the visible workflow step.
+                # The geometry step reveals the complete toolset from its single parent disclosure.
                 page.locator('.workflow-step[data-step="draw"]').click()
                 expect(page.locator("#advancedGeometryTools")).to_have_attribute("open", "")
                 expect(page.locator("#geometryDetails")).to_be_visible()
