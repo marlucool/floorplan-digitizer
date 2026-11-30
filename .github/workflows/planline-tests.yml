@@ -2,9 +2,9 @@ name: Planline API tests
 
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
-    branches: [main, "feat/geometry-snapping"]
+    branches: [main, "feat/geometry-snapping", "ui/product-workspace-refresh"]
   workflow_dispatch:
 
 permissions:
