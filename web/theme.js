@@ -1,6 +1,9 @@
 /* One shared theme controller for every Planline workspace. */
 (() => {
   const root = document.documentElement;
+  const page = document.body;
+  if (page?.classList.contains("documentation-page")) page.dataset.page = "documentation";
+  if (page?.classList.contains("architecture-page")) page.dataset.page = "architecture";
   const button = document.querySelector("#themeToggle");
   const header = document.querySelector(".topbar");
   const links = document.querySelector(".top-links");
