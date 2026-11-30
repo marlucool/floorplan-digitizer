@@ -473,3 +473,14 @@ body.architecture-page pre { max-width:100%;overflow-x:auto; }
   body.documentation-page .documentation-sidebar,
   body.architecture-page .architecture-sidebar { position:static!important;max-height:none!important; }
 }
+
+@media(max-width:760px) {
+  body.documentation-page[data-page] .topbar,
+  body.architecture-page[data-page] .topbar {
+    width:100%!important;margin:0!important;box-sizing:border-box!important;
+  }
+  body.documentation-page[data-page] .topbar .top-links,
+  body.architecture-page[data-page] .topbar .top-links {
+    width:100%!important;left:0!important;right:0!important;box-sizing:border-box!important;
+  }
+}
