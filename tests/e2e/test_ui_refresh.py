@@ -78,11 +78,13 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 expect(page.locator(".recent-projects-empty")).to_be_visible()
                 handoff = page.evaluate("""async () => {
                     const source = new File(["sample project payload"], "handoff.planline", {type: "application/json"});
-                    await window.PlanlineRecentProjects.queueFile(source);
-                    const restored = await window.PlanlineRecentProjects.takeQueuedFile();
-                    return {name: restored?.name, text: await restored?.text()};
+                    const handoffId = await window.PlanlineRecentProjects.queueFile(source);
+                    const restored = await window.PlanlineRecentProjects.takeQueuedFile(handoffId);
+                    return {handoffId, name: restored?.name, text: await restored?.text()};
                 }""")
-                assert handoff == {"name": "handoff.planline", "text": "sample project payload"}
+                assert handoff["handoffId"]
+                assert handoff["name"] == "handoff.planline"
+                assert handoff["text"] == "sample project payload"
                 expect(page.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Dashboard")).to_have_attribute("aria-current", "page")
 
                 background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
