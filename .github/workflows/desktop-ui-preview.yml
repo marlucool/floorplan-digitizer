@@ -93,7 +93,7 @@ jobs:
             # The trusted renderers on main still use the legacy stylesheet name.
             # Keep executing trusted Python, but adapt its static asset reference
             # to the PR's canonical stylesheet before rendering the PR's web assets.
-            sed -i 's/styles\\.css/planline-ui.css/g' "$tmp/planline/documentation.py" "$tmp/planline/architecture.py"
+            sed -i 's/styles[.]css/planline-ui.css/g' "$tmp/planline/documentation.py" "$tmp/planline/architecture.py"
             git archive --format=tar FETCH_HEAD web docs | tar -xf - -C "$tmp"
 
             # The preview harness is trusted build infrastructure, not PR code.
