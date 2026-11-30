@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, "ui/product-workspace-refresh"]
+    branches: [main, "ui/product-workspace-refresh", "ui/planline-visual-rethink"]
   workflow_dispatch:
 
 permissions:
