@@ -23,7 +23,7 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
                  "architecture.html", "documentation/index.html"):
         assert (output / page).is_file(), f"Missing preview page: {page}"
     for asset in ("app.js", "dashboard.js", "ocr-studio.js", "settings.js", "theme.js",
-                  "styles.css", "planline-ui.css", "preview.js", "demo-floorplan.svg",
+                  "planline-ui.css", "preview.js", "demo-floorplan.svg",
                   "architecture-source.md", ".nojekyll"):
         assert (output / asset).is_file(), f"Missing preview asset: {asset}"
 
@@ -44,6 +44,7 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
     assert 'aria-current="page">Architecture</a>' not in architecture
     assert 'href="documentation/index.html" aria-current="page">Documentation</a>' in architecture
     assert 'href="planline-ui.css"' in architecture
+    assert 'href="styles.css"' not in architecture
     assert 'src="theme.js" defer' in architecture
     assert 'src="preview.js" defer' in architecture
     assert "Planline architecture and implementation roadmap" in architecture
@@ -65,6 +66,7 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
     assert 'href="../architecture.html">Engineering architecture' in hub
     assert 'src="../preview.js" defer' in hub
     assert 'href="../planline-ui.css"' in hub
+    assert 'href="../styles.css"' not in hub
 
     for page in (output / "documentation").rglob("*.html"):
         _assert_local_assets(output, page)
@@ -101,8 +103,8 @@ def test_preview_navigation_uses_projects_as_the_home_and_keeps_tools_separate(t
     for page, app_script in ((drawing, "app.js"), (ocr, "ocr-studio.js"), (settings, "settings.js")):
         assert 'href="index.html"' in page
         assert 'href="drawing.html"' in page
-        assert 'href="styles.css"' in page
         assert 'href="planline-ui.css"' in page
+        assert 'href="styles.css"' not in page
         assert 'src="theme.js" defer></script>' in page
         assert "preview.js" in page
         assert f'src="{app_script}" defer></script>' in page
@@ -156,5 +158,6 @@ def test_static_preview_discloses_disabled_operations_and_live_app_omits_preview
         assert "STATIC DESKTOP PREVIEW" not in html
         assert "fonts.googleapis.com" not in html
         assert 'href="/planline-ui.css"' in html
+        assert 'href="/styles.css"' not in html
         assert 'href="/product-shell.css"' not in html
         assert 'href="/planline-studio.css"' not in html
