@@ -10,6 +10,7 @@ import urllib.request
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import pytest
 from playwright.sync_api import sync_playwright
 
 from scripts.build_ui_preview import build_preview
@@ -39,6 +40,7 @@ def _serve(site: Path):
     raise RuntimeError("Static preview server did not become ready.")
 
 
+@pytest.mark.skipif(not os.environ.get("AXE_CORE_JS"), reason="axe-core runs in its dedicated CI job")
 def test_primary_workspaces_have_no_critical_accessibility_violations() -> None:
     axe_path = os.environ.get("AXE_CORE_JS")
     assert axe_path and Path(axe_path).is_file(), "AXE_CORE_JS must point to the installed axe-core bundle."
