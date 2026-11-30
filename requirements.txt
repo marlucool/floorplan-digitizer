@@ -2,5 +2,6 @@ opencv-python==4.13.0.92
 torch==2.14.1
 torchvision==0.29.1
 numpy==2.4.2
+Pillow>=13.0.0,<14.0
 ezdxf==1.4.3
 ultralytics>=8.0.0
