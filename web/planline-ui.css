@@ -2923,15 +2923,15 @@ body[data-page="dashboard"] > main { max-width: 1320px; }
 .recent-projects-empty {
   grid-column: 1 / -1;
   display: grid;
-  justify-items: center;
-  gap: 6px;
-  min-height: 150px;
+  place-items: center;
+  min-height: 76px;
   margin: 0;
-  padding: 26px 18px;
-  border: 1px dashed var(--app-border-strong);
+  padding: 14px 18px;
+  border: 1px dashed var(--app-border);
   border-radius: 8px;
   color: var(--app-muted);
   font-size: 13px;
+  line-height: 1.5;
   text-align: center;
 }
 .projects-empty-state { display: grid; justify-items: center; gap: 7px; padding: 30px 15px; }
