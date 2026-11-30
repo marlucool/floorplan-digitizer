@@ -83,7 +83,7 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 expect(page.locator('link[rel="stylesheet"][href$="product-shell.css"]')).to_have_count(0)
                 expect(page.locator('link[rel="stylesheet"][href$="planline-studio.css"]')).to_have_count(0)
                 expect(page.locator('link[href^="https://fonts.googleapis.com"]')).to_have_count(0)
-                expect(page.locator(".dashboard-health")).to_be_visible()
+                expect(page.locator(".projects-status-row")).to_be_hidden()
                 expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                 expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#10171e")
                 expect(page.get_by_role("link", name="New drawing")).to_have_attribute("href", "drawing.html")
