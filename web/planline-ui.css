@@ -4578,3 +4578,244 @@ body[data-page="drawing"] .panel-heading .step-state { flex: none; }
 body[data-page="settings"] .auto-check-row { align-items: center; }
 body[data-page="settings"] .auto-check-row input { margin-top: 0; }
 body[data-page="settings"] .auto-check-row > span { display: block; min-width: 0; flex: 1; }
+
+
+/* -------------------------------------------------------------------------
+   Product shell — final, canonical application layout.
+   Keep these rules grouped here; do not add page-specific navigation overrides.
+   ------------------------------------------------------------------------- */
+:root {
+  --font-heading: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-body: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+}
+body {
+  margin: 0;
+  min-width: 320px;
+  background: var(--app-bg);
+  color: var(--app-text);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.5;
+}
+h1, h2, h3, h4 { font-family: var(--font-heading); }
+.topbar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  width: var(--shell-rail);
+  min-width: var(--shell-rail);
+  height: 100dvh;
+  min-height: 100vh;
+  padding: 25px 15px 16px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: #151f27;
+  border: 0;
+  border-right: 1px solid var(--app-border);
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+html[data-theme="light"] .topbar {
+  background: #202c34;
+  border-right-color: #3a484f;
+}
+.brand {
+  flex: none;
+  min-height: 36px;
+  padding: 0 8px;
+  color: #f3f1eb;
+  font: 700 23px/1 var(--font-heading);
+  letter-spacing: -1.2px;
+}
+.brand-mark { width: 30px; height: 30px; border-radius: 7px; }
+.brand-dot { color: var(--app-accent); }
+.top-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 22px 3px 25px;
+  padding: 11px 10px;
+  border: 1px solid rgb(255 255 255 / .09);
+  border-radius: 7px;
+  background: rgb(255 255 255 / .035);
+  color: #aebbc1;
+  font: 10px/1.5 var(--font-mono);
+}
+.top-meta .divider { display: none; }
+.top-links {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+.top-links::before {
+  content: "WORKSPACE";
+  display: block;
+  padding: 0 11px 9px;
+  color: #81919a;
+  font: 10px/1.4 var(--font-mono);
+  letter-spacing: .12em;
+}
+.top-links .repo-link {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 43px;
+  flex: none;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: #b7c2c6;
+  font: 600 13px/1.3 var(--font-body);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.top-links .repo-link:hover {
+  border-color: #34434e;
+  background: #202d36;
+  color: #fff;
+}
+.top-links .repo-link.active,
+.top-links .repo-link[aria-current="page"] {
+  border-color: rgb(239 173 120 / .25);
+  background: rgb(239 173 120 / .12);
+  box-shadow: inset 3px 0 var(--app-accent);
+  color: #fff;
+}
+.top-links .repo-link:nth-of-type(4) {
+  margin-top: auto;
+  padding-top: 15px;
+  border-top: 1px solid rgb(255 255 255 / .12);
+  border-radius: 0;
+}
+.top-links .theme-toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  align-self: flex-start;
+  width: 42px;
+  min-width: 42px;
+  height: 42px;
+  min-height: 42px;
+  margin: 14px 0 0 4px;
+  padding: 0;
+  border: 1px solid #394954;
+  border-radius: 8px;
+  background: #202d36;
+  color: #e8ece9;
+}
+.top-links .theme-toggle svg { display: block; width: 19px; height: 19px; }
+.nav-menu-toggle { display: none; }
+body[data-page] > main {
+  width: calc(100% - var(--shell-rail));
+  max-width: 1680px;
+  min-width: 0;
+  margin: 0 0 0 var(--shell-rail);
+  padding: 38px var(--shell-gutter) 48px;
+}
+body[data-page="drawing"] > main,
+body[data-page="ocr"] > main {
+  max-width: none;
+}
+body[data-page="documentation"] > main,
+body[data-page="architecture"] > main {
+  max-width: 1680px;
+}
+.skip-link:focus {
+  position: fixed;
+  z-index: 200;
+  top: 10px;
+  left: calc(var(--shell-rail) + 10px);
+}
+@media (max-width: 760px) {
+  .topbar {
+    position: sticky;
+    inset: auto;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    min-height: 62px;
+    padding: 9px 14px;
+    overflow: visible;
+    border: 0;
+    border-bottom: 1px solid var(--app-border);
+    box-shadow: none;
+  }
+  .brand { font-size: 21px; }
+  .top-meta {
+    flex: 1;
+    min-width: 0;
+    margin: 0 0 0 auto;
+    padding: 6px 8px;
+    overflow: hidden;
+    font-size: 9px;
+    white-space: nowrap;
+  }
+  .nav-menu-toggle {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    margin-left: auto;
+    border: 1px solid var(--app-border);
+    border-radius: 7px;
+    background: var(--app-panel-soft);
+    color: var(--app-text);
+  }
+  .nav-menu-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+  .top-links {
+    display: none;
+    position: absolute;
+    z-index: 110;
+    top: calc(100% + 1px);
+    right: 10px;
+    left: 10px;
+    width: auto;
+    max-height: min(70dvh, 520px);
+    padding: 10px;
+    overflow-y: auto;
+    border: 1px solid var(--app-border);
+    border-radius: 9px;
+    background: var(--app-panel);
+    box-shadow: var(--app-shadow);
+  }
+  .topbar.menu-open .top-links { display: flex; }
+  .top-links::before { padding-bottom: 5px; }
+  .top-links .repo-link { min-height: 42px; }
+  .top-links .repo-link:nth-of-type(4) {
+    margin-top: 5px;
+    padding-top: 0;
+    border-top: 1px solid var(--app-border);
+    border-radius: 7px;
+  }
+  .top-links .theme-toggle { margin: 8px 0 0; }
+  body[data-page] > main {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 24px 16px 36px;
+  }
+  .skip-link:focus { left: 10px; }
+}
+@media (max-width: 420px) {
+  .top-meta { display: none; }
+  body[data-page] > main { padding-right: 13px; padding-left: 13px; }
+}
