@@ -90,6 +90,9 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 expect(page.get_by_role("link", name="New drawing")).to_have_attribute("href", "drawing.html")
                 expect(page.get_by_role("heading", name="Recent files")).to_be_visible()
                 expect(page.get_by_text("Kitchen renovation plan.pdf")).to_be_visible()
+                status_height = page.locator(".projects-status-row").evaluate("(node) => node.getBoundingClientRect().height")
+                assert status_height <= 90, f"Application status should remain compact, got {status_height}px"
+                assert page.locator(".projects-heading").bounding_box()["y"] < page.locator(".dashboard-recents").bounding_box()["y"]
                 recent_open = page.get_by_role("button", name="Locate kitchen.planline to reopen")
                 expect(recent_open).to_be_visible()
                 expect(recent_open).to_be_disabled()
