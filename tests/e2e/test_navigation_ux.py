@@ -134,6 +134,27 @@ def test_ocr_mobile_layout_keeps_heading_left_and_empty_canvas_compact() -> None
                 hero = page.locator(".studio-hero")
                 heading = page.locator(".studio-hero h1")
                 expect(heading).to_be_visible()
+                workflow = page.locator(".studio-workflow")
+                expect(workflow.get_by_role("link", name="Training")).to_be_visible()
+                workflow_metrics = workflow.evaluate("""node => {
+                    const bounds = node.getBoundingClientRect();
+                    const links = [...node.querySelectorAll('a')].map(link => {
+                        const rect = link.getBoundingClientRect();
+                        return {left: rect.left, right: rect.right};
+                    });
+                    return {
+                        clientWidth: node.clientWidth,
+                        scrollWidth: node.scrollWidth,
+                        bounds: {left: bounds.left, right: bounds.right},
+                        links
+                    };
+                }""")
+                assert workflow_metrics["scrollWidth"] <= workflow_metrics["clientWidth"], workflow_metrics
+                assert all(
+                    item["left"] >= workflow_metrics["bounds"]["left"] - 1
+                    and item["right"] <= workflow_metrics["bounds"]["right"] + 1
+                    for item in workflow_metrics["links"]
+                ), workflow_metrics
                 alignment = page.evaluate("""() => {
                     const hero = document.querySelector('.studio-hero').getBoundingClientRect();
                     const heading = document.querySelector('.studio-hero h1').getBoundingClientRect();

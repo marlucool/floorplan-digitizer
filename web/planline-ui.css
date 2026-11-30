@@ -4557,3 +4557,20 @@ body[data-page="drawing"] .panel-heading .step-state { flex: none; }
     scroll-margin-top: 168px;
   }
 }
+
+@media (max-width: 760px) {
+  /* Keep the complete three-stage OCR workflow visible without horizontal scrolling. */
+  body[data-page="ocr"] .studio-workflow {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    overflow: visible;
+  }
+  body[data-page="ocr"] .studio-workflow a {
+    min-width: 0;
+    padding-right: 6px;
+    padding-left: 6px;
+  }
+  body[data-page="ocr"] .studio-workflow a strong {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
