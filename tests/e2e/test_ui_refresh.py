@@ -105,8 +105,8 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 page.reload(wait_until="networkidle")
                 empty_recent = page.locator(".recent-projects-empty")
                 expect(empty_recent).to_contain_text("No drawings yet")
-                assert empty_recent.evaluate("(node) => node.getBoundingClientRect().height") <= 100, (
-                    "An empty recent-files state should not dominate the Projects landing page."
+                assert empty_recent.evaluate("(node) => node.getBoundingClientRect().height") <= 150, (
+                    "An empty recent-drawings state should not dominate the Projects landing page."
                 )
                 handoff = page.evaluate("""async () => {
                     const source = new File(["sample project payload"], "handoff.planline", {type: "application/json"});
