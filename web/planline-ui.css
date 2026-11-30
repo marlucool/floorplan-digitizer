@@ -4190,3 +4190,25 @@ body[data-page="drawing"] .workflow-step-number { margin-top: 1px; }
 @media (max-width: 760px) {
   .workflow-guide-hint { margin-left: 2px; }
 }
+
+
+/* Keep the dimension-review destination visible even when detection yields no OCR-ready crops. */
+.dimension-text-empty {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  border: 1px dashed var(--app-border-strong);
+  border-radius: 7px;
+  background: var(--app-panel-soft);
+}
+.dimension-text-empty strong {
+  color: var(--app-text);
+  font-size: 13px;
+}
+.dimension-text-empty p {
+  max-width: 760px;
+  margin: 0;
+  color: var(--app-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
