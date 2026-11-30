@@ -430,3 +430,17 @@ body[data-page="ocr"] .quality-panel, body[data-page="ocr"] .job-panel {
   body[data-page="ocr"] .training-readiness { margin-left: 0; white-space: normal; }
   body[data-page="ocr"] .crop-canvas-wrap { min-height: 280px; height: 42vh; }
 }
+
+@media (max-width: 760px) {
+  .topbar { position: sticky; }
+  .topbar .nav-menu-toggle { display: grid; margin-left: auto; }
+  .top-links {
+    display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 110;
+    margin: 0; padding: 10px var(--shell-gutter) 14px; flex-direction: column;
+    align-items: stretch; gap: 4px; border-bottom: 1px solid var(--app-border);
+    background: var(--app-panel); box-shadow: 0 14px 28px rgb(0 0 0 / .22);
+  }
+  .topbar.menu-open .top-links { display: flex; }
+  .top-links .repo-link { width: 100%; padding: 12px; }
+  .top-links .theme-toggle { align-self: flex-start; }
+}
