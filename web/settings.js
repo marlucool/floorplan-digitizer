@@ -123,9 +123,11 @@ async function loadCurrentVersion() {
 }
 
 if (window.PLANLINE_PREVIEW === true) {
-  $("#currentVersion").textContent = "Unavailable in preview";
-  if ($("#settingsRuntimeStatus")) { $("#settingsRuntimeStatus").textContent = "Static preview · no local services"; $("#settingsRuntimeStatus").dataset.state = "preview"; }
-  setUpdateState("neutral", "Updates disabled in static preview", "Release checks and installation are available in the local desktop application.");
+  $("#currentVersion").hidden = true;
+  const runtimeStatus = $("#settingsRuntimeStatus");
+  if (runtimeStatus) runtimeStatus.closest(".settings-runtime-preference").hidden = true;
+  $("#updateStatus").hidden = true;
+  $("#updateIndicator").hidden = true;
   $("#checkUpdates").disabled = true;
   $("#installUpdate").hidden = true;
 } else {
