@@ -1,5 +1,6 @@
 /* Static desktop-UI preview. Included only by the GitHub Pages build. */
 window.PLANLINE_PREVIEW = true;
+document.documentElement.dataset.planlinePreview = "true";
 
 (() => {
   const nativeFetch = window.fetch.bind(window);
@@ -57,9 +58,14 @@ window.PLANLINE_PREVIEW = true;
 
   window.addEventListener("DOMContentLoaded", async () => {
     const banner = document.createElement("aside");
+    banner.className = "planline-preview-banner";
     banner.setAttribute("role", "status");
-    banner.style.cssText = "position:sticky;top:0;z-index:10000;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:10px 16px;background:#263d2b;color:#fff;font:600 12px/1.4 'DM Sans',sans-serif;letter-spacing:.02em;text-align:center";
-    banner.innerHTML = '<span>DESKTOP UI PREVIEW</span><span style="opacity:.65">·</span><span>Sample data only — no uploads, OCR, training or backend processing</span>';
+    banner.setAttribute("aria-label", "Static preview notice");
+    const label = document.createElement("strong");
+    label.textContent = "STATIC DESKTOP PREVIEW";
+    const message = document.createElement("span");
+    message.textContent = "Same interface as the desktop app; no local backend is connected here. Sample detections only — uploads, OCR, training and exports are disabled.";
+    banner.append(label, message);
     document.body.prepend(banner);
 
     const drawingPage = Boolean(document.querySelector("#fileInput"));
