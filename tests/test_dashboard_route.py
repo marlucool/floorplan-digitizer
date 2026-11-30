@@ -33,6 +33,9 @@ def test_all_workspaces_use_shared_theme_control_and_navigation() -> None:
         assert 'src="/theme.js" defer' in response.text
         assert 'href="/" aria-label="Planline dashboard"' in response.text
         assert 'href="/styles.css"' in response.text
+        assert 'href="/planline-ui.css"' in response.text
+        assert 'href="/product-shell.css"' not in response.text
+        assert 'href="/planline-studio.css"' not in response.text
         assert "dashboard.css" not in response.text
         assert "settings.css" not in response.text
         assert "ocr-studio.css" not in response.text
