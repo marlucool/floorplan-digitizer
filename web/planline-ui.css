@@ -3337,7 +3337,23 @@ body[data-page="settings"] .update-status {
 body[data-page="settings"] .settings-meta-grid > div { padding: 12px; }
 body[data-page="settings"] .settings-meta-grid > div span { color: var(--app-muted); font-size: 10px; }
 body[data-page="settings"] .settings-meta-grid > div strong { color: var(--app-text); font-size: 12px; }
-body[data-page="settings"] .settings-preference { padding: 13px; }
+body[data-page="settings"] .settings-preference {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+  padding: 13px;
+}
+body[data-page="settings"] .settings-preference > span { min-width: 0; }
+body[data-page="settings"] .settings-preference strong { display: block; }
+body[data-page="settings"] .settings-preference select { flex: 0 0 auto; min-width: 126px; }
+body[data-page="settings"] .settings-preferences-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 14px;
+}
 body[data-page="settings"] .settings-preference strong { color: var(--app-text); font-size: 12px; }
 body[data-page="settings"] .settings-preference small { display: block; margin-top: 3px; font-size: 11px; }
 body[data-page="settings"] .update-status { padding: 13px; }
@@ -3828,6 +3844,7 @@ body[data-page="settings"] .auto-check-row input { flex: none; margin-top: 2px; 
   body[data-page="settings"] .settings-card { padding: 15px; }
   body[data-page="settings"] .settings-card-heading { gap: 8px; }
   body[data-page="settings"] .settings-meta-grid { grid-template-columns: 1fr; }
+  body[data-page="settings"] .settings-preference { align-items: flex-start; flex-direction: column; }
 }
 
 @media (max-width: 760px) {
