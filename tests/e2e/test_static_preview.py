@@ -18,6 +18,8 @@ def _assert_preview_banner_is_the_only_backend_notice(page) -> None:
     banner = page.locator(".planline-preview-banner")
     expect(banner).to_have_count(1)
     expect(banner).to_be_visible()
+    # The one backend explanation belongs at the very top of the document.
+    expect(page.locator("body > .planline-preview-banner:first-child")).to_have_count(1)
     banner_text = banner.inner_text().lower()
     assert "no backend" in banner_text
     visible_text = page.locator("body").inner_text().lower()
@@ -25,6 +27,9 @@ def _assert_preview_banner_is_the_only_backend_notice(page) -> None:
     repeated_notices = (
         "backend services are disabled",
         "backend disabled",
+        "backend-free",
+        "backend free",
+        "no backend",
         "no local backend",
         "no local services",
         "disabled in this static preview",
