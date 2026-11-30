@@ -4212,3 +4212,54 @@ body[data-page="drawing"] .workflow-step-number { margin-top: 1px; }
   font-size: 12px;
   line-height: 1.6;
 }
+
+
+/* Copy reduction: let headings and controls carry the workflow. */
+body[data-page="drawing"] .workflow-step-copy small { display: none; }
+body[data-page="drawing"] .workflow-guide-hint { display: none; }
+body[data-page="drawing"] .workflow-next { margin-bottom: 0; }
+body[data-page="drawing"] .privacy-note { font-size: 11px; line-height: 1.4; }
+body[data-page="drawing"] .pipeline small { display: none; }
+body[data-page="drawing"] .limitations {
+  display: block;
+  padding: 0;
+}
+body[data-page="drawing"] .limitations > summary,
+body[data-page="drawing"] .geometry-export-details > summary,
+body[data-page="drawing"] .network-guidance > summary,
+body[data-page="ocr"] .training-guidance > summary {
+  cursor: pointer;
+  list-style: none;
+  color: var(--app-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+body[data-page="drawing"] .limitations > summary::-webkit-details-marker,
+body[data-page="drawing"] .geometry-export-details > summary::-webkit-details-marker,
+body[data-page="drawing"] .network-guidance > summary::-webkit-details-marker,
+body[data-page="ocr"] .training-guidance > summary::-webkit-details-marker { display: none; }
+body[data-page="drawing"] .limitations > summary { padding: 11px 13px; }
+body[data-page="drawing"] .limitations[open] > p { padding: 0 13px 13px; }
+body[data-page="drawing"] .geometry-export-details,
+body[data-page="drawing"] .network-guidance,
+body[data-page="ocr"] .training-guidance {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 7px;
+  background: var(--app-panel-soft);
+}
+body[data-page="drawing"] .geometry-export-details p,
+body[data-page="drawing"] .network-guidance p,
+body[data-page="ocr"] .training-guidance p {
+  margin: 8px 0 0;
+  color: var(--app-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+body[data-page="ocr"] .studio-hero { align-items: end; }
+body[data-page="ocr"] .studio-hero > p { max-width: 380px; }
+body[data-page="ocr"] .studio-optional-note span { font-size: 12px; }
+body[data-page="ocr"] .studio-workflow small { display: none; }
+body[data-page="ocr"] .studio-upload small { font-size: 11px; line-height: 1.4; }
+body[data-page="ocr"] .studio-card .studio-hint { max-width: 720px; }
