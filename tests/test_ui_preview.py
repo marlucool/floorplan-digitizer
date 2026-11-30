@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from scripts.build_ui_preview import build_preview
+from scripts.build_ui_preview import build_preview, rewrite_routes
 from planline.documentation import discover_documents
 
 
@@ -15,6 +15,22 @@ def _assert_local_assets(output: Path, page: Path) -> None:
         local = link.split("?", 1)[0].split("#", 1)[0]
         if Path(local).suffix in {".css", ".js", ".svg", ".png", ".webp", ".woff", ".woff2"}:
             assert (page.parent / local).resolve().is_file(), f"{page.relative_to(output)} references missing {local}"
+
+
+
+
+def test_preview_route_rewriting_preserves_deep_link_fragments() -> None:
+    source = (
+        '<a href="/drawing#sourceDrawing">Import</a>'
+        '<a href="/drawing#candidateReview">Review</a>'
+        '<a href="/drawing#geometryDetails">Geometry</a>'
+        '<a href="/dashboard#recentProjectsTitle">Projects</a>'
+    )
+    rewritten = rewrite_routes(source)
+    assert 'href="drawing.html#sourceDrawing"' in rewritten
+    assert 'href="drawing.html#candidateReview"' in rewritten
+    assert 'href="drawing.html#geometryDetails"' in rewritten
+    assert 'href="index.html#recentProjectsTitle"' in rewritten
 
 
 def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) -> None:
