@@ -148,7 +148,7 @@ def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
                 page.goto(url.rstrip("/") + "/settings.html", wait_until="networkidle")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Settings has horizontal overflow."
                 expect(page.get_by_role("heading", name="Settings")).to_be_visible()
-                expect(page.locator('link[href="/product-shell.css"]')).to_have_count(1)
+                expect(page.locator('link[rel="stylesheet"][href$="product-shell.css"]')).to_have_count(1)
                 expect(page.locator("#appearancePreference")).to_be_visible()
                 expect(page.locator("#settingsRuntimeStatus")).to_be_visible()
 
