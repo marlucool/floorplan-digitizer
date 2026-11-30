@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import builtins
 import csv
 import json
 import sys
@@ -147,6 +148,16 @@ def test_ocr_runner_accepts_exported_model_directory(tmp_path, monkeypatch) -> N
     paddleocr = types.ModuleType("paddleocr")
     paddleocr.TextRecognition = FakeTextRecognition
     monkeypatch.setitem(sys.modules, "paddleocr", paddleocr)
+    monkeypatch.setitem(sys.modules, "torch", types.ModuleType("torch"))
+    imported: list[str] = []
+    original_import = builtins.__import__
+
+    def recording_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if name in {"torch", "paddleocr"}:
+            imported.append(name)
+        return original_import(name, globals, locals, fromlist, level)
+
+    monkeypatch.setattr(builtins, "__import__", recording_import)
     output_path = tmp_path / "predictions.json"
     result = run_ocr_paddle([
         "--dataset", str(dataset), "--output", str(output_path),
@@ -154,6 +165,7 @@ def test_ocr_runner_accepts_exported_model_directory(tmp_path, monkeypatch) -> N
     ])
 
     assert result == 0
+    assert imported[:2] == ["torch", "paddleocr"]
     assert selected == {"model_dir": str(model_dir.resolve()), "device": "cpu"}
     output = json.loads(output_path.read_text(encoding="utf-8"))
     assert output["model"] == str(model_dir.resolve())
