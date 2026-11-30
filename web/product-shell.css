@@ -478,3 +478,42 @@ body[data-page="ocr"] .quality-panel, body[data-page="ocr"] .job-panel {
   body[data-page] .top-links .theme-toggle { align-self: flex-start; margin-top: 5px; }
   body[data-page] .nav-menu-toggle { display: grid; margin-left: auto; }
 }
+
+
+/* Generated documentation and architecture readers use the same desktop shell. */
+body[data-page="architecture"] .architecture-shell {
+  width: calc(100% - var(--shell-rail));
+  max-width: var(--shell-width);
+  margin: 0 0 0 var(--shell-rail);
+  padding: 38px var(--shell-gutter) 56px;
+  grid-template-columns: minmax(210px, 250px) minmax(0, 1fr);
+  gap: clamp(24px, 3vw, 48px);
+}
+body[data-page="architecture"] .architecture-sidebar {
+  top: 24px;
+  max-height: calc(100vh - 48px);
+  background: var(--app-panel);
+  border-color: var(--app-border);
+}
+body[data-page="architecture"] .architecture-main {
+  min-width: 0;
+  max-width: 1040px;
+}
+@media (max-width: 1100px) and (min-width: 761px) {
+  body[data-page="architecture"] .architecture-shell {
+    grid-template-columns: minmax(190px, 220px) minmax(0, 1fr);
+    gap: 22px;
+  }
+}
+@media (max-width: 760px) {
+  body[data-page="architecture"] .architecture-shell {
+    width: 100%;
+    margin: 0;
+    padding: 25px var(--shell-gutter) 36px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body[data-page="architecture"] .architecture-sidebar {
+    position: static;
+    max-height: none;
+  }
+}
