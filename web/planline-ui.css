@@ -4574,3 +4574,7 @@ body[data-page="drawing"] .panel-heading .step-state { flex: none; }
     overflow-wrap: anywhere;
   }
 }
+
+body[data-page="settings"] .auto-check-row { align-items: center; }
+body[data-page="settings"] .auto-check-row input { margin-top: 0; }
+body[data-page="settings"] .auto-check-row > span { display: block; min-width: 0; flex: 1; }

@@ -273,3 +273,31 @@ def test_settings_mobile_section_links_scroll_below_sticky_index() -> None:
         finally:
             server.shutdown()
             server.server_close()
+
+
+def test_settings_update_checkbox_aligns_with_wrapped_label_text() -> None:
+    with TemporaryDirectory(prefix="planline-settings-checkbox-ux-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                page.goto(f"{base_url}/settings.html", wait_until="networkidle")
+                geometry = page.locator(".auto-check-row").evaluate("""label => {
+                    const input = label.querySelector('input').getBoundingClientRect();
+                    const text = label.querySelector('span').getBoundingClientRect();
+                    return {
+                        alignItems: getComputedStyle(label).alignItems,
+                        inputCenter: input.top + input.height / 2,
+                        textCenter: text.top + text.height / 2,
+                        textHeight: text.height
+                    };
+                }""")
+                assert geometry["alignItems"] == "center", geometry
+                assert abs(geometry["inputCenter"] - geometry["textCenter"]) <= 4, geometry
+                assert geometry["textHeight"] > 20, "The mobile label should wrap so vertical centring is exercised."
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
