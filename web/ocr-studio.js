@@ -141,7 +141,7 @@
           node.hidden = true;
         }
       }
-      $("#datasetState").textContent = "PREVIEW";
+      $("#datasetState").textContent = "SAMPLE";
       document.querySelector(".studio-upload small")?.setAttribute("hidden", "");
       refreshTrainingButtons();
       return;
