@@ -14,6 +14,30 @@ from playwright.sync_api import expect, sync_playwright
 from scripts.build_ui_preview import build_preview
 
 
+def _assert_preview_banner_is_the_only_backend_notice(page) -> None:
+    banner = page.locator(".planline-preview-banner")
+    expect(banner).to_have_count(1)
+    expect(banner).to_be_visible()
+    banner_text = banner.inner_text().lower()
+    assert "no backend" in banner_text
+    visible_text = page.locator("body").inner_text().lower()
+    outside_banner = visible_text.replace(banner_text, "")
+    repeated_notices = (
+        "backend services are disabled",
+        "backend disabled",
+        "no local backend",
+        "no local services",
+        "disabled in this static preview",
+        "disabled in the static preview",
+        "static ui preview",
+        "static ocr preview",
+        "uploads are disabled in this preview",
+        "static sample · no upload",
+    )
+    for notice in repeated_notices:
+        assert notice not in outside_banner, f"Repeated preview notice outside the banner: {notice}"
+
+
 def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> None:
     api_requests: list[str] = []
     with TemporaryDirectory(prefix="planline-preview-") as temporary:
@@ -80,10 +104,13 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("html")).to_have_attribute("data-theme", "light")
                     theme_toggle.click()
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
-                    expect(page.locator("#healthTitle")).to_have_text("Static preview")
-                    expect(page.locator("#healthDetails")).to_contain_text("Backend services are disabled")
+                    _assert_preview_banner_is_the_only_backend_notice(page)
+                    expect(page.locator("#healthTitle")).to_have_text("Preview build")
+                    expect(page.locator("#healthDetails")).to_be_hidden()
+                    expect(page.locator("#headerHealthDot")).to_be_hidden()
+                    expect(page.locator("#healthLabel")).to_be_hidden()
                     expect(page.locator("#healthDot")).to_be_visible()
-                    expect(page.locator("#healthLabel")).to_have_text("Static UI preview")
+                    expect(page.locator(".projects-local-note")).to_be_hidden()
                     expect(page.locator(".health-mark")).to_have_css("background-color", "rgb(168, 181, 186)")
                     expect(page.locator("#refreshHealth")).to_be_hidden()
                     expect(page.locator('.projects-actions a.primary-button[href="drawing.html"]')).to_be_visible()
@@ -95,9 +122,11 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     page.goto(url + "drawing.html", wait_until="domcontentloaded")
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                     expect(page.locator("#resultStatus")).to_have_text("DETECTION COMPLETE", timeout=15000)
-                    expect(page.locator("#apiStatus")).to_contain_text("Static UI preview")
+                    _assert_preview_banner_is_the_only_backend_notice(page)
+                    expect(page.locator("#apiStatus")).to_be_hidden()
+                    expect(page.locator("#apiDot")).to_be_hidden()
                     expect(page.locator("#detectionList .detection-row")).to_have_count(11)
-                    expect(page.locator("#ocrAssistStatus")).to_contain_text("OCR is disabled")
+                    expect(page.locator("#ocrAssistStatus")).to_have_text("Manual transcription only.")
                     expect(page.locator("#fileInput")).to_be_disabled()
                     expect(page.locator("#saveProject")).to_be_disabled()
                     expect(page.locator("#exportReview")).to_be_disabled()
@@ -112,14 +141,23 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     page.goto(url + "ocr.html", wait_until="domcontentloaded")
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                     expect(page.locator("h1").first).to_be_visible()
-                    expect(page.locator("#apiStatus")).to_contain_text("Static OCR preview")
-                    expect(page.locator("#annotationMessage")).to_contain_text("disabled in this static preview")
+                    _assert_preview_banner_is_the_only_backend_notice(page)
+                    expect(page.locator("#apiStatus")).to_be_hidden()
+                    expect(page.locator("#annotationMessage")).to_be_hidden()
+                    expect(page.locator("#ocrDependencyNote")).to_be_hidden()
+                    expect(page.locator("#gpuAvailabilityNote")).to_be_hidden()
+                    expect(page.locator("#trainingAssetsStatus")).to_be_hidden()
+                    expect(page.locator("#datasetHint")).to_be_hidden()
+                    expect(page.locator(".studio-upload small")).to_be_hidden()
 
                     page.goto(url + "settings.html", wait_until="domcontentloaded")
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                     expect(page.locator("h1").first).to_be_visible()
-                    expect(page.locator("#updateTitle")).to_have_text("Updates disabled in static preview")
-                    expect(page.locator("#currentVersion")).to_have_text("Unavailable in preview")
+                    _assert_preview_banner_is_the_only_backend_notice(page)
+                    expect(page.locator("#updateStatus")).to_be_hidden()
+                    expect(page.locator("#updateIndicator")).to_be_hidden()
+                    expect(page.locator("#currentVersion")).to_be_hidden()
+                    expect(page.locator(".settings-runtime-preference")).to_be_hidden()
 
                     # Settings content, including release badges and update controls,
                     # must remain inside the viewport on narrow phones and tablets.
