@@ -3965,3 +3965,51 @@ body[data-page="ocr"] .dataset-stats span { font-size: 10px; }
     margin: 0;
   }
 }
+
+/* Engineering architecture reader follows the same narrow-screen constraints. */
+@media (max-width: 760px) {
+  body[data-page="architecture"] .architecture-shell {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 18px 13px 34px;
+  }
+  body[data-page="architecture"] .architecture-sidebar {
+    width: 100%;
+    max-width: 100%;
+    margin: 0 0 16px;
+  }
+  body[data-page="architecture"] .architecture-main,
+  body[data-page="architecture"] .architecture-prose {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  body[data-page="architecture"] .architecture-prose table {
+    display: table;
+    width: 100%;
+    max-width: 100%;
+    table-layout: fixed;
+    overflow-wrap: anywhere;
+  }
+  body[data-page="architecture"] .architecture-prose th,
+  body[data-page="architecture"] .architecture-prose td {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  body[data-page="architecture"] .topbar {
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    border-radius: 0;
+  }
+  body[data-page="architecture"] .top-links {
+    left: 0;
+    right: 0;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+  }
+}
