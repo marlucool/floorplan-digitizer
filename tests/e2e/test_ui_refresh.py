@@ -293,8 +293,9 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
                             "node => parseFloat(getComputedStyle(node).marginLeft)"
                         ) == 232
                         assert page.evaluate(
-                            "parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--docs-anchor-offset'))"
+                            "parseFloat(getComputedStyle(document.querySelector('.documentation-sidebar')).top)"
                         ) <= 100
+                        assert page.locator("body").get_attribute("data-page") == "documentation"
                     else:
                         assert page.locator(".architecture-shell").evaluate(
                             "node => parseFloat(getComputedStyle(node).marginLeft)"
