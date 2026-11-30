@@ -243,3 +243,22 @@ body[data-page="ocr"] .training-content { border-top: 1px solid var(--app-border
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+.settings-preferences-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.settings-preference {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  min-height: 76px; padding: 14px; border: 1px solid var(--app-border);
+  border-radius: 7px; background: var(--app-panel-raised);
+}
+.settings-preference strong, .settings-preference small { display: block; }
+.settings-preference strong { color: var(--app-text); font-size: 11px; }
+.settings-preference small { max-width: 300px; margin-top: 5px; color: var(--app-muted); font-size: 9px; line-height: 1.5; }
+.settings-preference select { min-width: 110px; width: auto; }
+.settings-runtime-status {
+  max-width: 190px; color: var(--app-muted); font: 10px/1.5 var(--font-body); text-align: right;
+}
+.settings-runtime-status[data-state="ok"] { color: var(--shell-accent); }
+.settings-runtime-status[data-state="warning"], .settings-runtime-status[data-state="error"] { color: #e3b978; }
+@media (max-width: 620px) {
+  .settings-preferences-grid { grid-template-columns: 1fr; }
+}
