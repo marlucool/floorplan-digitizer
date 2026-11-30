@@ -1,6 +1,6 @@
 opencv-python==4.13.0.92
-torch==2.10.0
-torchvision==0.25.0
+torch==2.14.1
+torchvision==0.29.1
 numpy==2.4.2
 ezdxf==1.4.3
 ultralytics>=8.0.0
