@@ -585,7 +585,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert not page.locator(".dimension-text-verified-input").is_checked()
             page.locator("#fitView").click()
             page.locator("#advancedGeometryTools").evaluate("(node) => { node.open = true; }")
-            page.locator(".manual-calibration > summary").click()
+            expect(page.locator("#manualCalibrationHeading")).to_be_visible()
             page.locator("#startCalibration").click()
             page.locator("#previewImage").click(position={"x": 50, "y": 100})
             page.locator("#previewImage").click(position={"x": 350, "y": 100})
