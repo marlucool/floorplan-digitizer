@@ -2,21 +2,55 @@ const $ = (selector) => document.querySelector(selector);
 const PREVIEW_MODE = window.PLANLINE_PREVIEW === true;
 const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, dimensionGraphSolvedGeometrySignature: null, dimensionGraphAdjustmentUndo: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressClickUntil: 0, suppressClickPoint: null, lastSnap: null } };
 
-function updateWorkflow(stage) {
-  document.querySelectorAll('a[href="#manualGeometry"]').forEach((link) => {
-    if (link.dataset.opensGeometryTools === "true") return;
-    link.dataset.opensGeometryTools = "true";
-    link.addEventListener("click", () => { const tools = $("#advancedGeometryTools"); if (tools) tools.open = true; });
+function revealDrawingTarget(link) {
+  const href = link.getAttribute("href");
+  if (!href || !href.startsWith("#")) return;
+  const target = document.querySelector(href);
+  if (!target) return;
+
+  // Open every disclosure between the link and its destination before scrolling.
+  let ancestor = target;
+  while (ancestor && ancestor !== document.body) {
+    if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
+    ancestor = ancestor.parentElement;
+  }
+
+  // Geometry tools are deliberately nested: expose both levels for a direct jump.
+  if (target.id === "manualGeometry" || target.id === "geometryDetails" || link.dataset.step === "draw") {
+    const advancedTools = $("#advancedGeometryTools");
+    const geometryTools = $("#geometryDetails");
+    if (advancedTools) advancedTools.open = true;
+    if (geometryTools) geometryTools.open = true;
+  }
+
+  window.requestAnimationFrame(() => {
+    target.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "center"
+    });
   });
+}
+
+document.querySelectorAll('.workflow-step, a[href="#manualGeometry"]').forEach((link) => {
+  if (link.dataset.revealsDrawingTools === "true") return;
+  link.dataset.revealsDrawingTools = "true";
+  link.addEventListener("click", () => revealDrawingTarget(link));
+});
+
+function updateWorkflow(stage) {
   const advancedTools = $("#advancedGeometryTools");
-  if (advancedTools && stage === "draw") advancedTools.open = true;
+  if (advancedTools && stage === "draw") {
+    advancedTools.open = true;
+    const geometryTools = $("#geometryDetails");
+    if (geometryTools) geometryTools.open = true;
+  }
   const order = ["upload", "analyse", "review", "draw"];
   const activeIndex = Math.max(0, order.indexOf(stage));
   const labels = {
-    upload: "Choose a floor-plan image or PDF to begin.",
-    analyse: "Run detection to find candidate walls and written dimensions.",
-    review: "Check the detected regions and verify dimension text before using measurements.",
-    draw: "Create or refine wall and room geometry, then export your drawing."
+    upload: "Start here: choose a floor-plan image or PDF.",
+    analyse: "Next: run detection to find candidate walls and written dimensions.",
+    review: "Next: check the text and confirm each dimension-to-wall match.",
+    draw: "Next: open the wall and room tools, refine the draft, then export."
   };
   document.querySelectorAll(".workflow-step").forEach((step) => {
     const index = order.indexOf(step.dataset.step);
