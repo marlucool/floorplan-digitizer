@@ -2,12 +2,14 @@ const $ = (selector) => document.querySelector(selector);
 async function refreshHealth() {
   const card = $("#healthCard");
   const dot = $("#healthDot");
+  const headerDot = $("#headerHealthDot");
   const label = $("#healthLabel");
   if (window.PLANLINE_PREVIEW === true) {
     $("#healthTitle").textContent = "Static preview";
     $("#healthDetails").textContent = "Backend services are disabled in this preview. Run Planline locally for live application health.";
     card.dataset.state = "preview";
     if (dot) dot.style.background = "var(--app-muted)";
+    if (headerDot) headerDot.style.background = "var(--app-muted)";
     if (label) label.textContent = "Static UI preview";
     $("#refreshHealth").hidden = true;
     return;
@@ -27,12 +29,14 @@ async function refreshHealth() {
     $("#healthDetails").textContent = [health.version ? "Version " + health.version : "", detector, ocr, matching, geometry].filter(Boolean).join(" · ");
     card.dataset.state = health.detector_weights_present ? "ok" : "warning";
     if (dot) dot.style.background = health.detector_weights_present ? "var(--app-success)" : "var(--app-warning)";
+    if (headerDot) headerDot.style.background = health.detector_weights_present ? "var(--app-success)" : "var(--app-warning)";
     if (label) label.textContent = health.detector_weights_present ? "Local services online" : "Detector model missing";
   } catch (error) {
     $("#healthTitle").textContent = "Local API unavailable";
     $("#healthDetails").textContent = error.message + " · Start Planline again or check the installation.";
     card.dataset.state = "error";
     if (dot) dot.style.background = "var(--app-danger)";
+    if (headerDot) headerDot.style.background = "var(--app-danger)";
     if (label) label.textContent = "API unavailable";
   }
 }
