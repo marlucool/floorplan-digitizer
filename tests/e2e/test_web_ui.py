@@ -984,6 +984,12 @@ def test_drawing_keyboard_shortcuts_and_typing_guard() -> None:
                 "manual_geometry_available": True,
             }))
             page.goto(f"http://127.0.0.1:{server.server_port}/")
+            assert page.locator("#dropzone").get_attribute("role") == "button"
+            assert page.locator("#dropzone").get_attribute("tabindex") == "0"
+            assert page.locator("#dropzone").get_attribute("aria-keyshortcuts") == "Enter Space Control+O Meta+O"
+            assert page.locator("#openProject").get_attribute("aria-keyshortcuts") == "Control+Shift+O Meta+Shift+O"
+            assert page.locator("#analyzeButton").get_attribute("aria-keyshortcuts") == "Control+Enter Meta+Enter"
+            assert page.locator("#saveProject").get_attribute("aria-keyshortcuts") == "Control+S Meta+S"
             page.evaluate("""() => {
                 window.planlineShortcutCalls = [];
                 for (const id of ["fileInput", "openProject", "saveProject"]) {
