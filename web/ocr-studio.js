@@ -141,6 +141,7 @@
         }
       }
       $("#datasetState").textContent = "SAMPLE";
+      document.querySelector(".dataset-transfer-details")?.setAttribute("hidden", "");
       const datasetControls = document.querySelector(".dataset-select-row");
       if (datasetControls) datasetControls.hidden = true;
       const datasetStats = $("#datasetStats");
