@@ -117,6 +117,19 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#healthLabel")).to_be_hidden()
                     expect(page.locator("#healthDot")).to_be_hidden()
                     expect(page.locator(".projects-local-note")).to_be_hidden()
+                    expect(page.locator(".projects-heading > div > p:last-child")).to_have_text(
+                        "Explore the sample floor plan and review workflow."
+                    )
+                    expect(page.locator(".dashboard-recents-note")).to_have_text("Recently opened drawings appear here.")
+                    expect(page.locator(".recent-projects-empty")).to_have_text(
+                        "Try New drawing to explore the sample floor plan."
+                    )
+                    expect(page.locator('.dashboard-tool-link[href="ocr.html"] small')).to_have_text(
+                        "Explore handwriting samples and dataset workflows."
+                    )
+                    expect(page.locator('.dashboard-tool-link[href="settings.html"] small')).to_have_text(
+                        "Appearance and update preferences."
+                    )
                     expect(page.locator(".health-mark")).to_have_css("background-color", "rgb(168, 181, 186)")
                     expect(page.locator("#refreshHealth")).to_be_hidden()
                     expect(page.locator('.projects-actions a.primary-button[href="drawing.html"]')).to_be_visible()
