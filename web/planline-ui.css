@@ -2492,7 +2492,14 @@ html[data-theme="dark"] .primary-button{color:#101910}
 .advanced-workflow-tools>summary small{
   margin-left:auto;color:var(--app-muted);font-size:11px;font-weight:500;text-align:right;
 }
-.advanced-workflow-content{display:grid;gap:14px;padding:0 14px 14px}
+.advanced-workflow-content{
+  display:grid;
+  grid-template-columns:minmax(260px,.78fr) minmax(0,1.22fr);
+  align-items:start;
+  gap:16px;
+  padding:0 16px 16px;
+}
+.advanced-workflow-content > * { min-width:0; }
 .advanced-workflow-content>.calibration-panel,
 .advanced-workflow-content>.geometry-panel{margin:0;padding:16px;border:1px solid var(--app-border);border-radius:10px;background:var(--app-panel-soft)}
 .advanced-workflow-content .geometry-panel>p,
@@ -2500,10 +2507,13 @@ html[data-theme="dark"] .primary-button{color:#101910}
 .workflow-guide{margin:24px 0}
 .workflow-step{min-width:0}
 .workflow-step-copy small{max-width:190px}
+@media(max-width:900px){
+  .advanced-workflow-content{grid-template-columns:minmax(0,1fr)}
+}
 @media(max-width:760px){
   .advanced-workflow-tools>summary{align-items:flex-start;flex-wrap:wrap}
   .advanced-workflow-tools>summary small{width:100%;margin:0;text-align:left}
-  .advanced-workflow-content{padding:0 10px 10px}
+  .advanced-workflow-content{grid-template-columns:minmax(0,1fr);padding:0 10px 10px}
 }
 
 #previewImage{user-select:none;-webkit-user-drag:none;touch-action:none;cursor:default}
