@@ -49,6 +49,15 @@ def _assert_preview_banner_is_the_only_backend_notice(page) -> None:
         assert notice not in outside_banner, f"Repeated preview notice outside the banner: {notice}"
 
 
+def _assert_canonical_stylesheet(page) -> None:
+    stylesheets = page.locator('link[rel="stylesheet"]').evaluate_all(
+        "links => links.map(link => new URL(link.href).pathname.split('/').pop())"
+    )
+    assert "planline-ui.css" in stylesheets, f"Canonical stylesheet missing: {stylesheets}"
+    for legacy in ("styles.css", "product-shell.css", "planline-studio.css"):
+        assert legacy not in stylesheets, f"Legacy stylesheet loaded: {legacy}"
+
+
 def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> None:
     api_requests: list[str] = []
     with TemporaryDirectory(prefix="planline-preview-") as temporary:
@@ -107,6 +116,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     )
                     page.add_init_script("localStorage.setItem('planline-theme', 'light');")
                     page.goto(url, wait_until="domcontentloaded")
+                    _assert_canonical_stylesheet(page)
                     expect(page.locator("h1").first).to_contain_text("Your drawings.")
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                     theme_toggle = page.locator("#themeToggle")
@@ -145,6 +155,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator('.top-links a[href="drawing.html"]')).to_be_visible()
 
                     page.goto(url + "drawing.html", wait_until="domcontentloaded")
+                    _assert_canonical_stylesheet(page)
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                     expect(page.locator("#resultStatus")).to_have_text("DETECTION COMPLETE", timeout=15000)
                     _assert_preview_banner_is_the_only_backend_notice(page)
@@ -165,6 +176,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     )
 
                     page.goto(url + "ocr.html", wait_until="domcontentloaded")
+                    _assert_canonical_stylesheet(page)
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                     expect(page.locator("h1").first).to_be_visible()
                     _assert_preview_banner_is_the_only_backend_notice(page)
@@ -192,6 +204,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#trainingReadiness")).to_be_hidden()
 
                     page.goto(url + "settings.html", wait_until="domcontentloaded")
+                    _assert_canonical_stylesheet(page)
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                     expect(page.locator("h1").first).to_be_visible()
                     _assert_preview_banner_is_the_only_backend_notice(page)
@@ -216,6 +229,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     # not by typing its URL directly.
                     page.locator('.top-links a[href="documentation/index.html"]').click()
                     expect(page).to_have_url(url + "documentation/index.html")
+                    _assert_canonical_stylesheet(page)
                     expect(page.locator("body > .planline-preview-banner:first-child")).to_have_count(1)
                     expect(page.locator("h1").first).to_have_text("Documentation.")
                     assert page.locator(".documentation-file").count() > 10
@@ -224,6 +238,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator('.documentation-file[href="rysunek.png.html"]')).to_be_visible()
 
                     page.goto(url + "documentation/ARCHITECTURE.md.html", wait_until="domcontentloaded")
+                    _assert_canonical_stylesheet(page)
                     expect(page.locator("body > .planline-preview-banner:first-child")).to_have_count(1)
                     expect(page.locator(".documentation-article-heading h1")).to_contain_text("Planline architecture")
                     expect(page.locator(".documentation-toc")).to_be_visible()
