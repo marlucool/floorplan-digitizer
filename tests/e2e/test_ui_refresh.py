@@ -219,12 +219,12 @@ def test_desktop_uses_persistent_workspace_rail_and_mobile_restores_compact_head
                 }""")
                 assert desktop_geometry["position"] == "fixed"
                 assert desktop_geometry["left"] == 0
-                assert desktop_geometry["width"] == 232
+                assert desktop_geometry["width"] == 248
                 assert desktop_geometry["height"] >= 900
                 assert main_geometry["left"] >= 232
-                assert main_geometry["marginLeft"] == 232
+                assert main_geometry["marginLeft"] == 248
                 expect(desktop.get_by_role("link", name="Drawing workspace", exact=True)).to_be_visible()
-                expect(desktop.get_by_role("link", name="OCR Studio")).to_be_visible()
+                expect(desktop.get_by_role("link", name="OCR Studio", exact=True)).to_be_visible()
 
                 mobile = browser.new_page(viewport={"width": 390, "height": 844})
                 mobile.goto(url, wait_until="networkidle")
@@ -285,18 +285,18 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
                         const box = node.getBoundingClientRect();
                         return {width: box.width, position: getComputedStyle(node).position};
                     }""")
-                    assert geometry["width"] == 232
+                    assert geometry["width"] == 248
                     assert geometry["position"] == "fixed"
                     expect(page.locator(content_selector)).to_be_visible()
                     if route == "/documentation/index.html":
                         assert page.locator(".documentation-hub").evaluate(
                             "node => parseFloat(getComputedStyle(node).marginLeft)"
-                        ) == 232
+                        ) == 248
                         assert page.locator("body").get_attribute("data-page") == "documentation"
                     else:
                         assert page.locator(".architecture-shell").evaluate(
                             "node => parseFloat(getComputedStyle(node).marginLeft)"
-                        ) == 232
+                        ) == 248
                         assert page.locator("body").get_attribute("data-page") == "architecture"
                     assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
 
