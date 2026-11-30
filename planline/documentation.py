@@ -469,10 +469,10 @@ def render_document_page(
         markdown_source = content.decode("utf-8-sig")
         rendered = parser.convert(markdown_source)
         # The page shell already presents the document title; do not repeat the same H1 in the body.
-        first_h1 = re.search(r"<h1\\b[^>]*>(.*?)</h1>", rendered, flags=re.IGNORECASE | re.DOTALL)
+        first_h1 = re.search(r"<h1\b[^>]*>(.*?)</h1>", rendered, flags=re.IGNORECASE | re.DOTALL)
         if first_h1:
             heading_text = re.sub(r"<[^>]+>", " ", first_h1.group(1))
-            heading_text = re.sub(r"\\s+", " ", html.unescape(heading_text)).strip()
+            heading_text = re.sub(r"\s+", " ", html.unescape(heading_text)).strip()
             if heading_text.casefold() == title.strip().casefold():
                 rendered = rendered[:first_h1.start()] + rendered[first_h1.end():]
         rendered, toc_html = _add_heading_ids_and_render_toc(rendered)
