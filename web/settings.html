@@ -35,9 +35,18 @@
       <p>Application information, update controls and local preferences.</p>
     </section>
 
-    <section class="settings-card">
+    <div class="settings-layout">
+      <nav class="settings-nav" aria-label="Settings sections">
+        <span class="settings-nav-label">SETTINGS</span>
+        <a href="#applicationSettings">General</a>
+        <a href="#appearanceSettings">Appearance</a>
+        <a href="#updateSettings">Updates</a>
+        <a href="#workspaceSettings">Workspaces</a>
+      </nav>
+      <div class="settings-content">
+    <section class="settings-card" id="applicationSettings" aria-labelledby="aboutPlanlineTitle">
       <div class="settings-card-heading">
-        <div><p class="eyebrow">APPLICATION</p><h2>About Planline</h2></div>
+        <div><p class="eyebrow">APPLICATION</p><h2 id="aboutPlanlineTitle">About Planline</h2></div>
         <span class="settings-version" id="currentVersion">Checking…</span>
       </div>
       <p class="settings-copy">Planline runs locally on this computer. Your drawings and OCR dataset stay in the local app data directory unless you explicitly export them.</p>
@@ -48,7 +57,7 @@
       </div>
     </section>
 
-    <section class="settings-card preferences-card" aria-labelledby="preferencesTitle">
+    <section class="settings-card preferences-card" id="appearanceSettings" aria-labelledby="preferencesTitle">
       <div class="settings-card-heading">
         <div><p class="eyebrow">PREFERENCES</p><h2 id="preferencesTitle">Application preferences</h2></div>
       </div>
@@ -67,7 +76,7 @@
       </div>
     </section>
 
-    <section class="settings-card update-card" aria-labelledby="updatesTitle">
+    <section class="settings-card update-card" id="updateSettings" aria-labelledby="updatesTitle">
       <div class="settings-card-heading">
         <div><p class="eyebrow">MAINTENANCE</p><h2 id="updatesTitle">Updates</h2></div>
         <span class="update-indicator" id="updateIndicator">Not checked</span>
@@ -90,13 +99,16 @@
       <p class="settings-footnote">The updater only accepts Planline-Setup.exe and checksums.txt from this repository's stable releases. Your private Python and CPU/CUDA runtime are preserved during an in-app update.</p>
     </section>
 
-    <section class="settings-card">
-      <div class="settings-card-heading"><div><p class="eyebrow">NAVIGATION</p><h2>Workspaces</h2></div></div>
+    <section class="settings-card" id="workspaceSettings" aria-labelledby="workspaceSettingsTitle">
+      <div class="settings-card-heading"><div><p class="eyebrow">NAVIGATION</p><h2 id="workspaceSettingsTitle">Workspaces</h2></div></div>
       <div class="workspace-links">
         <a href="/drawing"><strong>Drawing workspace</strong><span>Import plans, inspect detections and review dimension associations ↗</span></a>
         <a href="/ocr"><strong>OCR Studio</strong><span>Build a verified crop dataset, annotate dimensions and fine-tune later ↗</span></a>
       </div>
     </section>
+
+    </div>
+    </div>
 
     <footer><span>PLANLINE · SETTINGS</span><span><a href="/documentation">Documentation</a> · <a href="https://github.com/marlucool/floorplan-digitizer" target="_blank" rel="noreferrer">Source repository</a></span></footer>
   </main>
