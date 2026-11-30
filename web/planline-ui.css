@@ -4148,3 +4148,15 @@ body[data-page="ocr"] .verified-label.is-preview-disabled {
   .project-workflow { grid-template-columns: 1fr; }
   .project-workflow a { min-height: 0; }
 }
+
+.workflow-guide-hint {
+  margin: 8px 4px 0;
+  color: var(--app-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+body[data-page="drawing"] .workflow-step { align-items: flex-start; }
+body[data-page="drawing"] .workflow-step-number { margin-top: 1px; }
+@media (max-width: 760px) {
+  .workflow-guide-hint { margin-left: 2px; }
+}
