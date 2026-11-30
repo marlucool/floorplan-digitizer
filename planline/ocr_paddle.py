@@ -183,6 +183,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.dataset is not None and args.image is not None:
             raise ValueError("--image is only used with --review.")
 
+        # Load PyTorch's OpenMP runtime before PaddleOCR imports Paddle.
+        # This avoids the Windows libiomp5md.dll collision that can break
+        # torch\\lib\\shm.dll when Paddle is imported first.
+        import torch  # noqa: F401
         from paddleocr import TextRecognition
 
         if args.model_dir is not None:
