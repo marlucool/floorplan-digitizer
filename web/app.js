@@ -61,10 +61,10 @@ function updateWorkflow(stage) {
   const order = ["upload", "analyse", "review", "draw"];
   const activeIndex = Math.max(0, order.indexOf(stage));
   const labels = {
-    upload: "Start here: choose a floor-plan image or PDF.",
-    analyse: "Next: run detection to find candidate walls and written dimensions.",
-    review: "Next: check the text and confirm each dimension-to-wall match.",
-    draw: "Next: open the wall and room tools, refine the draft, then export."
+    upload: "Choose a plan.",
+    analyse: "Run detection.",
+    review: "Check dimensions.",
+    draw: "Draw walls and rooms."
   };
   document.querySelectorAll(".workflow-step").forEach((step) => {
     const index = order.indexOf(step.dataset.step);
@@ -104,7 +104,7 @@ function resetWorkspace() {
   state.file = null; state.objectUrl = null; state.result = null; state.previewUrl = null;
   updateOcrControls();
   state.reconstruction = null;
-  $("#reconstructionStatus").textContent = "Analyse a drawing, verify horizontal and vertical dimensions, and confirm their wall pairs.";
+  $("#reconstructionStatus").textContent = "Verify one horizontal and one vertical wall match.";
   $("#reconstructionStatus").dataset.state = "";
   state.detections = []; state.selectedId = null; state.activeFilter = "all";
   state.overlayVisible = true; state.resizeObserver = null; state.resizeHandler = null; state.zoom = 1;
@@ -258,7 +258,7 @@ function setFile(file) {
   $("#selectedDetection").classList.add("hidden");
   $("#noDetectionMatches").classList.add("hidden");
   clearDimensionTextReview();
-  showNotice("Drawing ready", "Run local detection to locate candidate walls and dimension annotations. No measurements will be inferred.");
+  showNotice("Drawing ready", "Run detection to find walls and dimensions.");
   if (file.type.startsWith("image/")) {
     const img = $("#previewImage");
     img.onload = applyImageScale;
@@ -2189,7 +2189,7 @@ function renderResults(payload) {
     revealDrawingTarget("#dimensionTextReview", "review");
   }
   const notes = (payload.notes || []).join(" ");
-  showNotice(detections.length ? "Detection finished — preparing dimension review" : "No candidate regions detected", detections.length ? notes : "The model returned no boxes at its current confidence threshold. This does not prove that the drawing contains no walls or dimensions. " + notes);
+  showNotice(detections.length ? "Detection complete" : "No candidates found", detections.length ? notes : "Try lowering the detector threshold. " + notes);
   if (payload.source?.source_type === "pdf") {
     const pageNumber = Number(payload.source.page_index || 0) + 1;
     const pageCount = Number(payload.source.page_count || 1);
@@ -3076,7 +3076,7 @@ async function analyse() {
   state.ocrPredictions = {};
   $("#resultStatus").textContent = "ANALYSING";
   $("#detectionCount").textContent = "Analysis in progress";
-  showNotice("Analysis in progress", "The previous result has been cleared. Candidate detections will appear when this run finishes.");
+  showNotice("Analysing drawing", "Candidate detections will appear here.");
   $("#loader").classList.remove("hidden");
   $("#detectStep").classList.remove("complete");
   try {
