@@ -137,30 +137,25 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                         "Sample floor plan."
                     )
                     expect(page.locator(".project-start")).to_be_visible()
-                    expect(page.get_by_role("heading", name="From floor plan to editable geometry")).to_be_visible()
+                    expect(page.get_by_role("heading", name="Create a drawing")).to_be_visible()
                     expect(page.locator(".project-workflow a")).to_have_count(4)
                     expect(page.locator(".dashboard-tools")).to_have_count(0)
                     expect(page.locator(".dashboard-recents-note")).to_have_count(0)
-                    expect(page.locator('.dashboard-tool-link[href="ocr.html"] small')).to_have_text(
-                        "Optional: explore dataset annotation and dimension-recognition training."
-                    )
                     expect(page.locator(".dashboard-recents-note")).to_have_count(0)
                     expect(page.locator(".recent-projects-empty")).to_have_text(
                         "No recent files yet."
                     )
-                    expect(page.locator('.dashboard-tool-link[href="ocr.html"] small')).to_have_text(
                         "Optional: explore dataset annotation and dimension-recognition training."
                     )
-                    expect(page.locator('.dashboard-tool-link[href="settings.html"] small')).to_have_text(
                         "Appearance and update preferences."
                     )
                     expect(page.locator(".health-mark")).to_have_css("background-color", "rgb(168, 181, 186)")
                     expect(page.locator("#refreshHealth")).to_be_hidden()
                     expect(page.locator('.projects-actions a.primary-button[href="drawing.html"]')).to_be_visible()
-                    expect(page.locator('.dashboard-tool-link[href="ocr.html"]')).to_be_visible()
-                    expect(page.locator('.dashboard-tool-link[href="settings.html"]')).to_be_visible()
-                    expect(page.locator('.dashboard-tool-link[href="documentation/index.html"]')).to_be_visible()
                     expect(page.locator('.top-links a[href="drawing.html"]')).to_be_visible()
+                    expect(page.locator('.top-links a[href="ocr.html"]')).to_be_visible()
+                    expect(page.locator('.top-links a[href="settings.html"]')).to_be_visible()
+                    expect(page.locator('.top-links a[href="documentation/index.html"]')).to_be_visible()
 
                     page.goto(url + "drawing.html", wait_until="domcontentloaded")
                     _assert_canonical_stylesheet(page)
