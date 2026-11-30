@@ -172,8 +172,14 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#ocrDependencyNote")).to_be_hidden()
                     expect(page.locator("#gpuAvailabilityNote")).to_be_hidden()
                     expect(page.locator("#trainingAssetsStatus")).to_be_hidden()
-                    expect(page.locator("#datasetHint")).to_be_hidden()
+                    expect(page.locator("#datasetHint")).to_have_text(
+                        "A dataset groups verified dimension crops by drawing and handwriting source."
+                    )
+                    expect(page.locator("#datasetHint")).to_be_visible()
+                    expect(page.locator(".dataset-select-row")).to_be_hidden()
+                    expect(page.locator("#datasetStats")).to_be_hidden()
                     expect(page.locator("#datasetState")).to_have_text("SAMPLE")
+                    expect(page.locator('.studio-workflow a[href="#datasetSetup"] strong')).to_have_text("Explore a dataset")
                     expect(page.locator("footer span:first-child")).to_have_text(
                         "PLANLINE · DIMENSION RECOGNITION WORKSPACE"
                     )
