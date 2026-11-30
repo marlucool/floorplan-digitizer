@@ -2,38 +2,63 @@
    A migration layer for the new CAD-first hierarchy; legacy interaction styles remain
    in styles.css until each workspace is migrated and covered by browser tests. */
 :root {
-  --shell-width: 1480px;
-  --shell-gutter: clamp(18px, 3.2vw, 48px);
-  --shell-radius: 10px;
+  --shell-width: 1600px;
+  --shell-rail: 232px;
+  --shell-gutter: clamp(24px, 3vw, 46px);
+  --shell-radius: 9px;
   --shell-accent: #a9cda3;
   --shell-grid: linear-gradient(to right, var(--app-grid-line) 1px, transparent 1px),
                 linear-gradient(to bottom, var(--app-grid-line) 1px, transparent 1px);
 }
 body[data-page] { min-height: 100vh; background: var(--app-bg); color: var(--app-text); }
-.topbar {
-  position: sticky; top: 0; z-index: 100;
-  height: 62px; padding-inline: var(--shell-gutter); gap: clamp(16px, 2.4vw, 36px);
-  background: color-mix(in srgb, var(--app-panel) 94%, transparent);
-  border-bottom: 1px solid var(--app-border); backdrop-filter: blur(16px);
+body[data-page] .topbar {
+  position: fixed; inset: 0 auto 0 0; z-index: 200;
+  display: flex; flex-direction: column; align-items: stretch; gap: 0;
+  width: var(--shell-rail); height: 100dvh; min-height: 560px; padding: 26px 15px 18px;
+  background: var(--app-panel); border: 0; border-right: 1px solid var(--app-border);
+  box-shadow: 8px 0 24px rgb(0 0 0 / .07);
 }
-.brand { font-size: 19px; letter-spacing: -.8px; }
-.brand-mark { width: 26px; height: 26px; }
-.top-meta { font-size: 10px; letter-spacing: .04em; white-space: nowrap; }
-.top-links { display: flex; align-items: center; gap: 5px; margin-left: auto; }
-.top-links .repo-link {
-  margin: 0; padding: 9px 11px; border-radius: 6px; color: var(--app-muted);
-  font-size: 11px; font-weight: 600; transition: background .16s ease, color .16s ease;
+body[data-page] .brand { gap: 11px; padding: 0 9px 25px; font-size: 21px; letter-spacing: -.9px; }
+body[data-page] .brand-mark { width: 29px; height: 29px; border-radius: 8px; }
+body[data-page] .top-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+  margin: 0 8px 17px; padding: 11px 10px; border: 1px solid var(--app-border);
+  border-radius: 7px; background: var(--app-panel-soft); color: var(--app-muted);
+  font: 11px/1.45 var(--font-body); letter-spacing: .015em; white-space: normal;
 }
-.top-links .repo-link:hover, .top-links .repo-link.active {
-  color: var(--app-text); background: var(--app-panel-raised);
+body[data-page] .top-meta .divider { display: none; }
+body[data-page] .top-meta .local-dot { width: 7px; height: 7px; flex: none; }
+body[data-page] .top-links {
+  display: flex; flex: 1; flex-direction: column; align-items: stretch;
+  gap: 5px; width: 100%; margin: 0;
 }
-.top-links .repo-link.active { box-shadow: inset 0 -2px var(--app-accent); }
-.theme-toggle { width: 38px; height: 38px; display: grid; place-items: center; padding: 0; }
-.theme-toggle svg { width: 17px; height: 17px; display: block; }
-main.dashboard-main, main.settings-main, body[data-page="drawing"] > main,
-body[data-page="ocr"] > main {
-  width: min(var(--shell-width), 100%); max-width: none; margin-inline: auto;
-  padding: 34px var(--shell-gutter) 30px;
+body[data-page] .top-links::before {
+  content: "WORKSPACE"; display: block; padding: 8px 10px 5px;
+  color: var(--app-muted); font: 10px var(--font-body); letter-spacing: .15em;
+}
+body[data-page] .top-links .repo-link {
+  display: flex; align-items: center; min-height: 44px; width: 100%;
+  margin: 0; padding: 0 11px; border: 1px solid transparent; border-radius: 6px;
+  color: var(--app-muted); font: 600 13px var(--font-body); letter-spacing: 0;
+  transition: color .16s ease, background .16s ease, border-color .16s ease;
+}
+body[data-page] .top-links .repo-link:hover {
+  color: var(--app-text); background: var(--app-panel-raised); border-color: var(--app-border);
+}
+body[data-page] .top-links .repo-link.active {
+  color: var(--app-text); background: var(--app-accent-soft);
+  border-color: color-mix(in srgb, var(--app-accent) 25%, transparent);
+  box-shadow: inset 2px 0 var(--shell-accent);
+}
+body[data-page] .top-links .theme-toggle {
+  align-self: flex-start; margin-top: auto; width: 42px; height: 42px; min-height: 42px;
+  border: 1px solid var(--app-border); border-radius: 7px; background: var(--app-panel-raised);
+}
+body[data-page] .top-links .theme-toggle svg { width: 18px; height: 18px; display: block; }
+@media (min-width: 761px) { body[data-page] .nav-menu-toggle { display: none; } }
+body[data-page] > main {
+  width: calc(100% - var(--shell-rail)); max-width: var(--shell-width);
+  margin: 0 0 0 var(--shell-rail); padding: 38px var(--shell-gutter) 34px;
 }
 .eyebrow { color: var(--shell-accent); font-size: 9px; letter-spacing: .13em; }
 .dashboard-main h1, .settings-main h1, .studio-hero h1, .intro h1 {
@@ -44,7 +69,7 @@ body[data-page="ocr"] > main {
   align-items: end; gap: 40px; padding: 24px 0 30px; border-bottom: 1px solid var(--app-border);
 }
 .dashboard-heading h1 { max-width: 760px; margin: 0; font-size: clamp(34px, 4.5vw, 58px); line-height: 1.02; }
-.dashboard-heading > p { max-width: 660px; margin: 16px 0 0; color: var(--app-muted); font-size: 14px; line-height: 1.7; }
+.dashboard-heading > p { max-width: 660px; margin: 16px 0 0; color: var(--app-muted); font-size: 15px; line-height: 1.7; }
 .dashboard-hero-actions { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-top: 23px; }
 .dashboard-primary-action { width: auto; min-width: 190px; min-height: 46px; align-items: center; gap: 32px; margin: 0; border-radius: 6px; padding: 12px 16px; }
 .dashboard-local-note { color: var(--app-muted); font: 10px/1.5 var(--font-body); }
@@ -86,7 +111,7 @@ body[data-page="ocr"] > main {
 .drawing-card-copy { display: flex; flex-direction: column; align-items: flex-start; padding: 24px; }
 .workspace-number { color: var(--shell-accent); font: 9px var(--font-body); letter-spacing: .13em; }
 .drawing-card-copy h2 { margin: 15px 0 9px; color: var(--app-text); font: 700 23px/1.15 var(--font-heading); letter-spacing: -.04em; }
-.drawing-card-copy p { margin: 0; color: var(--app-muted); font-size: 12px; line-height: 1.65; }
+.drawing-card-copy p { margin: 0; color: var(--app-muted); font-size: 14px; line-height: 1.65; }
 .workspace-action { display: flex; align-items: center; gap: 14px; margin-top: auto; padding-top: 22px; color: var(--shell-accent); font-size: 11px; font-weight: 700; }
 .workspace-action b { font-size: 16px; }
 .workspace-utilities { display: flex; flex-direction: column; border: 1px solid var(--app-border); border-radius: var(--shell-radius); background: var(--app-panel); }
@@ -99,8 +124,8 @@ body[data-page="ocr"] > main {
 .utility-link:hover { background: var(--app-panel-raised); }
 .utility-link > svg { width: 22px; height: 22px; fill: none; stroke: var(--shell-accent); stroke-width: 1.5; }
 .utility-link strong, .utility-link small { display: block; }
-.utility-link strong { color: var(--app-text); font: 650 12px var(--font-heading); }
-.utility-link small { margin-top: 5px; color: var(--app-muted); font-size: 10px; line-height: 1.45; }
+.utility-link strong { color: var(--app-text); font: 650 15px var(--font-heading); }
+.utility-link small { margin-top: 5px; color: var(--app-muted); font-size: 13px; line-height: 1.45; }
 .utility-link > b { color: var(--app-muted); font-size: 14px; }
 .dashboard-recents, .dashboard-info {
   border: 1px solid var(--app-border); border-radius: var(--shell-radius); background: var(--app-panel);
@@ -137,7 +162,7 @@ body[data-page="ocr"] > main {
   border-radius: var(--shell-radius); background: var(--app-panel);
 }
 .settings-card-heading h2 { color: var(--app-text); font-size: 17px; letter-spacing: -.025em; }
-.settings-copy, .settings-footnote { color: var(--app-muted); font-size: 11px; line-height: 1.7; }
+.settings-copy, .settings-footnote { color: var(--app-muted); font-size: 14px; line-height: 1.7; }
 .settings-meta-grid > div { background: var(--app-panel-raised); border: 1px solid var(--app-border); border-radius: 6px; }
 .settings-meta-grid span { color: var(--app-muted); }
 .settings-meta-grid strong { color: var(--app-text); }
@@ -150,8 +175,8 @@ body[data-page="ocr"] > main {
 .workspace-links span { color: var(--app-muted); }
 body[data-page="drawing"] > main { padding-top: 26px; }
 body[data-page="drawing"] .intro { align-items: end; margin-bottom: 18px; }
-body[data-page="drawing"] .intro h1 { font-size: clamp(30px, 3.5vw, 44px); }
-body[data-page="drawing"] .intro-copy { max-width: 520px; font-size: 12px; }
+body[data-page="drawing"] .intro h1 { font-size: clamp(36px, 3.8vw, 48px); }
+body[data-page="drawing"] .intro-copy { max-width: 560px; font-size: 15px; line-height: 1.65; }
 body[data-page="drawing"] .workflow-guide {
   margin: 0 0 16px; padding: 12px 15px; border: 1px solid var(--app-border);
   border-radius: var(--shell-radius); background: var(--app-panel);
@@ -183,15 +208,15 @@ body[data-page="ocr"] .studio-hero {
   align-items: end; gap: 42px; padding: 12px 0 24px; border-bottom: 1px solid var(--app-border);
 }
 body[data-page="ocr"] .studio-hero h1 { margin: 0; font-size: clamp(34px, 4vw, 48px); line-height: 1.02; }
-body[data-page="ocr"] .studio-hero > p { max-width: 600px; margin: 0; color: var(--app-muted); font-size: 12px; line-height: 1.75; }
+body[data-page="ocr"] .studio-hero > p { max-width: 600px; margin: 0; color: var(--app-muted); font-size: 15px; line-height: 1.75; }
 body[data-page="ocr"] .studio-optional-note {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px;
   margin: 16px 0; padding: 13px 16px; border: 1px solid var(--app-border);
   border-radius: 7px; background: var(--app-panel);
 }
-body[data-page="ocr"] .studio-optional-note strong { color: var(--app-text); font-size: 11px; }
-body[data-page="ocr"] .studio-optional-note span { color: var(--app-muted); font-size: 10px; line-height: 1.5; }
-body[data-page="ocr"] .studio-optional-note a { color: var(--shell-accent); font-size: 10px; font-weight: 700; white-space: nowrap; }
+body[data-page="ocr"] .studio-optional-note strong { color: var(--app-text); font-size: 13px; }
+body[data-page="ocr"] .studio-optional-note span { color: var(--app-muted); font-size: 13px; line-height: 1.5; }
+body[data-page="ocr"] .studio-optional-note a { color: var(--shell-accent); font-size: 13px; font-weight: 700; white-space: nowrap; }
 body[data-page="ocr"] .studio-card { border: 1px solid var(--app-border); border-radius: 8px; background: var(--app-panel); box-shadow: none; }
 body[data-page="ocr"] .studio-card h2 { color: var(--app-text); }
 body[data-page="ocr"] .studio-workflow { border-color: var(--app-border); background: var(--app-panel); }
@@ -273,11 +298,11 @@ body[data-page="drawing"] .workflow-step-number {
 body[data-page="drawing"] .workflow-step.is-active .workflow-step-number {
   border-color: var(--shell-accent); background: var(--shell-accent); color: #142017;
 }
-body[data-page="drawing"] .workflow-step-copy strong { color: var(--app-text); font-size: 11px; }
-body[data-page="drawing"] .workflow-step-copy small { color: var(--app-muted); font-size: 9px; }
-body[data-page="drawing"] .workflow-step-state { font-size: 9px; }
+body[data-page="drawing"] .workflow-step-copy strong { color: var(--app-text); font-size: 13px; }
+body[data-page="drawing"] .workflow-step-copy small { color: var(--app-muted); font-size: 11px; }
+body[data-page="drawing"] .workflow-step-state { font-size: 11px; }
 body[data-page="drawing"] .sidebar { padding: 16px; }
-body[data-page="drawing"] .panel-heading { color: var(--app-muted); font-size: 9px; }
+body[data-page="drawing"] .panel-heading { color: var(--app-muted); font-size: 11px; }
 body[data-page="drawing"] .dropzone {
   min-height: 155px; border: 1px dashed var(--app-border-strong);
   border-radius: 7px; background: var(--app-panel-raised); color: var(--app-text);
@@ -288,7 +313,7 @@ body[data-page="drawing"] .dropzone:hover, body[data-page="drawing"] .dropzone.d
 body[data-page="drawing"] .dropzone strong { color: var(--app-text); }
 body[data-page="drawing"] .dropzone small { color: var(--app-muted); }
 body[data-page="drawing"] .project-controls small,
-body[data-page="drawing"] .advanced-options small { color: var(--app-muted); line-height: 1.55; }
+body[data-page="drawing"] .advanced-options small { color: var(--app-muted); font-size: 12px; line-height: 1.55; }
 body[data-page="drawing"] .advanced-options,
 body[data-page="drawing"] .advanced-workflow-tools {
   margin-top: 12px; border: 1px solid var(--app-border); border-radius: 7px;
@@ -304,11 +329,11 @@ body[data-page="drawing"] .canvas-wrap {
   background-color: #111a14; background-size: 20px 20px;
 }
 body[data-page="drawing"] .empty-state { color: #9aac9d; }
-body[data-page="drawing"] .empty-state strong { color: #e0e9e1; font-size: 13px; }
-body[data-page="drawing"] .empty-state p { color: #9aac9d; font-size: 10px; }
+body[data-page="drawing"] .empty-state strong { color: #e0e9e1; font-size: 16px; }
+body[data-page="drawing"] .empty-state p { color: #9aac9d; font-size: 13px; }
 body[data-page="drawing"] .canvas-wrap img { max-height: calc(68vh - 56px); }
 body[data-page="drawing"] .drawing-toolbar { min-height: 62px; height: auto; gap: 15px; }
-body[data-page="drawing"] .drawing-toolbar strong { color: var(--app-text); font-size: 12px; }
+body[data-page="drawing"] .drawing-toolbar strong { color: var(--app-text); font-size: 15px; }
 body[data-page="drawing"] .zoom-controls { display: flex; align-items: center; gap: 5px; }
 body[data-page="drawing"] .zoom-controls #zoomLevel { min-width: 42px; color: var(--app-muted); font: 10px var(--font-body); text-align: center; }
 body[data-page="drawing"] .view-tag, body[data-page="drawing"] .result-status {
@@ -322,10 +347,10 @@ body[data-page="drawing"] .review-toolbar {
   margin: 14px 0; padding: 12px; border: 1px solid var(--app-border);
   border-radius: 7px; background: var(--app-panel);
 }
-body[data-page="drawing"] .review-toolbar label { color: var(--app-muted); font-size: 9px; }
+body[data-page="drawing"] .review-toolbar label { color: var(--app-muted); font-size: 12px; }
 body[data-page="drawing"] .review-toolbar select,
 body[data-page="drawing"] .review-toolbar input { min-height: 36px; }
-body[data-page="drawing"] .review-hint { flex: 1 1 180px; color: var(--app-muted); font-size: 9px; }
+body[data-page="drawing"] .review-hint { flex: 1 1 180px; color: var(--app-muted); font-size: 12px; }
 body[data-page="drawing"] .detection-list {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 8px;
 }
@@ -382,13 +407,13 @@ body[data-page="ocr"] .studio-upload:hover { border-color: var(--shell-accent); 
 body[data-page="ocr"] .studio-upload strong { color: var(--app-text); font-size: 11px; }
 body[data-page="ocr"] .studio-upload small { color: var(--app-muted); font-size: 9px; line-height: 1.55; }
 body[data-page="ocr"] .studio-form-fields { gap: 11px; margin-top: 14px; }
-body[data-page="ocr"] .studio-form-fields label { color: var(--app-muted); font-size: 9px; }
-body[data-page="ocr"] .studio-form-fields small { color: var(--app-muted); font-size: 8px; line-height: 1.5; }
+body[data-page="ocr"] .studio-form-fields label { color: var(--app-muted); font-size: 12px; }
+body[data-page="ocr"] .studio-form-fields small { color: var(--app-muted); font-size: 11px; line-height: 1.5; }
 body[data-page="ocr"] .studio-form-fields input,
 body[data-page="ocr"] .studio-form-fields select,
 body[data-page="ocr"] .dataset-select-row select { width: 100%; min-width: 0; }
 body[data-page="ocr"] .verified-label { padding: 10px; border: 1px solid var(--app-border); border-radius: 5px; background: var(--app-panel-raised); }
-body[data-page="ocr"] .crop-editor-card > .studio-hint { max-width: 820px; color: var(--app-muted); font-size: 10px; line-height: 1.6; }
+body[data-page="ocr"] .crop-editor-card > .studio-hint { max-width: 820px; color: var(--app-muted); font-size: 13px; line-height: 1.6; }
 body[data-page="ocr"] .crop-zoom-controls {
   display: flex; align-items: center; gap: 12px; margin: 12px 0;
   color: var(--app-muted); font: 9px var(--font-body);
@@ -411,9 +436,9 @@ body[data-page="ocr"] .sample-list-empty { padding: 22px 12px; border: 1px dashe
 body[data-page="ocr"] .training-card { margin-top: 15px; }
 body[data-page="ocr"] .training-summary { display: flex; align-items: center; gap: 18px; padding: 17px; }
 body[data-page="ocr"] .training-summary-copy { display: grid; gap: 6px; }
-body[data-page="ocr"] .training-summary-title { color: var(--app-text); font: 650 14px var(--font-heading); }
-body[data-page="ocr"] .training-summary-description { color: var(--app-muted); font-size: 10px; }
-body[data-page="ocr"] .training-readiness { margin-left: auto; color: var(--shell-accent); font-size: 9px; white-space: nowrap; }
+body[data-page="ocr"] .training-summary-title { color: var(--app-text); font: 650 17px var(--font-heading); }
+body[data-page="ocr"] .training-summary-description { color: var(--app-muted); font-size: 13px; }
+body[data-page="ocr"] .training-readiness { margin-left: auto; color: var(--shell-accent); font-size: 12px; white-space: normal; }
 body[data-page="ocr"] .training-content { padding: 16px; }
 body[data-page="ocr"] .training-intro { color: var(--app-muted); font-size: 10px; line-height: 1.6; }
 body[data-page="ocr"] .quality-panel, body[data-page="ocr"] .job-panel {
@@ -432,201 +457,18 @@ body[data-page="ocr"] .quality-panel, body[data-page="ocr"] .job-panel {
 }
 
 @media (max-width: 760px) {
-  .topbar { position: sticky; }
-  .topbar .nav-menu-toggle { display: grid; margin-left: auto; }
-  .top-links {
-    display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 110;
-    margin: 0; padding: 10px var(--shell-gutter) 14px; flex-direction: column;
-    align-items: stretch; gap: 4px; border-bottom: 1px solid var(--app-border);
-    background: var(--app-panel); box-shadow: 0 14px 28px rgb(0 0 0 / .22);
-  }
-  .topbar.menu-open .top-links { display: flex; }
-  .top-links .repo-link { width: 100%; padding: 12px; }
-  .top-links .theme-toggle { align-self: flex-start; }
-}
-
-
-/* -------------------------------------------------------------------------
-   PR #80 — Planline desktop application shell, visual hierarchy pass.
-   The previous migration layer left the legacy horizontal-header feel intact.
-   This pass gives the desktop app a persistent workspace rail and a denser,
-   calmer drafting-console hierarchy without changing application behavior.
-   ------------------------------------------------------------------------- */
-:root {
-  --shell-rail: 232px;
-  --shell-gutter: clamp(24px, 3vw, 46px);
-  --shell-radius: 9px;
-  --shell-accent: #b8d8a9;
-  --shell-shadow: 0 18px 48px rgb(0 0 0 / .16);
-}
-html { scroll-behavior: smooth; }
-body[data-page] {
-  background:
-    radial-gradient(ellipse at 78% -12%, rgb(114 151 105 / .075), transparent 42%),
-    var(--app-bg);
-  font-family: var(--font-body);
-  letter-spacing: -.01em;
-}
-body[data-page] .topbar {
-  position: fixed; inset: 0 auto 0 0; z-index: 200;
-  width: var(--shell-rail); height: 100dvh; min-height: 560px;
-  display: flex; flex-direction: column; align-items: stretch;
-  gap: 0; padding: 26px 15px 18px;
-  background: color-mix(in srgb, var(--app-panel) 97%, #080d09);
-  border: 0; border-right: 1px solid var(--app-border);
-  box-shadow: 8px 0 34px rgb(0 0 0 / .08);
-  backdrop-filter: none;
-}
-body[data-page] .brand {
-  gap: 11px; padding: 0 9px 25px;
-  font-size: 21px; letter-spacing: -.9px;
-}
-body[data-page] .brand-mark { width: 29px; height: 29px; border-radius: 8px; }
-body[data-page] .top-meta {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
-  margin: 0 8px 17px; padding: 11px 10px;
-  border: 1px solid var(--app-border); border-radius: 7px;
-  background: var(--app-panel-soft); color: var(--app-muted);
-  font: 9px/1.45 var(--font-body); letter-spacing: .015em; white-space: normal;
-}
-body[data-page] .top-meta .divider { display: none; }
-body[data-page] .top-meta .local-dot { width: 7px; height: 7px; flex: none; }
-body[data-page] .top-links {
-  display: flex; flex: 1; flex-direction: column; align-items: stretch;
-  gap: 5px; width: 100%; margin: 0;
-}
-body[data-page] .top-links::before {
-  content: "WORKSPACE"; display: block; padding: 8px 10px 5px;
-  color: var(--app-muted); font: 8px var(--font-body);
-  letter-spacing: .15em; opacity: .8;
-}
-body[data-page] .top-links .repo-link {
-  display: flex; align-items: center; min-height: 42px; width: 100%;
-  margin: 0; padding: 0 11px; border: 1px solid transparent;
-  border-radius: 6px; color: var(--app-muted);
-  font: 550 11px var(--font-body); letter-spacing: 0;
-  transition: color .16s ease, background .16s ease, border-color .16s ease;
-}
-body[data-page] .top-links .repo-link:hover {
-  color: var(--app-text); background: var(--app-panel-raised);
-  border-color: var(--app-border);
-}
-body[data-page] .top-links .repo-link.active {
-  color: var(--app-text); background: var(--app-accent-soft);
-  border-color: color-mix(in srgb, var(--app-accent) 25%, transparent);
-  box-shadow: inset 2px 0 var(--shell-accent);
-}
-body[data-page] .top-links .theme-toggle {
-  align-self: flex-start; margin-top: auto; width: 40px; height: 40px;
-  min-height: 40px; border: 1px solid var(--app-border);
-  border-radius: 7px; background: var(--app-panel-raised);
-}
-body[data-page] .top-links .theme-toggle:hover {
-  color: var(--app-text); border-color: var(--app-border-strong);
-}
-body[data-page] .top-links .theme-toggle svg { width: 17px; height: 17px; }
-body[data-page] > main {
-  width: calc(100% - var(--shell-rail)); max-width: 1600px;
-  margin: 0 0 0 var(--shell-rail); padding: 38px var(--shell-gutter) 34px;
-}
-body[data-page="drawing"] > main,
-body[data-page="ocr"] > main { width: calc(100% - var(--shell-rail)); }
-body[data-page="settings"] > main { max-width: 1160px; }
-.dashboard-hero {
-  min-height: 220px; align-items: center; padding: 20px 0 28px;
-  border-bottom-color: var(--app-border);
-}
-.dashboard-heading h1 { max-width: 720px; font-size: clamp(38px, 4.1vw, 56px); }
-.dashboard-heading > p { max-width: 590px; font-size: 13px; line-height: 1.65; }
-.dashboard-primary-action {
-  min-height: 44px; border: 1px solid var(--app-accent-strong);
-  background: var(--app-accent); color: #152017;
-  font-size: 11px; font-weight: 750; box-shadow: 0 5px 18px rgb(169 205 163 / .13);
-}
-.dashboard-primary-action:hover { background: #c6e1b9; transform: translateY(-1px); }
-.dashboard-health {
-  align-items: center; min-height: 94px; padding: 15px;
-  border-radius: 8px; background: color-mix(in srgb, var(--app-panel) 90%, transparent);
-}
-.dashboard-health .health-mark { font-size: 9px; }
-.dashboard-health strong { font-size: 11px; }
-.dashboard-health div span { font-size: 9px; }
-.dashboard-workspaces { grid-template-columns: minmax(0, 1.55fr) minmax(270px, .8fr); gap: 13px; margin-top: 18px; }
-.workspace-card.drawing-card, .workspace-utilities, .dashboard-recents, .dashboard-info,
-.settings-card, body[data-page="ocr"] .studio-card {
-  border-radius: 8px; box-shadow: 0 1px 0 rgb(255 255 255 / .025), var(--shell-shadow);
-}
-.workspace-card.drawing-card { min-height: 258px; }
-.drawing-preview { min-height: 258px; }
-.drawing-card-copy { padding: 22px; }
-.drawing-card-copy h2 { font-size: 21px; }
-.drawing-card-copy p { font-size: 11px; line-height: 1.6; }
-.utility-link { min-height: 86px; }
-.dashboard-recents { margin-top: 13px; padding: 17px 20px; }
-.dashboard-lower { gap: 13px; margin-top: 13px; }
-.dashboard-info { padding: 18px 20px; }
-.dashboard-info ol, .dashboard-info p { font-size: 10px; line-height: 1.7; }
-.eyebrow { font-size: 8px; letter-spacing: .16em; }
-.settings-intro { padding-top: 5px; }
-.settings-intro h1 { font-size: clamp(36px, 4vw, 50px); }
-.settings-card { margin-top: 13px; padding: 20px; }
-.settings-card-heading h2 { font-size: 15px; }
-.settings-copy { max-width: 760px; font-size: 10px; }
-body[data-page="drawing"] .workspace {
-  min-height: 560px; border-radius: 8px;
-  box-shadow: var(--shell-shadow);
-}
-body[data-page="drawing"] .sidebar { padding: 17px; }
-body[data-page="drawing"] .canvas-wrap { min-height: min(70vh, 820px); }
-body[data-page="ocr"] .studio-hero { padding-top: 3px; }
-body[data-page="ocr"] .studio-workspace { gap: 12px; }
-body[data-page="ocr"] .studio-card { padding: 15px; }
-body[data-page="ocr"] .studio-workflow { border-radius: 8px; }
-body[data-page] input:not([type="checkbox"]):not([type="radio"]),
-body[data-page] select, body[data-page] textarea {
-  min-height: 38px; border-radius: 6px;
-  border-color: var(--app-border-strong);
-  background-color: var(--app-panel-soft); color: var(--app-text);
-}
-body[data-page] button, body[data-page] .toolbar-button {
-  border-radius: 6px; transition: background .16s ease, border-color .16s ease, transform .16s ease;
-}
-body[data-page] .toolbar-button {
-  min-height: 34px; border: 1px solid var(--app-border);
-  background: var(--app-panel-raised); color: var(--app-text);
-  font-size: 10px;
-}
-body[data-page] .toolbar-button:hover:not(:disabled) {
-  border-color: var(--app-border-strong); background: var(--app-accent-soft);
-}
-body[data-page] :focus-visible {
-  outline: 2px solid var(--shell-accent); outline-offset: 3px;
-}
-@media (min-width: 761px) {
-  body[data-page] .nav-menu-toggle { display: none; }
-}
-@media (max-width: 1100px) and (min-width: 761px) {
-  :root { --shell-rail: 204px; --shell-gutter: 24px; }
-  body[data-page] .topbar { padding-inline: 12px; }
-  .dashboard-hero { grid-template-columns: minmax(0, 1fr) 250px; gap: 20px; }
-  .dashboard-workspaces { grid-template-columns: minmax(0, 1.2fr) minmax(225px, .8fr); }
-}
-@media (max-width: 760px) {
   :root { --shell-rail: 0px; --shell-gutter: 18px; }
   body[data-page] .topbar {
     position: sticky; inset: auto; width: 100%; height: 58px; min-height: 58px;
     flex-direction: row; align-items: center; padding: 0 var(--shell-gutter);
-    border-right: 0; border-bottom: 1px solid var(--app-border);
-    background: color-mix(in srgb, var(--app-panel) 96%, transparent);
+    border-right: 0; border-bottom: 1px solid var(--app-border); background: var(--app-panel);
   }
   body[data-page] .brand { padding: 0; }
   body[data-page] .top-meta { display: none; }
-  body[data-page] > main {
-    width: 100%; max-width: none; margin: 0; padding: 25px var(--shell-gutter) 28px;
-  }
+  body[data-page] > main { width: 100%; max-width: none; margin: 0; padding: 25px var(--shell-gutter) 28px; }
   body[data-page] .top-links {
-    display: none; position: absolute; top: 100%; left: 0; right: 0;
-    z-index: 210; width: 100%; margin: 0; padding: 10px var(--shell-gutter) 14px;
+    display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 210;
+    width: 100%; margin: 0; padding: 10px var(--shell-gutter) 14px;
     flex-direction: column; align-items: stretch; gap: 4px;
     border-bottom: 1px solid var(--app-border); background: var(--app-panel);
     box-shadow: 0 14px 28px rgb(0 0 0 / .22);
@@ -635,61 +477,5 @@ body[data-page] :focus-visible {
   body[data-page] .top-links::before { padding: 5px 10px; }
   body[data-page] .top-links .repo-link { width: 100%; }
   body[data-page] .top-links .theme-toggle { align-self: flex-start; margin-top: 5px; }
-  .dashboard-hero { min-height: auto; }
-}
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-}
-
-
-/* Drawing workbench: keep detection review in the canvas column.
-   This prevents the source-control rail from becoming an unrelated page-width
-   preamble and keeps the drawing and its review context together. */
-body[data-page="drawing"] .drawing-panel > .results {
-  width: 100%;
-  margin: 0;
-  padding: 26px clamp(16px, 2.2vw, 30px) 30px;
-  border-top: 1px solid var(--app-border);
-  background: var(--app-panel-soft);
-}
-body[data-page="drawing"] .drawing-panel > .results .results-head {
-  align-items: center;
-  gap: 14px;
-  margin-bottom: 16px;
-}
-body[data-page="drawing"] .drawing-panel > .results .results-head h2 {
-  margin: 0;
-  font-size: clamp(21px, 2.2vw, 27px);
-  letter-spacing: -.04em;
-}
-body[data-page="drawing"] .drawing-panel > .results .review-toolbar {
-  display: flex;
-  align-items: end;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 12px;
-  border: 1px solid var(--app-border);
-  border-radius: 8px;
-  background: var(--app-panel);
-}
-body[data-page="drawing"] .drawing-panel > .results .review-hint {
-  flex: 1 1 170px;
-  color: var(--app-muted);
-  font-size: 11px;
-}
-body[data-page="drawing"] .drawing-panel > .results .detection-list {
-  margin-top: 12px;
-}
-body[data-page="drawing"] .drawing-panel > .results .text-review,
-body[data-page="drawing"] .drawing-panel > .results .limitations {
-  margin-top: 14px;
-}
-@media (max-width: 760px) {
-  body[data-page="drawing"] .drawing-panel > .results {
-    padding: 20px 14px 24px;
-  }
-  body[data-page="drawing"] .drawing-panel > .results .review-toolbar > * {
-    min-width: 0;
-    max-width: 100%;
-  }
+  body[data-page] .nav-menu-toggle { display: grid; margin-left: auto; }
 }
