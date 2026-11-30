@@ -311,9 +311,35 @@ def test_detection_review_stays_inside_the_drawing_workbench() -> None:
                 expect(canvas).to_be_visible()
                 assert review.locator("xpath=..").get_attribute("class") == "drawing-panel"
                 assert canvas.evaluate("(node) => node.compareDocumentPosition(document.querySelector('#candidateReview')) & Node.DOCUMENT_POSITION_FOLLOWING")
-                assert page.locator(".workspace > .sidebar").is_visible()
+                sidebar = page.locator(".workspace > .sidebar")
+                expect(sidebar).to_be_visible()
+                sidebar_metrics = sidebar.evaluate("""node => {
+                    const style = getComputedStyle(node);
+                    return {
+                        position: style.position,
+                        maxHeight: style.maxHeight,
+                        overflowY: style.overflowY,
+                        clientHeight: node.clientHeight,
+                        scrollHeight: node.scrollHeight
+                    };
+                }""")
+                assert sidebar_metrics["position"] == "static", sidebar_metrics
+                assert sidebar_metrics["maxHeight"] == "none", sidebar_metrics
+                assert sidebar_metrics["overflowY"] == "visible", sidebar_metrics
+                assert sidebar_metrics["scrollHeight"] <= sidebar_metrics["clientHeight"] + 1, sidebar_metrics
+
+                # Open both levels of the nested tools using the visible workflow step.
+                page.locator('.workflow-step[data-step="draw"]').click()
+                expect(page.locator("#advancedGeometryTools")).to_have_attribute("open", "")
+                expect(page.locator("#geometryDetails")).to_have_attribute("open", "")
+                expect(page.locator("#drawWallTool")).to_be_visible()
+                expect(page.locator("#drawRoomTool")).to_be_visible()
+                expect(page.locator("#exportDxf")).to_be_visible()
+                expect(page.locator(".workflow-guide-hint")).to_contain_text("Select any step")
+                expanded_metrics = sidebar.evaluate("node => ({clientHeight: node.clientHeight, scrollHeight: node.scrollHeight})")
+                assert expanded_metrics["scrollHeight"] <= expanded_metrics["clientHeight"] + 1, expanded_metrics
                 assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
-                _capture_ui_review(page, "drawing-desktop-full.png", full_page=True)
+                _capture_ui_review(page, "drawing-desktop-geometry-expanded.png", full_page=True)
                 browser.close()
         finally:
             server.terminate()
