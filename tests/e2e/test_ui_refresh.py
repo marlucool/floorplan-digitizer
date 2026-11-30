@@ -262,7 +262,7 @@ def test_desktop_uses_persistent_workspace_rail_and_mobile_restores_compact_head
                 assert desktop_geometry["height"] >= 900
                 assert main_geometry["left"] >= 232
                 assert main_geometry["marginLeft"] == 232
-                expect(desktop.get_by_role("link", name="Drawing workspace")).to_be_visible()
+                expect(desktop.get_by_role("link", name="Drawing workspace", exact=True)).to_be_visible()
                 expect(desktop.get_by_role("link", name="OCR Studio")).to_be_visible()
 
                 mobile = browser.new_page(viewport={"width": 390, "height": 844})
