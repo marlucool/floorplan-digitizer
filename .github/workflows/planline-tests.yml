@@ -51,4 +51,5 @@ jobs:
       - name: Install Chromium
         run: python -m playwright install --with-deps chromium
       - name: Run browser UI tests
-        run: python -m pytest -q tests/e2e
+        # The quality-gates workflow installs axe-core and runs the dedicated accessibility test.
+        run: python -m pytest -q tests/e2e --ignore=tests/e2e/test_accessibility.py
