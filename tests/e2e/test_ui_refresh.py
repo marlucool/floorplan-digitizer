@@ -55,7 +55,7 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 ]))""")
                 page.reload(wait_until="networkidle")
 
-                expect(page.locator('link[href="/product-shell.css"]')).to_have_count(1)
+                expect(page.locator('link[rel="stylesheet"][href$="product-shell.css"]')).to_have_count(1)
                 dashboard_columns = page.locator(".dashboard-workspaces").evaluate(
                     "(node) => getComputedStyle(node).gridTemplateColumns.split(' ').length"
                 )
