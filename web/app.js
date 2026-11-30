@@ -178,6 +178,9 @@ function resetWorkspace() {
   $("#saveProject").disabled = true;
   $("#saveProject").title = "Analyse a drawing before saving (Ctrl/Cmd+S)";
   $("#analyzeButton").innerHTML = 'Analyse drawing <span>→</span>';
+  $("#sourceStep").classList.remove("complete");
+  $("#sourceStep i").textContent = "○";
+  $("#sourceStep i").setAttribute("aria-label", "Not started");
   $("#detectStep").classList.remove("complete");
   $("#sourceState").textContent = "Waiting";
   $("#drawingTitle").textContent = "No drawing loaded";
@@ -278,6 +281,9 @@ function setFile(file) {
   $("#dropzone").classList.add("hidden");
   $("#analyzeButton").disabled = false;
   $("#sourceState").textContent = "Selected";
+  $("#sourceStep").classList.add("complete");
+  $("#sourceStep i").textContent = "●";
+  $("#sourceStep i").setAttribute("aria-label", "Complete");
   $("#drawingTitle").textContent = file.name;
   $("#viewTag").textContent = "READY TO ANALYSE";
   $("#emptyState").classList.add("hidden");
