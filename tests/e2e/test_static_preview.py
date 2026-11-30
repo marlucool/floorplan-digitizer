@@ -202,6 +202,12 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator(".studio-upload")).to_have_attribute("aria-disabled", "true")
                     expect(page.locator(".studio-upload")).to_have_class(re.compile(r"is-preview-disabled"))
                     expect(page.locator("#trainingReadiness")).to_be_hidden()
+                    expect(page.locator("#labelVerified")).not_to_be_checked()
+                    expect(page.locator("#labelVerified")).to_be_disabled()
+                    expect(page.locator(".verified-label")).to_have_class(re.compile(r"is-preview-disabled"))
+                    assert page.locator(".verified-label").evaluate(
+                        "(el) => getComputedStyle(el).color"
+                    ) != "rgb(74, 101, 75)", "Unloaded OCR sample must not appear verified."
 
                     page.goto(url + "settings.html", wait_until="domcontentloaded")
                     _assert_canonical_stylesheet(page)
