@@ -124,11 +124,24 @@
   async function loadDatasets(preferredId) {
     const requestId = ++state.datasetsRequestId;
     if (window.PLANLINE_PREVIEW === true) {
-      $("#apiStatus").textContent = "Static OCR preview · backend disabled";
-      $("#ocrDependencyNote").textContent = "Dataset storage, OCR inference and model training are disabled in the static preview. Run the desktop app to use OCR Studio.";
-      $("#gpuAvailabilityNote").textContent = "GPU availability is not queried in the static preview.";
-      $("#trainingAssetsStatus").textContent = "Training assets are not loaded in the static preview.";
-      message("OCR datasets, model downloads and training are disabled in this static preview.", "info");
+      const apiStatus = $("#apiStatus");
+      if (apiStatus) apiStatus.hidden = true;
+      document.querySelector(".top-meta .local-dot")?.setAttribute("hidden", "");
+      document.querySelector(".top-meta .divider")?.setAttribute("hidden", "");
+      for (const selector of [
+        "#ocrDependencyNote",
+        "#gpuAvailabilityNote",
+        "#trainingAssetsStatus",
+        "#annotationMessage",
+        "#datasetHint"
+      ]) {
+        const node = $(selector);
+        if (node) {
+          node.textContent = "";
+          node.hidden = true;
+        }
+      }
+      $("#datasetState").textContent = "PREVIEW";
       refreshTrainingButtons();
       return;
     }
