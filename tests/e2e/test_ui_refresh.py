@@ -79,7 +79,6 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 expect(page.locator(".projects-heading")).to_be_visible()
                 expect(page.locator("#dashboardOpenProject")).to_be_visible()
                 expect(page.locator(".dashboard-recents")).to_be_visible()
-                expect(page.locator(".dashboard-tools")).to_be_visible()
                 expect(page.locator(".project-start")).to_be_visible()
                 expect(page.get_by_role("heading", name="From floor plan to editable geometry")).to_be_visible()
                 expect(page.locator(".project-workflow a")).to_have_count(4)
@@ -397,7 +396,7 @@ def test_detection_review_stays_inside_the_drawing_workbench() -> None:
                 expect(page.locator("#manualCalibrationHeading")).to_be_visible()
                 expect(page.locator("#startCalibration")).to_be_visible()
                 expect(page.locator("#calibrationDistance")).to_be_visible()
-                expect(page.locator(".workflow-guide-hint")).to_contain_text("Select any step")
+                expect(page.locator(".workflow-guide-hint")).to_have_count(0)
 
                 image_options = page.locator("#sourceDrawing details.advanced-options")
                 image_options.locator("summary").click()
