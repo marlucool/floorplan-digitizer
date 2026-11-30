@@ -23,6 +23,12 @@ python .agents/skills/ui-ux-pro-max/scripts/search.py "responsive navigation no 
 python .agents/skills/ui-ux-pro-max/scripts/search.py "readable technical dashboard typography" --domain typography
 ```
 
+## Planline product design system
+
+`design-system/planline/MASTER.md` is the product-wide source of truth for the current desktop-app direction: technical editorial/drafting-console styling, the shared dark/light palette, desktop navigation rail, page hierarchy, accessibility requirements and anti-patterns. Read it before changing shared components. Keep implementation tokens in `web/styles.css`; the Markdown file is the design contract, not a second runtime token source.
+
+The current PR applies that direction as a persistent desktop workspace rail, a compact mobile header/menu, and a more restrained drafting-console hierarchy. Playwright tests assert the desktop rail geometry and mobile navigation behavior.
+
 ## Automated review
 
 The **UI/UX suggestions** GitHub Actions workflow runs for changes to UI, documentation and the review skill. It publishes design-system and responsive-UX recommendations in the Actions job summary.
