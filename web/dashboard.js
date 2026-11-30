@@ -14,6 +14,8 @@ async function refreshHealth() {
     if (label) label.hidden = true;
     $(".top-meta .divider")?.setAttribute("hidden", "");
     $("#refreshHealth").hidden = true;
+    const localNote = $(".projects-local-note");
+    if (localNote) localNote.hidden = true;
     return;
   }
   $("#healthTitle").textContent = "Connecting to local API";
@@ -96,7 +98,7 @@ const openProjectButton = $("#dashboardOpenProject");
 if (openProjectButton) {
   if (window.PLANLINE_PREVIEW === true) {
     openProjectButton.disabled = true;
-    openProjectButton.title = "Open project files in the installed desktop application.";
+    openProjectButton.title = "";
   } else {
     openProjectButton.addEventListener("click", () => {
       if (!recentInput) return;
