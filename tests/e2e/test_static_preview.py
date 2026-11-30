@@ -134,17 +134,19 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#healthDot")).to_be_hidden()
                     expect(page.locator(".projects-local-note")).to_be_hidden()
                     expect(page.locator(".projects-heading > div > p:last-child")).to_have_text(
-                        "Explore the sample floor plan and review workflow."
+                        "Sample floor plan."
                     )
                     expect(page.locator(".project-start")).to_be_visible()
                     expect(page.get_by_role("heading", name="From floor plan to editable geometry")).to_be_visible()
                     expect(page.locator(".project-workflow a")).to_have_count(4)
+                    expect(page.locator(".dashboard-tools")).to_have_count(0)
+                    expect(page.locator(".dashboard-recents-note")).to_have_count(0)
                     expect(page.locator('.dashboard-tool-link[href="ocr.html"] small')).to_have_text(
                         "Optional: explore dataset annotation and dimension-recognition training."
                     )
-                    expect(page.locator(".dashboard-recents-note")).to_have_text("Recently opened drawings appear here.")
+                    expect(page.locator(".dashboard-recents-note")).to_have_count(0)
                     expect(page.locator(".recent-projects-empty")).to_have_text(
-                        "Try New drawing to explore the sample floor plan."
+                        "No recent files yet."
                     )
                     expect(page.locator('.dashboard-tool-link[href="ocr.html"] small')).to_have_text(
                         "Optional: explore dataset annotation and dimension-recognition training."
@@ -165,6 +167,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                     expect(page.locator("#resultStatus")).to_have_text("DETECTION COMPLETE", timeout=15000)
                     expect(page.locator("#dimensionTextReview")).to_be_visible()
+                    expect(page.locator(".limitations")).to_have_attribute("open", null)
                     expect(page.locator("#dimensionTextReview")).to_have_attribute("open", "")
                     expect(page.locator(".dimension-text-empty strong")).to_have_text(
                         "No reviewable dimension-text crops were returned."
@@ -185,7 +188,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#reconstructWalls")).to_be_disabled()
                     expect(page.locator("#reconstructionStatus")).to_contain_text("verify horizontal and vertical dimensions")
                     expect(page.locator('.workflow-step[data-step="draw"]')).to_have_attribute("href", "#geometryDetails")
-                    expect(page.locator(".workflow-guide-hint")).to_contain_text("Select any step")
+                    expect(page.locator(".workflow-guide-hint")).to_have_count(0)
                     page.wait_for_function(
                         "() => { const image = document.querySelector('#previewImage'); return image && image.complete && image.naturalWidth === 1200; }",
                         timeout=10000,
@@ -202,7 +205,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#gpuAvailabilityNote")).to_be_hidden()
                     expect(page.locator("#trainingAssetsStatus")).to_be_hidden()
                     expect(page.locator("#datasetHint")).to_have_text(
-                        "A dataset groups verified dimension crops by drawing and handwriting source."
+                        "Verified crops grouped by drawing."
                     )
                     expect(page.locator("#datasetHint")).to_be_visible()
                     expect(page.locator(".dataset-select-row")).to_be_hidden()
@@ -210,9 +213,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#datasetStats")).to_be_hidden()
                     expect(page.locator("#datasetState")).to_have_text("SAMPLE")
                     expect(page.locator('.studio-workflow a[href="#datasetSetup"] strong')).to_have_text("Explore a dataset")
-                    expect(page.locator("footer span:first-child")).to_have_text(
-                        "PLANLINE · DIMENSION RECOGNITION WORKSPACE"
-                    )
+                    expect(page.locator("footer span:first-child")).to_have_text("PLANLINE · OCR STUDIO")
                     expect(page.locator("footer")).not_to_contain_text("data stays in datasets/ocr")
                     expect(page.locator(".studio-upload small")).to_be_hidden()
                     expect(page.locator(".studio-upload")).to_have_attribute("aria-disabled", "true")
