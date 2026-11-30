@@ -1017,6 +1017,16 @@ def test_drawing_keyboard_shortcuts_and_typing_guard() -> None:
             page.locator("#analyzeButton").evaluate("(node) => { node.disabled = false; }")
             page.keyboard.press("Control+Enter")
             assert page.evaluate("window.planlineLastShortcutPrevented") is True
+
+            dropzone = page.locator("#dropzone")
+            dropzone.focus()
+            assert page.evaluate("document.activeElement.id === 'dropzone'")
+            page.keyboard.press("Enter")
+            assert page.evaluate("window.planlineShortcutCalls.slice(-1)") == ["fileInput"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+            page.keyboard.press("Space")
+            assert page.evaluate("window.planlineShortcutCalls.slice(-2)") == ["fileInput", "fileInput"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
             browser.close()
     finally:
         server.shutdown()
