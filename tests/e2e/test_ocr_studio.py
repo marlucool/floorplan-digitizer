@@ -82,7 +82,7 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
             page.route("**/api/ocr/**", api_mock)
             page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html")
             page.wait_for_function("document.querySelector('#datasetSelect option[value=handwriting]') !== null")
-            assert page.get_by_text("Optional tool").is_visible()
+            assert page.locator(".studio-optional-note strong").inner_text() == "Optional tool"
             assert page.get_by_role("link", name="Back to Drawing").is_visible()
             training = page.locator("#modelTraining")
             assert not training.evaluate("(node) => node.open")
