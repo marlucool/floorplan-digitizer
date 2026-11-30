@@ -1314,3 +1314,7 @@ body[data-page="settings"] .auto-check-row input { flex: none; margin-top: 2px; 
   body[data-page="settings"] .settings-card-heading { gap: 8px; }
   body[data-page="settings"] .settings-meta-grid { grid-template-columns: 1fr; }
 }
+
+@media (max-width: 760px) {
+  body[data-page="settings"] .settings-nav { top: 72px; }
+}
