@@ -398,6 +398,26 @@ def test_detection_review_stays_inside_the_drawing_workbench() -> None:
                 expect(page.locator("#startCalibration")).to_be_visible()
                 expect(page.locator("#calibrationDistance")).to_be_visible()
                 expect(page.locator(".workflow-guide-hint")).to_contain_text("Select any step")
+
+                image_options = page.locator("#sourceDrawing details.advanced-options")
+                image_options.locator("summary").click()
+                for control in ("#confidenceThreshold", "#brightnessControl", "#contrastControl"):
+                    expect(page.locator(control)).to_be_visible()
+
+                pipeline = page.locator("#sourceDrawing details.pipeline-details")
+                pipeline.locator("summary").click()
+                expect(pipeline.locator(".pipeline li")).to_have_count(5)
+
+                chain = page.locator("#chainChecker")
+                chain.locator("summary").click()
+                for control in ("#overallValue", "#chainUnit", "#chainTolerance", "#checkChain"):
+                    expect(page.locator(control)).to_be_visible()
+
+                network = page.locator("#dimensionNetworkDetails")
+                network.locator("summary").click()
+                for control in ("#dimensionGraphNodes", "#dimensionGraphTolerance", "#addDimensionConstraint", "#solveDimensionNetwork"):
+                    expect(page.locator(control)).to_be_visible()
+
                 advanced_width = page.locator("#advancedGeometryTools").evaluate("node => node.getBoundingClientRect().width")
                 main_width = page.locator("main").evaluate("node => node.getBoundingClientRect().width")
                 assert advanced_width >= main_width * 0.85, (advanced_width, main_width)
