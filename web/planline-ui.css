@@ -919,11 +919,22 @@ html[data-theme="dark"] .architecture-sidebar,html[data-theme="dark"] .documenta
   .top-links .repo-link{display:inline-flex}
 }
 
-/* Compact scale controls: verified dimensions are the primary calibration path. */
-.manual-calibration{border-top:1px solid var(--line);padding-top:8px}
-.manual-calibration>summary{cursor:pointer;color:var(--muted);font-size:10px;font-weight:700;list-style:none}
-.manual-calibration>summary::-webkit-details-marker{display:none}
-.manual-calibration[open]{display:grid;gap:8px}
+/* Manual scale is a fallback inside the single expanded geometry workspace. */
+.manual-calibration {
+  display:grid;
+  gap:8px;
+  border-top:1px solid var(--line);
+  padding-top:10px;
+}
+.manual-calibration-heading {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:5px 12px;
+}
+.manual-calibration-heading strong { color:var(--ink);font-size:11px;font-weight:750; }
+.manual-calibration-heading span { color:var(--muted);font-size:10px;line-height:1.45; }
 .manual-calibration p{margin:0;color:var(--muted);font-size:10px;line-height:1.5}
 .use-dimension-scale{justify-self:start}
 
