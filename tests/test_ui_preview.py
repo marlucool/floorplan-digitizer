@@ -193,3 +193,20 @@ def test_static_preview_discloses_disabled_operations_and_live_app_omits_preview
         assert 'href="/styles.css"' not in html
         assert 'href="/product-shell.css"' not in html
         assert 'href="/planline-studio.css"' not in html
+
+
+def test_every_generated_documentation_page_loads_the_canonical_stylesheet(tmp_path: Path) -> None:
+    output = build_preview(tmp_path / "site")
+    pages = sorted((output / "documentation").rglob("*.html")) + [output / "architecture.html"]
+    assert pages, "The preview must contain generated documentation pages."
+    for page in pages:
+        html = page.read_text(encoding="utf-8")
+        stylesheet = re.search(
+            r'<link rel="stylesheet" href="([^"]*planline-ui[.]css)">',
+            html,
+        )
+        assert stylesheet, f"{page.relative_to(output)} does not reference planline-ui.css"
+        target = (page.parent / stylesheet.group(1)).resolve()
+        assert target.is_relative_to(output.resolve()), f"{page.relative_to(output)} escapes the preview root"
+        assert target.is_file(), f"{page.relative_to(output)} references missing stylesheet {stylesheet.group(1)}"
+        assert target.stat().st_size > 100_000, "The canonical UI stylesheet should not be an empty placeholder."
