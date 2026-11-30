@@ -192,7 +192,11 @@ body[data-page] .dashboard-hero {
   border-radius:var(--studio-radius)!important;padding:18px!important;
   box-shadow:var(--studio-shadow);
 }
-.dashboard-health .health-mark { color:var(--studio-success)!important; }
+.dashboard-health .health-mark { color:var(--studio-dim)!important; }
+.dashboard-health[data-state="ok"] .health-mark { color:var(--studio-teal)!important; }
+.dashboard-health[data-state="warning"] .health-mark { color:var(--studio-warning)!important; }
+.dashboard-health[data-state="error"] .health-mark { color:var(--studio-danger)!important; }
+.dashboard-health[data-state="preview"] .health-mark { color:var(--studio-dim)!important; }
 .dashboard-health strong { font:650 13px var(--studio-font)!important;color:var(--studio-text)!important; }
 .dashboard-health div span { color:var(--studio-muted)!important;font-size:12px!important; }
 .dashboard-health .toolbar-button { min-height:34px!important; }
