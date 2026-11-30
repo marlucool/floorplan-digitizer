@@ -33,7 +33,7 @@ def render_architecture_page(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#111820">
+  <meta name="theme-color" content="#10171e">
   <meta name="description" content="Planline implementation status, technical architecture, research notes and engineering roadmap.">
   <title>Planline — Architecture &amp; roadmap</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -79,8 +79,8 @@ def render_architecture_page(
     <div class="top-meta"><span class="local-dot"></span><span>TECHNICAL REFERENCE</span></div>
     <button class="nav-menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primaryNavigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <nav class="top-links" id="primaryNavigation" aria-label="Primary navigation">
-      <a class="repo-link" href="{home_href}">Dashboard</a>
-      <a class="repo-link" href="{drawing_href}">Drawing workspace</a>
+      <a class="repo-link" href="{home_href}">Projects</a>
+      <a class="repo-link" href="{drawing_href}">Drawing</a>
       <a class="repo-link" href="{ocr_href}">OCR Studio</a>
       <a class="repo-link" href="{settings_href}">Settings</a>
       <a class="repo-link" href="{documentation_href}">Documentation</a>
