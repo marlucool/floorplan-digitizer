@@ -7,6 +7,21 @@ autoCheck.addEventListener("change", () => {
   try { localStorage.setItem(CHECK_KEY, String(autoCheck.checked)); } catch (_) {}
 });
 
+const appearance = $("#appearancePreference");
+const themeToggle = $("#themeToggle");
+function syncAppearancePreference() {
+  if (appearance) appearance.value = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+}
+syncAppearancePreference();
+appearance?.addEventListener("change", () => {
+  const requested = appearance.value;
+  if (document.documentElement.dataset.theme !== requested) themeToggle?.click();
+});
+new MutationObserver(syncAppearancePreference).observe(document.documentElement, {
+  attributes: true,
+  attributeFilter: ["data-theme"]
+});
+
 let latest = null;
 function setUpdateState(kind, title, message) {
   $("#updateIndicator").textContent = title;
@@ -94,11 +109,22 @@ async function loadCurrentVersion() {
     if (!response.ok) return;
     const health = await response.json();
     if (health.version) $("#currentVersion").textContent = "v" + health.version;
-  } catch (_) {}
+    const runtime = $("#settingsRuntimeStatus");
+    if (runtime) {
+      const state = health.status === "ok" ? "Online" : "Needs attention";
+      const parts = [state, health.detector_weights_present ? "detector ready" : "detector unavailable", health.ocr_available ? "OCR ready" : "OCR unavailable"];
+      runtime.textContent = parts.join(" · ");
+      runtime.dataset.state = health.status === "ok" && health.detector_weights_present ? "ok" : "warning";
+    }
+  } catch (error) {
+    const runtime = $("#settingsRuntimeStatus");
+    if (runtime) { runtime.textContent = "Local API unavailable"; runtime.dataset.state = "error"; }
+  }
 }
 
 if (window.PLANLINE_PREVIEW === true) {
   $("#currentVersion").textContent = "Unavailable in preview";
+  if ($("#settingsRuntimeStatus")) { $("#settingsRuntimeStatus").textContent = "Static preview · no local services"; $("#settingsRuntimeStatus").dataset.state = "preview"; }
   setUpdateState("neutral", "Updates disabled in static preview", "Release checks and installation are available in the local desktop application.");
   $("#checkUpdates").disabled = true;
   $("#installUpdate").hidden = true;
