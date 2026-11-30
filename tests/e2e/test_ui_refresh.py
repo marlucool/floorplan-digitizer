@@ -307,28 +307,38 @@ def test_desktop_uses_persistent_workspace_rail_and_mobile_restores_compact_head
 
 
 
-def test_projects_workflow_deep_link_opens_nested_drawing_tools() -> None:
-    with TemporaryDirectory(prefix="planline-projects-geometry-handoff-") as temporary:
+def test_projects_workflow_links_open_the_matching_drawing_controls() -> None:
+    with TemporaryDirectory(prefix="planline-projects-workflow-handoff-") as temporary:
         site = build_preview(Path(temporary) / "site")
         server, url = _serve_preview(site)
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 page = browser.new_page(viewport={"width": 1440, "height": 960})
-                page.goto(url, wait_until="networkidle")
-                page.locator('.project-workflow a[href="drawing.html#geometryDetails"]').click()
-                expect(page).to_have_url(re.compile(r"/drawing\.html#geometryDetails$"))
-                expect(page.locator("#resultStatus")).to_have_text("DETECTION COMPLETE", timeout=15000)
-                expect(page.locator("#advancedGeometryTools")).to_have_attribute("open", "")
-                expect(page.locator("#geometryDetails")).to_be_visible()
-                expect(page.locator("#drawWallTool")).to_be_visible()
-                expect(page.locator("#drawRoomTool")).to_be_visible()
-                expect(page.locator("#exportDxf")).to_be_visible()
-                expect(page.locator("#manualCalibrationHeading")).to_be_visible()
-                expect(page.locator("#startCalibration")).to_be_visible()
-                expect(page.locator("#calibrationDistance")).to_be_visible()
-                expect(page.locator('.workflow-step[data-step="draw"]')).to_have_attribute("aria-current", "step")
-                assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+                steps = (
+                    ("sourceDrawing", "upload"),
+                    ("analyzeButton", "analyse"),
+                    ("candidateReview", "review"),
+                    ("geometryDetails", "draw"),
+                )
+                for target_id, workflow_stage in steps:
+                    page.goto(url, wait_until="networkidle")
+                    page.wait_for_function(
+                        "() => document.querySelector('#resultStatus')?.textContent === 'DETECTION COMPLETE'",
+                        timeout=15000,
+                    )
+                    page.locator(f'.project-workflow a[href="drawing.html#{target_id}"]').click()
+                    expect(page).to_have_url(re.compile(fr"/drawing\\.html#{target_id}$"))
+                    expect(page.locator(f"#{target_id}")).to_be_visible()
+                    expect(page.locator(f'.workflow-step[data-step="{workflow_stage}"]')).to_have_attribute(
+                        "aria-current", "step"
+                    )
+                    if target_id == "geometryDetails":
+                        expect(page.locator("#advancedGeometryTools")).to_have_attribute("open", "")
+                        for control in ("#drawWallTool", "#drawRoomTool", "#exportDxf", "#startCalibration", "#calibrationDistance"):
+                            expect(page.locator(control)).to_be_visible()
+                        assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+                        _capture_ui_review(page, "projects-deep-linked-geometry.png", full_page=True)
                 browser.close()
         finally:
             server.terminate()
