@@ -1,0 +1,121 @@
+name: Planline quality gates
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: planline-quality-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend-quality:
+    name: Frontend syntax and static UI contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Check every application JavaScript file
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r file; do
+            echo "Checking $file"
+            node --check "$file"
+          done < <(find web -maxdepth 1 -type f -name '*.js' -print | sort)
+      - name: Install test dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Validate UI preview and dashboard contracts
+        env:
+          PYTHONPATH: .
+        run: python -m pytest -q tests/test_ui_preview.py tests/test_dashboard_route.py
+      - name: Compile application and tooling Python
+        run: python -m compileall -q planline scripts
+
+  documentation:
+    name: Documentation rendering and link integrity
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install test dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Run documentation and architecture tests
+        env:
+          PYTHONPATH: .
+        run: |
+          python -m pytest -q tests/test_api.py tests/test_ui_preview.py
+
+  dependency-audit:
+    name: Python dependency vulnerability audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install pip-audit
+        run: python -m pip install --upgrade pip-audit
+      - name: Audit runtime and development dependencies
+        run: |
+          pip-audit -r requirements.txt
+          pip-audit -r requirements-dev.txt
+
+  codeql:
+    name: CodeQL static security analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: python, javascript
+          build-mode: none
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:python-javascript"
+
+  accessibility:
+    name: Critical WCAG accessibility smoke tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install browser test dependencies
+        run: python -m pip install -r requirements-e2e.txt
+      - name: Install axe-core
+        run: npm install --prefix /tmp/planline-axe axe-core@4.10.3
+      - name: Install Chromium
+        run: python -m playwright install --with-deps chromium
+      - name: Audit primary workspaces
+        env:
+          AXE_CORE_JS: /tmp/planline-axe/node_modules/axe-core/axe.min.js
+        run: python -m pytest -q tests/e2e/test_accessibility.py

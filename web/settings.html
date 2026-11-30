@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#151c17">
+  <meta name="theme-color" content="#101713">
   <meta name="description" content="Planline settings: configure the local Planline application and review application preferences.">
   <meta name="color-scheme" content="dark light">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
@@ -19,6 +19,7 @@
   }
 </script>
     <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/product-shell.css">
   <script src="/theme.js" defer></script>
   <script src="/settings.js" defer></script>
 </head>
@@ -47,6 +48,25 @@
         <div><span>Workspace</span><strong>Local desktop</strong></div>
         <div><span>Update channel</span><strong>Stable GitHub Releases</strong></div>
         <div><span>Install</span><strong>Windows x64</strong></div>
+      </div>
+    </section>
+
+    <section class="settings-card preferences-card" aria-labelledby="preferencesTitle">
+      <div class="settings-card-heading">
+        <div><p class="eyebrow">PREFERENCES</p><h2 id="preferencesTitle">Application preferences</h2></div>
+      </div>
+      <div class="settings-preferences-grid">
+        <label class="settings-preference">
+          <span><strong>Appearance</strong><small>Choose the workspace colour scheme. Dark is the default.</small></span>
+          <select id="appearancePreference" aria-label="Appearance">
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </label>
+        <div class="settings-preference settings-runtime-preference">
+          <span><strong>Local services</strong><small>Live status from the Planline application.</small></span>
+          <span class="settings-runtime-status" id="settingsRuntimeStatus" role="status" aria-live="polite">Checking local services…</span>
+        </div>
       </div>
     </section>
 

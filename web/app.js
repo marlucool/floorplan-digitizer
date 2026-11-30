@@ -1,15 +1,22 @@
 const $ = (selector) => document.querySelector(selector);
 const PREVIEW_MODE = window.PLANLINE_PREVIEW === true;
-const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, dimensionGraphSolvedGeometrySignature: null, dimensionGraphAdjustmentUndo: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressNextClick: false, lastSnap: null } };
+const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, dimensionGraphSolvedGeometrySignature: null, dimensionGraphAdjustmentUndo: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressClickUntil: 0, suppressClickPoint: null, lastSnap: null } };
 
 function updateWorkflow(stage) {
+  document.querySelectorAll('a[href="#manualGeometry"]').forEach((link) => {
+    if (link.dataset.opensGeometryTools === "true") return;
+    link.dataset.opensGeometryTools = "true";
+    link.addEventListener("click", () => { const tools = $("#advancedGeometryTools"); if (tools) tools.open = true; });
+  });
+  const advancedTools = $("#advancedGeometryTools");
+  if (advancedTools && stage === "draw") advancedTools.open = true;
   const order = ["upload", "analyse", "review", "draw"];
   const activeIndex = Math.max(0, order.indexOf(stage));
   const labels = {
-    upload: "Next: upload a floor-plan image or PDF.",
-    analyse: "Next: analyse the drawing to find candidate walls and dimensions.",
-    review: "Next: review the detected regions. Verify written dimensions before using them as a scale reference.",
-    draw: "Next: trace the walls and room boundaries you need, then export your own geometry."
+    upload: "Choose a floor-plan image or PDF to begin.",
+    analyse: "Run detection to find candidate walls and written dimensions.",
+    review: "Check the detected regions and verify dimension text before using measurements.",
+    draw: "Create or refine wall and room geometry, then export your drawing."
   };
   document.querySelectorAll(".workflow-step").forEach((step) => {
     const index = order.indexOf(step.dataset.step);
@@ -1449,7 +1456,15 @@ function selectManualGeometry(point) {
 }
 
 function handleDrawingClick(event) {
-  if (state.geometry.suppressNextClick) { state.geometry.suppressNextClick = false; return; }
+  const suppressedPoint = state.geometry.suppressClickPoint;
+  if (suppressedPoint && performance.now() <= state.geometry.suppressClickUntil &&
+      Math.hypot(event.clientX - suppressedPoint.x, event.clientY - suppressedPoint.y) <= 4) {
+    state.geometry.suppressClickPoint = null;
+    state.geometry.suppressClickUntil = 0;
+    return;
+  }
+  state.geometry.suppressClickPoint = null;
+  state.geometry.suppressClickUntil = 0;
   if (!state.result) return;
   if (state.calibration.picking) return addCalibrationPoint(event);
   const point = getSourcePoint(event);
@@ -1999,7 +2014,7 @@ function beginWallEndpointDrag(event) {
   } else {
     return;
   }
-  event.currentTarget.setPointerCapture(event.pointerId);
+  $("#canvasWrap").setPointerCapture(event.pointerId);
   event.preventDefault();
 }
 
@@ -2038,16 +2053,16 @@ function endWallEndpointDrag(event) {
     }
   }
   state.geometry.drag = null;
-  state.geometry.suppressNextClick = true;
-  window.setTimeout(() => { state.geometry.suppressNextClick = false; }, 250);
+  state.geometry.suppressClickPoint = { x: event.clientX, y: event.clientY };
+  state.geometry.suppressClickUntil = performance.now() + 250;
   renderGeometryControls();
   if (state.previewUrl) drawDetections(state.previewUrl, state.detections, state.result.image);
 }
 
-$("#previewImage").addEventListener("pointerdown", beginWallEndpointDrag);
-$("#previewImage").addEventListener("pointermove", moveWallEndpointDrag);
-$("#previewImage").addEventListener("pointerup", endWallEndpointDrag);
-$("#previewImage").addEventListener("pointercancel", endWallEndpointDrag);
+window.addEventListener("pointerdown", beginWallEndpointDrag, true);
+window.addEventListener("pointermove", moveWallEndpointDrag, true);
+window.addEventListener("pointerup", endWallEndpointDrag, true);
+window.addEventListener("pointercancel", endWallEndpointDrag, true);
 
 
 function renderResults(payload) {
@@ -3244,6 +3259,7 @@ async function saveProject() {
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  window.PlanlineRecentProjects?.record(safeStem + ".planline", state.file.name);
   showNotice("Project saved", "The source drawing, review, wall geometry, room polygons, opening markers and dimension-driven draft with its X/Y scales were packaged into a local .planline file. Nothing was uploaded.");
 }
 
@@ -3541,6 +3557,7 @@ async function openProjectFile(file) {
     restoreProjectReview(project.review);
     if (state.dimensionGraphAdjustmentUndo) renderSavedDimensionNetworkAdjustmentUndo();
     $("#saveProject").disabled = false;
+    window.PlanlineRecentProjects?.record(file.name, project.source.filename);
     showNotice("Project opened", "The source drawing, previous analysis, manual transcriptions, wall and room geometry, opening markers, associations and calibration were restored locally.");
   } catch (error) {
     showNotice("Could not open project", error.message || "The project file is damaged or uses an unsupported version.");
@@ -4728,3 +4745,13 @@ $("#drawingSourceId").addEventListener("input", updateDatasetCaptureButtons);
 $("#drawingWriterId").addEventListener("input", updateDatasetCaptureButtons);
 state.ocrCapabilitiesPromise = loadOcrCapabilities();
 state.dwgCapabilitiesPromise = loadDwgCapability();
+
+
+/* A project selected from Dashboard is handed off through IndexedDB, never localStorage. */
+if (window.PlanlineRecentProjects?.takeQueuedFile) {
+  window.PlanlineRecentProjects.takeQueuedFile().then((file) => {
+    if (file) openProjectFile(file);
+  }).catch((error) => {
+    showNotice("Could not open selected project", error.message || "The selected project could not be restored.");
+  });
+}

@@ -33,10 +33,11 @@ def render_architecture_page(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#151c17">
+  <meta name="theme-color" content="#101713">
   <meta name="description" content="Planline implementation status, technical architecture, research notes and engineering roadmap.">
   <title>Planline — Architecture &amp; roadmap</title>
   <link rel="stylesheet" href="{asset_prefix}styles.css">
+  <link rel="stylesheet" href="{asset_prefix}product-shell.css">
   <script>
     (() => {{
       try {{
@@ -65,7 +66,7 @@ def render_architecture_page(
     }})();
   </script>
 </head>
-<body class="architecture-page">
+<body class="architecture-page" data-page="architecture">
   <a class="skip-link" href="#mainContent">Skip to content</a>
   <header class="topbar">
     <a class="brand" href="{home_href}" aria-label="Planline dashboard">

@@ -49,6 +49,7 @@
       }
       const interrupted = jobs.find((job) => job.status === "interrupted");
       if (interrupted) {
+        $("#modelTraining").open = true;
         $("#jobPanel").classList.remove("hidden");
         $("#jobTitle").textContent = interrupted.kind === "benchmark" ? "OCR benchmark" : "Fine-tuning dimension recogniser";
         $("#jobStatus").textContent = "INTERRUPTED";
@@ -661,6 +662,7 @@
   });
 
   function beginJob(job, title) {
+    $("#modelTraining").open = true;
     if (state.pollTimer) clearInterval(state.pollTimer);
     state.activeJobId = job.job_id;
     state.pollFailures = 0;
@@ -850,6 +852,11 @@
       if (state.editingId) $("#saveCorrectionButton").click(); else $("#saveCropButton").click();
     }
     if (event.key === "Escape" && state.editingId) $("#cancelEditButton").click();
+  });
+
+  // The workflow step opens the optional section before navigating to it.
+  document.querySelector('.studio-workflow a[href="#modelTraining"]')?.addEventListener("click", () => {
+    $("#modelTraining").open = true;
   });
 
   // This page is a dedicated local OCR workbench; drawing review remains a separate route.

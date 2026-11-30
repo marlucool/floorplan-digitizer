@@ -72,7 +72,11 @@ def test_preview_contains_every_workspace_and_uses_one_stylesheet(tmp_path: Path
     assert "minmax(320px,350px)" in stylesheet
     assert ".documentation-toc{font-size:13px" in stylesheet
     assert ".documentation-file-name strong{font-size:13px" in stylesheet
-    assert "--app-accent:#557b58" in stylesheet
+    assert "--app-accent:#a9cda3" in stylesheet
+    assert len(re.findall(r"(?m)^:root\s*\{", stylesheet)) == 1
+    assert len(re.findall(r'(?m)^html\[data-theme="light"\]\s*\{', stylesheet)) == 1
+    assert "--panel-raised:var(--app-panel-raised)" in stylesheet
+    assert "--panel-soft:var(--app-panel-soft)" in stylesheet
     assert ".dashboard-workspaces{display:grid" in stylesheet
     assert ".documentation-layout{grid-template-columns:minmax(340px,380px)" in stylesheet
     assert ".documentation-prose{font-size:16px" in stylesheet
@@ -135,3 +139,25 @@ def test_nested_pr_preview_contains_dashboard_and_drawing_entry_points(tmp_path:
     assert (output / "documentation" / "index.html").is_file()
     assert (output / "documentation" / "PLANLINE_ARCHITECTURE.md.html").is_file()
     assert (output / "docs" / "rysunek.png").is_file()
+
+
+def test_static_preview_is_the_shared_ui_with_preview_only_chrome(tmp_path: Path) -> None:
+    output = build_preview(tmp_path / "site")
+    preview_script = (output / "preview.js").read_text(encoding="utf-8")
+    stylesheet = (output / "product-shell.css").read_text(encoding="utf-8")
+
+    assert "STATIC DESKTOP PREVIEW" in preview_script
+    assert "no local backend is connected here" in preview_script
+    assert 'dataset.planlinePreview = "true"' in preview_script
+    assert 'html[data-planline-preview="true"]' in stylesheet
+    assert ".planline-preview-banner" in stylesheet
+    assert 'src="preview.js" defer></script>' in (output / "index.html").read_text(encoding="utf-8")
+    assert 'src="preview.js" defer></script>' in (output / "drawing.html").read_text(encoding="utf-8")
+
+    # The source HTML used by the real FastAPI/desktop app must not load the
+    # preview shim. Only the static-site builder injects it.
+    repository = Path(__file__).resolve().parents[1]
+    for source in ("dashboard.html", "index.html", "ocr.html", "settings.html"):
+        html = (repository / "web" / source).read_text(encoding="utf-8")
+        assert 'src="/preview.js"' not in html
+        assert "STATIC DESKTOP PREVIEW" not in html

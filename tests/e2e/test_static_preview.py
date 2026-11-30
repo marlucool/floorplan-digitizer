@@ -154,7 +154,14 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#primaryNavigation")).to_be_visible()
                     expect(page.locator('#primaryNavigation a[aria-current="page"]')).to_have_text("Documentation")
                     expect(page.locator('#primaryNavigation a[href="../architecture.html"]')).to_be_visible()
-                    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Documentation overflows at 390px"
+                    overflow = page.evaluate("""() => {
+                        const width = window.innerWidth;
+                        return [...document.querySelectorAll("body *")].map((element) => {
+                            const rect = element.getBoundingClientRect();
+                            return {tag: element.tagName, id: element.id, className: typeof element.className === "string" ? element.className : "", left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width)};
+                        }).filter((item) => item.right > width + 1 || item.left < -1).slice(0, 12);
+                    }""")
+                    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), f"Documentation overflows at 390px: {overflow}"
                     page.locator(".nav-menu-toggle").click()
                     expect(page.locator("#primaryNavigation")).to_be_hidden()
 

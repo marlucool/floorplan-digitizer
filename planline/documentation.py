@@ -256,10 +256,11 @@ def _page_shell(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#151c17">
+  <meta name="theme-color" content="#101713">
   <meta name="description" content="{html.escape(description, quote=True)}">
   <title>{html.escape(title)} — Planline</title>
   <link rel="stylesheet" href="{asset_prefix}styles.css">
+  <link rel="stylesheet" href="{asset_prefix}product-shell.css">
   <script>
     (() => {{
       try {{
@@ -275,9 +276,10 @@ def _page_shell(
     (() => {{
       const root = document.documentElement;
       const syncOffset = () => {{
+        const compactHeader = window.matchMedia("(max-width: 760px)").matches;
         const header = document.querySelector(".topbar");
-        if (!header) return;
-        root.style.setProperty("--docs-anchor-offset", Math.ceil(header.getBoundingClientRect().height + 28) + "px");
+        const headerHeight = compactHeader && header ? header.getBoundingClientRect().height : 0;
+        root.style.setProperty("--docs-anchor-offset", Math.ceil(headerHeight + 28) + "px");
       }};
       document.addEventListener("DOMContentLoaded", () => {{
         syncOffset();
@@ -288,7 +290,7 @@ def _page_shell(
     }})();
   </script>
 </head>
-<body class="documentation-page">
+<body class="documentation-page" data-page="documentation">
 {_navigation(asset_prefix=asset_prefix, home_href=home_href, drawing_href=drawing_href, ocr_href=ocr_href, settings_href=settings_href, documentation_href=documentation_href, architecture_href=architecture_href)}
 {body}
 </body>

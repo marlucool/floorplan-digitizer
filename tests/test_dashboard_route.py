@@ -19,7 +19,7 @@ def test_application_root_and_dashboard_route_open_dashboard() -> None:
 def test_drawing_has_its_own_route() -> None:
     response = TestClient(app).get("/drawing")
     assert response.status_code == 200
-    assert "Turn a scanned plan" in response.text
+    assert "Start with your floor plan." in response.text
     assert 'href="/" aria-label="Planline dashboard"' in response.text
 
 
@@ -129,3 +129,21 @@ def test_documentation_routes_treat_nul_paths_as_not_found(tmp_path) -> None:
 
     response = TestClient(app).get("/docs/%00")
     assert response.status_code == 404
+
+
+def test_live_desktop_routes_serve_shared_workspaces_without_static_preview_shim() -> None:
+    client = TestClient(app)
+    expected = {
+        "/": "dashboard.js",
+        "/drawing": "app.js",
+        "/ocr": "ocr-studio.js",
+        "/settings": "settings.js",
+    }
+    for route, script in expected.items():
+        response = client.get(route)
+        assert response.status_code == 200
+        assert f'src="/{script}" defer></script>' in response.text
+        assert 'src="/preview.js"' not in response.text
+        assert "STATIC DESKTOP PREVIEW" not in response.text
+        assert 'href="/styles.css"' in response.text
+        assert 'href="/product-shell.css"' in response.text

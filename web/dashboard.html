@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#151c17">
+  <meta name="theme-color" content="#101713">
   <meta name="description" content="Planline dashboard: open the drawing workspace, manage OCR datasets and review local application status.">
   <meta name="color-scheme" content="dark light">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
@@ -19,7 +19,9 @@
   }
 </script>
     <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/product-shell.css">
   <script src="/theme.js" defer></script>
+  <script src="/recent-projects.js" defer></script>
   <script src="/dashboard.js" defer></script>
 </head>
 <body data-page="dashboard">
@@ -35,6 +37,10 @@
       <div class="dashboard-heading">
         <h1>Turn a scanned plan into editable geometry.</h1>
         <p>Inspect a drawing, verify its dimensions and trace the walls and rooms you need. Your source files stay on this computer.</p>
+        <div class="dashboard-hero-actions">
+          <a class="primary-button dashboard-primary-action" href="/drawing"><span>Start a drawing</span><span aria-hidden="true">→</span></a>
+          <span class="dashboard-local-note"><span aria-hidden="true">●</span> Runs locally · Your files stay on this computer</span>
+        </div>
       </div>
       <div class="dashboard-health" id="healthCard" role="status" aria-live="polite">
         <span class="health-mark" aria-hidden="true">●</span>
@@ -82,6 +88,19 @@
           <b aria-hidden="true">↗</b>
         </a>
       </nav>
+    </section>
+
+    <section class="dashboard-recents" aria-labelledby="recentProjectsTitle">
+      <div class="dashboard-recents-heading">
+        <div><p class="eyebrow">YOUR WORK</p><h2 id="recentProjectsTitle">Recent projects</h2></div>
+        <button id="clearRecentProjects" class="toolbar-button" type="button" hidden>Clear history</button>
+      </div>
+      <p class="dashboard-recents-note">Planline remembers names and dates only. Locate the saved .planline file to reopen a project; drawing contents stay in that file.</p>
+      <div id="recentProjectsList" class="recent-projects-list" aria-live="polite">
+        <p class="recent-projects-empty">No recent projects yet. Save or open a .planline project in the Drawing workspace.</p>
+      </div>
+      <p id="recentProjectStatus" class="recent-project-status" role="status" aria-live="polite"></p>
+      <input id="recentProjectInput" type="file" accept=".planline,.json,application/json" hidden>
     </section>
 
     <section class="dashboard-lower">

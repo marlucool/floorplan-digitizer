@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#151c17">
+  <meta name="theme-color" content="#101713">
   <meta name="description" content="Planline drawing workspace: inspect floor-plan scans, review candidate detections, verify dimensions and create manual 2D geometry.">
   <meta name="color-scheme" content="dark light">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
@@ -19,7 +19,9 @@
   }
 </script>
     <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/product-shell.css">
   <script src="/theme.js" defer></script>
+  <script src="/recent-projects.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body data-page="drawing">
@@ -31,18 +33,17 @@
     <nav class="top-links" id="primaryNavigation" aria-label="Primary navigation"><a class="repo-link" href="/dashboard">Dashboard</a><a class="repo-link active" href="/drawing" aria-current="page">Drawing workspace</a><a class="repo-link" href="/ocr">OCR Studio</a><a class="repo-link" href="/settings">Settings</a><a class="repo-link" href="/documentation">Documentation</a><a class="repo-link" href="/architecture">Architecture</a><button id="themeToggle" class="toolbar-button theme-toggle" type="button" aria-label="Switch theme" title="Switch theme" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8 8.7 8.7 0 1 0 20.2 15.1Z"/></svg></button></nav>
   </header>
   <main id="mainContent">
-    <nav class="workspace-nav" aria-label="Workspace sections"><a class="workspace-nav-item active" href="#sourceDrawing"><span>01</span> Drawing</a><a class="workspace-nav-item" href="#candidateReview"><span>02</span> Review</a><a class="workspace-nav-item" href="#manualGeometry"><span>03</span> Draw walls &amp; rooms</a><a class="workspace-nav-item" href="#chainChecker"><span>04</span> Dimension checks</a><span class="workspace-nav-hint">Ctrl + O · Ctrl + Enter</span></nav>
     <section class="intro">
-      <div><p class="eyebrow">SCAN TO CAD · EARLY INTEGRATION</p><h1>Turn a scanned plan<br><em>into editable geometry.</em></h1></div>
-      <p class="intro-copy">Upload a scan or PDF. Planline finds candidate walls and written dimensions for you to review; you then trace your own walls and rooms. Measurements are never inferred from pixels.</p>
+      <div><p class="eyebrow">DRAWING WORKSPACE</p><h1>Start with your floor plan.</h1></div>
+      <p class="intro-copy">Upload a floor-plan image or PDF. Review the detected walls and written dimensions, then create editable geometry. Planline keeps every measurement under your control.</p>
     </section>
 
     <section class="workflow-guide" aria-label="Drawing workflow">
       <ol class="workflow-steps">
-        <li><a class="workflow-step is-active" data-step="upload" href="#sourceDrawing" aria-current="step"><span class="workflow-step-number">1</span><span class="workflow-step-copy"><strong>Upload</strong><small>Choose a scan or PDF</small></span><span class="workflow-step-state">Current</span></a></li>
-        <li><a class="workflow-step" data-step="analyse" href="#analyzeButton"><span class="workflow-step-number">2</span><span class="workflow-step-copy"><strong>Analyse</strong><small>Find candidate regions</small></span><span class="workflow-step-state">Next</span></a></li>
-        <li><a class="workflow-step" data-step="review" href="#candidateReview"><span class="workflow-step-number">3</span><span class="workflow-step-copy"><strong>Review</strong><small>Check detections and dimensions</small></span><span class="workflow-step-state">Later</span></a></li>
-        <li><a class="workflow-step" data-step="draw" href="#manualGeometry"><span class="workflow-step-number">4</span><span class="workflow-step-copy"><strong>Draw</strong><small>Trace walls and rooms, then export</small></span><span class="workflow-step-state">Later</span></a></li>
+        <li><a class="workflow-step is-active" data-step="upload" href="#sourceDrawing" aria-current="step"><span class="workflow-step-number">1</span><span class="workflow-step-copy"><strong>Import plan</strong><small>Choose an image or PDF</small></span><span class="workflow-step-state">Current</span></a></li>
+        <li><a class="workflow-step" data-step="analyse" href="#analyzeButton"><span class="workflow-step-number">2</span><span class="workflow-step-copy"><strong>Detect</strong><small>Find walls and dimensions</small></span><span class="workflow-step-state">Next</span></a></li>
+        <li><a class="workflow-step" data-step="review" href="#candidateReview"><span class="workflow-step-number">3</span><span class="workflow-step-copy"><strong>Verify</strong><small>Confirm text and measurements</small></span><span class="workflow-step-state">Later</span></a></li>
+        <li><a class="workflow-step" data-step="draw" href="#manualGeometry"><span class="workflow-step-number">4</span><span class="workflow-step-copy"><strong>Edit geometry</strong><small>Create walls and rooms</small></span><span class="workflow-step-state">Later</span></a></li>
       </ol>
       <p class="workflow-next" id="workflowNext" aria-live="polite">Next: upload a floor-plan image or PDF.</p>
     </section>
@@ -85,6 +86,7 @@
           <small>Adjusts pixel intensity before detection and crop generation. It does not rotate, crop or move any coordinates.</small>
         </section>
         </details>
+        <details class="advanced-workflow-tools" id="advancedGeometryTools"><summary><span>Scale &amp; geometry tools</span><small>Calibration · wall editing · rooms · CAD export</small></summary><div class="advanced-workflow-content">
         <section class="calibration-panel" aria-labelledby="calibrationHeading">
           <div class="calibration-heading"><strong id="calibrationHeading">Drawing scale</strong><span class="calibration-state" id="calibrationState">Not set</span></div>
           <output id="calibrationResult" aria-live="polite">Confirm a dimension's text and wall-span match below to derive scale.</output>
@@ -184,7 +186,7 @@
           </div>
           <output id="roomArea" aria-live="polite">Select a room to view its area.</output>
           </details>
-        </section>
+        </section></div></details>
         <div class="privacy-note"><span class="lock">▣</span><span><strong>Local-first processing</strong><br>Nothing is saved automatically. Use Save project to create a local .planline file containing the source drawing and review state. Multipart uploads may use temporary storage during receipt; request files are closed after processing.</span></div>
         <details class="pipeline-details">
           <summary class="panel-heading section-gap"><span>Pipeline status</span><span class="disclosure-mark" aria-hidden="true">+</span></summary>
@@ -202,13 +204,11 @@
         <div class="drawing-toolbar"><div><span class="eyebrow">DRAWING VIEW</span><strong id="drawingTitle">No drawing loaded</strong></div><div class="toolbar-actions"><div class="zoom-controls" role="group" aria-label="Drawing zoom"><button id="zoomOut" class="toolbar-button zoom-button" type="button" aria-label="Zoom out">−</button><span id="zoomLevel" aria-live="polite">100%</span><button id="zoomIn" class="toolbar-button zoom-button" type="button" aria-label="Zoom in">+</button><button id="fitView" class="toolbar-button" type="button">Fit</button></div><button id="overlayToggle" class="toolbar-button" type="button">Hide boxes</button><span class="view-tag" id="viewTag">EMPTY CANVAS</span></div></div>
         <div class="canvas-wrap" id="canvasWrap">
           <div class="empty-state" id="emptyState"><div class="paper-icon">▤</div><strong>Your drawing will appear here</strong><p>Upload a scan or PDF to begin detection.</p></div>
-          <img id="previewImage" alt="Uploaded floor plan preview" class="hidden">
+          <img id="previewImage" alt="Uploaded floor plan preview" class="hidden" draggable="false">
           <canvas id="overlay" class="hidden"></canvas>
           <div class="canvas-loader hidden" id="loader"><span></span>Analysing drawing…</div>
         </div>
         <div class="drawing-footer"><span id="imageDimensions">No source dimensions</span><span id="detectionCount">0 detected regions</span></div>
-      </section>
-    </section>
 
     <section class="results" id="candidateReview">
       <div class="results-head"><div><p class="eyebrow">03 / REVIEW DETECTIONS</p><h2>Candidate regions</h2></div><span class="result-status" id="resultStatus">NOT ANALYSED</span></div>
@@ -261,6 +261,9 @@
       </details>
       <div class="limitations"><div class="limitation-mark">i</div><div><strong>Important: detection is not measurement.</strong><p>This workflow ranks dimension-value boxes against dimension-line boxes, then proposes wall pairs whose facing edges bracket each line. These are axis-aligned geometric hypotheses, not verified measurements or CAD geometry. OCR suggestions are optional and unverified; every character, selected line and wall pair must be checked against the source drawing.</p></div></div>
     </section>
+      </section>
+    </section>
+
     <details class="chain-checker" id="chainChecker">
       <summary>
         <span class="eyebrow">04 / MANUAL MEASUREMENT CHECK</span>

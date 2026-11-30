@@ -1,0 +1,315 @@
+from __future__ import annotations
+
+import socket
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from playwright.sync_api import expect, sync_playwright
+
+from scripts.build_ui_preview import build_preview
+
+
+def _serve_preview(site: Path):
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = int(probe.getsockname()[1])
+    process = subprocess.Popen(
+        [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1", "--directory", str(site)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    url = f"http://127.0.0.1:{port}/"
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError("Static preview server exited before becoming ready.")
+        try:
+            with urllib.request.urlopen(url, timeout=1) as response:
+                if response.status == 200:
+                    return process, url
+        except (OSError, urllib.error.URLError):
+            time.sleep(0.1)
+    process.terminate()
+    raise RuntimeError("Static preview server did not become ready.")
+
+
+def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
+    with TemporaryDirectory(prefix="planline-ui-refresh-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 1000}, color_scheme="dark")
+                page.goto(url, wait_until="networkidle")
+                page.evaluate("localStorage.clear()")
+                page.evaluate("""localStorage.setItem("planline-recent-projects-v1", JSON.stringify([
+                    {fileName: "kitchen.planline", sourceName: "Kitchen renovation plan.pdf", openedAt: "2026-11-29T10:30:00.000Z"}
+                ]))""")
+                page.reload(wait_until="networkidle")
+
+                expect(page.locator('link[rel="stylesheet"][href$="product-shell.css"]')).to_have_count(1)
+                dashboard_columns = page.locator(".dashboard-workspaces").evaluate(
+                    "(node) => getComputedStyle(node).gridTemplateColumns.split(' ').length"
+                )
+                assert dashboard_columns == 2, "Dashboard should use the redesigned two-column workspace layout."
+                expect(page.locator(".workspace-card.drawing-card")).to_be_visible()
+                expect(page.locator(".dashboard-health")).to_be_visible()
+                expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+                expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#101713")
+                expect(page.get_by_role("link", name="Start a drawing")).to_have_attribute("href", "drawing.html")
+                expect(page.get_by_role("heading", name="Recent projects")).to_be_visible()
+                expect(page.get_by_text("Kitchen renovation plan.pdf")).to_be_visible()
+                recent_open = page.get_by_role("button", name="Locate kitchen.planline to reopen")
+                expect(recent_open).to_be_visible()
+                expect(recent_open).to_be_disabled()
+                clear_history = page.get_by_role("button", name="Clear history")
+                expect(clear_history).to_be_visible()
+                expect(clear_history).to_be_disabled()
+                page.evaluate("window.PlanlineRecentProjects.clear()")
+                page.reload(wait_until="networkidle")
+                expect(page.locator(".recent-projects-empty")).to_be_visible()
+                handoff = page.evaluate("""async () => {
+                    const source = new File(["sample project payload"], "handoff.planline", {type: "application/json"});
+                    await window.PlanlineRecentProjects.queueFile(source);
+                    const restored = await window.PlanlineRecentProjects.takeQueuedFile();
+                    return {name: restored?.name, text: await restored?.text()};
+                }""")
+                assert handoff == {"name": "handoff.planline", "text": "sample project payload"}
+                expect(page.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Dashboard")).to_have_attribute("aria-current", "page")
+
+                background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
+                assert background == "rgb(16, 23, 19)", f"Unexpected dark theme background: {background}"
+
+                page.get_by_role("button", name="Switch to light theme").click()
+                expect(page.locator("html")).to_have_attribute("data-theme", "light")
+                expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#f3f5f1")
+                page.wait_for_function("getComputedStyle(document.body).backgroundColor === 'rgb(243, 245, 241)'")
+                light_background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
+                assert light_background == "rgb(243, 245, 241)", f"Unexpected light theme background: {light_background}"
+                expect(page.get_by_role("button", name="Switch to dark theme")).to_be_visible()
+                icon_alignment = page.locator("#themeToggle").evaluate("""button => {
+                    const buttonBox = button.getBoundingClientRect();
+                    const iconBox = button.querySelector("svg").getBoundingClientRect();
+                    return {
+                        width: buttonBox.width,
+                        height: buttonBox.height,
+                        horizontalOffset: Math.abs(buttonBox.left + buttonBox.width / 2 - iconBox.left - iconBox.width / 2),
+                        verticalOffset: Math.abs(buttonBox.top + buttonBox.height / 2 - iconBox.top - iconBox.height / 2)
+                    };
+                }""")
+                assert abs(icon_alignment["width"] - icon_alignment["height"]) < 1
+                assert icon_alignment["horizontalOffset"] <= 1
+                assert icon_alignment["verticalOffset"] <= 1
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
+    with TemporaryDirectory(prefix="planline-ui-mobile-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
+                page.goto(url, wait_until="networkidle")
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Dashboard has horizontal overflow."
+
+                menu = page.get_by_role("button", name="Open navigation")
+                expect(menu).to_be_visible()
+                menu.click()
+                expect(page.get_by_role("button", name="Close navigation")).to_have_attribute("aria-expanded", "true")
+                expect(page.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Drawing workspace")).to_be_visible()
+
+                page.goto(url.rstrip("/") + "/drawing.html", wait_until="networkidle")
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Drawing workspace has horizontal overflow."
+                expect(page.locator("#dropzone")).to_be_hidden()
+                expect(page.locator("#previewImage")).to_be_visible()
+                advanced = page.locator("#advancedGeometryTools")
+                expect(advanced).not_to_have_attribute("open", "")
+                page.get_by_text("Scale & geometry tools").click()
+                expect(advanced).to_have_attribute("open", "")
+                expect(page.locator("#calibrationHeading")).to_be_visible()
+
+                page.goto(url.rstrip("/") + "/ocr.html", wait_until="networkidle")
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "OCR Studio has horizontal overflow."
+                expect(page.locator("#ocrStudio")).to_be_visible()
+
+                page.goto(url.rstrip("/") + "/settings.html", wait_until="networkidle")
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Settings has horizontal overflow."
+                expect(page.get_by_role("heading", name="Settings")).to_be_visible()
+                expect(page.locator('link[rel="stylesheet"][href$="product-shell.css"]')).to_have_count(1)
+                expect(page.locator("#appearancePreference")).to_be_visible()
+                expect(page.locator("#settingsRuntimeStatus")).to_be_visible()
+
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+
+def test_settings_preferences_are_wired_to_shared_theme_and_runtime_status() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(web_dir)))
+    thread = __import__("threading").Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.route("**/api/health", lambda route: route.fulfill(json={
+                "status": "ok", "version": "0.2.0", "detector_weights_present": True,
+                "ocr_available": True,
+            }))
+            page.route("**/api/updates/check", lambda route: route.fulfill(json={
+                "status": "no_release", "current_version": "0.2.0",
+                "message": "No stable release is published yet.",
+            }))
+            page.goto(f"http://127.0.0.1:{server.server_port}/settings.html", wait_until="networkidle")
+            preference = page.locator("#appearancePreference")
+            expect(preference).to_be_visible()
+            expect(preference).to_have_value("dark")
+            expect(page.locator("#settingsRuntimeStatus")).to_contain_text("Online")
+            preference.select_option("light")
+            expect(page.locator("html")).to_have_attribute("data-theme", "light")
+            expect(page.locator("#themeToggle")).to_have_attribute("aria-label", "Switch to dark theme")
+            page.locator("#themeToggle").click()
+            expect(preference).to_have_value("dark")
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
+
+def test_desktop_uses_persistent_workspace_rail_and_mobile_restores_compact_header() -> None:
+    with TemporaryDirectory(prefix="planline-app-shell-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                desktop = browser.new_page(viewport={"width": 1440, "height": 960})
+                desktop.goto(url, wait_until="networkidle")
+                rail = desktop.locator(".topbar")
+                main = desktop.locator("body[data-page] > main")
+                expect(rail).to_be_visible()
+                expect(desktop.get_by_role("navigation", name="Primary navigation")).to_be_visible()
+                desktop_geometry = rail.evaluate("""node => {
+                    const box = node.getBoundingClientRect();
+                    return {left: box.left, width: box.width, height: box.height,
+                            position: getComputedStyle(node).position};
+                }""")
+                main_geometry = main.evaluate("""node => {
+                    const box = node.getBoundingClientRect();
+                    return {left: box.left, width: box.width,
+                            marginLeft: parseFloat(getComputedStyle(node).marginLeft)};
+                }""")
+                assert desktop_geometry["position"] == "fixed"
+                assert desktop_geometry["left"] == 0
+                assert desktop_geometry["width"] == 232
+                assert desktop_geometry["height"] >= 900
+                assert main_geometry["left"] >= 232
+                assert main_geometry["marginLeft"] == 232
+                expect(desktop.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Drawing workspace", exact=True)).to_be_visible()
+                expect(desktop.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="OCR Studio", exact=True)).to_be_visible()
+
+                mobile = browser.new_page(viewport={"width": 390, "height": 844})
+                mobile.goto(url, wait_until="networkidle")
+                expect(mobile.locator(".topbar")).to_be_visible()
+                expect(mobile.locator(".nav-menu-toggle")).to_be_visible()
+                expect(mobile.get_by_role("navigation", name="Primary navigation")).to_be_hidden()
+                assert mobile.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+                mobile.locator(".nav-menu-toggle").click()
+                expect(mobile.get_by_role("navigation", name="Primary navigation")).to_be_visible()
+                assert mobile.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+
+def test_detection_review_stays_inside_the_drawing_workbench() -> None:
+    with TemporaryDirectory(prefix="planline-drawing-review-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 1000})
+                page.goto(url.rstrip("/") + "/drawing.html", wait_until="networkidle")
+                review = page.locator("#candidateReview")
+                canvas = page.locator("#canvasWrap")
+                expect(review).to_be_visible()
+                expect(canvas).to_be_visible()
+                assert review.locator("xpath=..").get_attribute("class") == "drawing-panel"
+                assert canvas.evaluate("(node) => node.compareDocumentPosition(document.querySelector('#candidateReview')) & Node.DOCUMENT_POSITION_FOLLOWING")
+                assert page.locator(".workspace > .sidebar").is_visible()
+                assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+
+def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
+    with TemporaryDirectory(prefix="planline-documentation-shell-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 960})
+                for route, content_selector in [
+                    ("/documentation/index.html", ".documentation-hub"),
+                    ("/architecture.html", ".architecture-shell"),
+                ]:
+                    page.goto(url.rstrip("/") + route, wait_until="networkidle")
+                    rail = page.locator(".topbar")
+                    expect(rail).to_be_visible()
+                    geometry = rail.evaluate("""node => {
+                        const box = node.getBoundingClientRect();
+                        return {width: box.width, position: getComputedStyle(node).position};
+                    }""")
+                    assert geometry["width"] == 232
+                    assert geometry["position"] == "fixed"
+                    expect(page.locator(content_selector)).to_be_visible()
+                    if route == "/documentation/index.html":
+                        assert page.locator(".documentation-hub").evaluate(
+                            "node => parseFloat(getComputedStyle(node).marginLeft)"
+                        ) == 232
+                        assert page.locator("body").get_attribute("data-page") == "documentation"
+                    else:
+                        assert page.locator(".architecture-shell").evaluate(
+                            "node => parseFloat(getComputedStyle(node).marginLeft)"
+                        ) == 232
+                        assert page.locator("body").get_attribute("data-page") == "architecture"
+                    assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+
+                page.goto(
+                    url.rstrip("/") + "/documentation/PLANLINE_ARCHITECTURE.md.html",
+                    wait_until="networkidle",
+                )
+                expect(page.locator(".documentation-sidebar")).to_be_visible()
+                assert page.locator(".documentation-sidebar").evaluate(
+                    "node => parseFloat(getComputedStyle(node).top)"
+                ) <= 100
+                assert page.locator("body").get_attribute("data-page") == "documentation"
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
