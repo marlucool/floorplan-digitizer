@@ -163,6 +163,12 @@
         cropUpload.setAttribute("aria-disabled", "true");
         cropUpload.classList.add("is-preview-disabled");
       }
+      const verifiedCheckbox = $("#labelVerified");
+      if (verifiedCheckbox) {
+        verifiedCheckbox.checked = false;
+        verifiedCheckbox.disabled = true;
+      }
+      document.querySelector(".verified-label")?.classList.add("is-preview-disabled");
       const trainingReadiness = $("#trainingReadiness");
       if (trainingReadiness) trainingReadiness.hidden = true;
       document.querySelector(".studio-upload small")?.setAttribute("hidden", "");
