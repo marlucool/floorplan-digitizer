@@ -158,6 +158,13 @@
         if (title) title.textContent = "Explore a dataset";
         if (description) description.textContent = "See how labelled examples are organised";
       }
+      const cropUpload = document.querySelector(".studio-upload");
+      if (cropUpload) {
+        cropUpload.setAttribute("aria-disabled", "true");
+        cropUpload.classList.add("is-preview-disabled");
+      }
+      const trainingReadiness = $("#trainingReadiness");
+      if (trainingReadiness) trainingReadiness.hidden = true;
       document.querySelector(".studio-upload small")?.setAttribute("hidden", "");
       const footer = document.querySelector("footer");
       const footerTitle = footer?.querySelector("span:first-child");
