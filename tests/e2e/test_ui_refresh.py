@@ -292,15 +292,23 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
                         assert page.locator(".documentation-hub").evaluate(
                             "node => parseFloat(getComputedStyle(node).marginLeft)"
                         ) == 232
-                        assert page.evaluate(
-                            "parseFloat(getComputedStyle(document.querySelector('.documentation-sidebar')).top)"
-                        ) <= 100
                         assert page.locator("body").get_attribute("data-page") == "documentation"
                     else:
                         assert page.locator(".architecture-shell").evaluate(
                             "node => parseFloat(getComputedStyle(node).marginLeft)"
                         ) == 232
+                        assert page.locator("body").get_attribute("data-page") == "architecture"
                     assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+
+                page.goto(
+                    url.rstrip("/") + "/documentation/PLANLINE_ARCHITECTURE.md.html",
+                    wait_until="networkidle",
+                )
+                expect(page.locator(".documentation-sidebar")).to_be_visible()
+                assert page.locator(".documentation-sidebar").evaluate(
+                    "node => parseFloat(getComputedStyle(node).top)"
+                ) <= 100
+                assert page.locator("body").get_attribute("data-page") == "documentation"
                 browser.close()
         finally:
             server.terminate()
