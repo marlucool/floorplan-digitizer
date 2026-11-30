@@ -598,6 +598,8 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
                 page.goto(article_url, wait_until="networkidle")
                 expect(page.locator(".documentation-sidebar")).to_be_visible()
                 expect(page.locator(".documentation-article")).to_be_visible()
+                expect(page.locator(".documentation-article-heading h1")).to_have_count(1)
+                expect(page.locator(".documentation-prose > h1")).to_have_count(0)
                 expect(page.locator("#documentationSidebarSearch")).to_be_visible()
                 assert page.locator(".documentation-sidebar").evaluate(
                     "node => parseFloat(getComputedStyle(node).top)"
