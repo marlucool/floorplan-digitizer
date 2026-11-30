@@ -89,8 +89,11 @@
           <output id="calibrationResult" aria-live="polite">Confirm a dimension's text and wall-span match below to derive scale.</output>
           <div class="calibration-points" id="calibrationPoints" aria-live="polite">No scale reference selected.</div>
           <button id="clearCalibration" class="toolbar-button" type="button" disabled>Clear scale</button>
-          <details class="manual-calibration">
-            <summary>Set scale manually</summary>
+          <section class="manual-calibration" aria-labelledby="manualCalibrationHeading">
+            <div class="manual-calibration-heading">
+              <strong id="manualCalibrationHeading">Set scale manually</strong>
+              <span>Fallback when written dimensions are unavailable</span>
+            </div>
             <p>Use this only when no readable written dimension or reliable wall-span match is available.</p>
             <button id="startCalibration" class="toolbar-button" type="button" disabled>Pick two points</button>
             <div class="calibration-inputs">
@@ -103,7 +106,7 @@
             <div class="calibration-actions">
               <button id="applyCalibration" class="toolbar-button" type="button" disabled>Apply manual scale</button>
             </div>
-          </details>
+          </section>
         </section>
         <section class="geometry-panel" id="manualGeometry" aria-labelledby="geometryHeading">
           <div class="geometry-heading"><strong id="geometryHeading">Wall geometry</strong><span id="geometryCount">No wall edges yet</span></div>
