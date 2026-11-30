@@ -627,6 +627,7 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
                 expect(page.locator("#documentationSidebarEmpty")).to_be_visible()
                 await search.fill("")
                 expect(page.locator("#documentationSidebarEmpty")).to_be_hidden()
+                await search.evaluate("node => node.blur()")
                 await page.keyboard.press("/")
                 assert await search.evaluate("node => document.activeElement === node")
                 await page.keyboard.press("Escape")
