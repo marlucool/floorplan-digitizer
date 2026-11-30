@@ -301,3 +301,53 @@ def test_settings_update_checkbox_aligns_with_wrapped_label_text() -> None:
         finally:
             server.shutdown()
             server.server_close()
+
+
+def test_desktop_app_shell_uses_persistent_workspace_rail_on_every_page() -> None:
+    with TemporaryDirectory(prefix="planline-desktop-rail-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 1440, "height": 960})
+                for path in (
+                    "/dashboard.html",
+                    "/drawing.html",
+                    "/ocr.html",
+                    "/settings.html",
+                    "/documentation/index.html",
+                    "/architecture/index.html",
+                ):
+                    page.goto(f"{base_url}{path}", wait_until="networkidle")
+                    rail = page.locator(".topbar")
+                    nav = page.get_by_role("navigation", name="Primary navigation")
+                    main = page.locator("body[data-page] > main")
+                    expect(rail).to_be_visible()
+                    expect(nav).to_be_visible()
+                    expect(nav.get_by_role("link", name="Projects")).to_be_visible()
+                    metrics = page.evaluate("""() => {
+                        const rail = document.querySelector('.topbar').getBoundingClientRect();
+                        const nav = document.querySelector('#primaryNavigation');
+                        const main = document.querySelector('body[data-page] > main').getBoundingClientRect();
+                        const style = getComputedStyle(nav);
+                        return {
+                            railWidth: rail.width,
+                            railHeight: rail.height,
+                            railPosition: getComputedStyle(document.querySelector('.topbar')).position,
+                            navDirection: style.flexDirection,
+                            mainLeft: main.left,
+                            pageWidth: document.documentElement.scrollWidth,
+                            viewportWidth: window.innerWidth
+                        };
+                    }""")
+                    assert abs(metrics["railWidth"] - 248) <= 1, (path, metrics)
+                    assert metrics["railHeight"] >= 959, (path, metrics)
+                    assert metrics["railPosition"] == "fixed", (path, metrics)
+                    assert metrics["navDirection"] == "column", (path, metrics)
+                    assert metrics["mainLeft"] >= 247, (path, metrics)
+                    assert metrics["pageWidth"] <= metrics["viewportWidth"], (path, metrics)
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
