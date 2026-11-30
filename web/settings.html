@@ -31,7 +31,7 @@
     <section class="settings-intro">
       <p class="eyebrow">PLANLINE / PREFERENCES</p>
       <h1>Settings</h1>
-      <p>Application information, update controls and local preferences.</p>
+      <p>Preferences and updates.</p>
     </section>
 
     <div class="settings-layout">
@@ -48,7 +48,7 @@
         <div><p class="eyebrow">APPLICATION</p><h2 id="aboutPlanlineTitle">About Planline</h2></div>
         <span class="settings-version" id="currentVersion">Checking…</span>
       </div>
-      <p class="settings-copy">Planline processes drawings locally. OCR datasets and training jobs are stored in the application data directory.</p>
+      <p class="settings-copy">Local 2D floor-plan workspace.</p>
       <div class="settings-meta-grid">
         <div><span>Workspace</span><strong>Local desktop</strong></div>
         <div><span>Update channel</span><strong>Stable GitHub Releases</strong></div>
@@ -62,14 +62,14 @@
       </div>
       <div class="settings-preferences-grid">
         <label class="settings-preference">
-          <span><strong>Appearance</strong><small>Choose the workspace colour scheme. Dark is the default.</small></span>
+          <span><strong>Appearance</strong><small>Dark is the default.</small></span>
           <select id="appearancePreference" aria-label="Appearance">
             <option value="dark">Dark</option>
             <option value="light">Light</option>
           </select>
         </label>
         <div class="settings-preference settings-runtime-preference">
-          <span><strong>Local services</strong><small>Live status from the Planline application.</small></span>
+          <span><strong>Local services</strong><small>API and model status.</small></span>
           <span class="settings-runtime-status" id="settingsRuntimeStatus" role="status" aria-live="polite">Checking local services…</span>
         </div>
       </div>
@@ -80,8 +80,8 @@
         <div><p class="eyebrow">MAINTENANCE</p><h2 id="updatesTitle">Updates</h2></div>
         <span class="update-indicator" id="updateIndicator">Not checked</span>
       </div>
-      <p class="settings-copy">Check your fork's GitHub Releases for a newer stable version. Planline verifies the installer SHA-256 checksum before preparing the update.</p>
-      <label class="auto-check-row"><input id="autoCheckUpdates" type="checkbox" checked> Check for updates automatically when Settings opens</label>
+      <p class="settings-copy">Check for updates from this fork.</p>
+      <label class="auto-check-row"><input id="autoCheckUpdates" type="checkbox" checked> Check for updates on startup</label>
       <div class="update-status" id="updateStatus" role="status" aria-live="polite">
         <strong id="updateTitle">Checking update support…</strong>
         <p id="updateMessage">The latest stable release will appear here.</p>
@@ -95,14 +95,14 @@
         <strong>What's in this release</strong>
         <pre id="releaseNotes"></pre>
       </div>
-      <p class="settings-footnote">The updater only accepts Planline-Setup.exe and checksums.txt from this repository's stable releases. Your private Python and CPU/CUDA runtime are preserved during an in-app update.</p>
+      <p class="settings-footnote">Downloads are checksum-verified. Your local Python runtime is preserved.</p>
     </section>
 
     <section class="settings-card" id="workspaceSettings" aria-labelledby="workspaceSettingsTitle">
       <div class="settings-card-heading"><div><p class="eyebrow">NAVIGATION</p><h2 id="workspaceSettingsTitle">Workspaces</h2></div></div>
       <div class="workspace-links">
-        <a href="/drawing"><strong>Drawing workspace</strong><span>Import plans, inspect detections and review dimension associations ↗</span></a>
-        <a href="/ocr"><strong>OCR Studio</strong><span>Build a verified crop dataset, annotate dimensions and fine-tune later ↗</span></a>
+        <a href="/drawing"><strong>Drawing workspace</strong><span>Detection and dimension review ↗</span></a>
+        <a href="/ocr"><strong>OCR Studio</strong><span>Crop labels and optional training ↗</span></a>
       </div>
     </section>
 
