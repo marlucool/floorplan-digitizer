@@ -16,7 +16,7 @@ Planline is a drafting instrument. The drawing is the main work surface; the int
 
 ## Visual system
 
-The canonical application shell, design tokens, responsive rules, feature-control styles, and page layouts are consolidated in `web/planline-ui.css`. `web/styles.css` remains in the repository only as a legacy compatibility asset; current pages and generated documentation must not load it. Do not add another stylesheet layer.
+The canonical application shell, design tokens, responsive rules, feature-control styles, and page layouts are consolidated in `web/planline-ui.css`. `web/styles.css`, `web/product-shell.css` and `web/planline-studio.css` remain as legacy assets only; current pages and generated documentation must not load them. Do not add another stylesheet layer.
 
 - Dark is the default theme. Light mode remains fully supported.
 - Use restrained technical styling: graphite surfaces, warm paper canvas, clear borders, and a limited orange action accent with teal focus/progress.
