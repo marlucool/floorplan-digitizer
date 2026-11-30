@@ -48,6 +48,18 @@ def _capture_ui_review(page, filename: str, *, full_page: bool = False) -> None:
     page.screenshot(path=str(output / filename), animations="disabled", full_page=full_page)
 
 
+def _assert_settings_preference_spacing(page) -> None:
+    spacing = page.evaluate("""() => {
+        const heading = document.querySelector("#preferencesTitle");
+        const preference = document.querySelector(".settings-preference:not([hidden])");
+        if (!heading || !preference) return null;
+        return preference.getBoundingClientRect().top - heading.getBoundingClientRect().bottom;
+    }""")
+    assert spacing is not None and spacing >= 10, (
+        f"Settings preference control overlaps its heading (gap={spacing!r}px)."
+    )
+
+
 def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
     with TemporaryDirectory(prefix="planline-ui-refresh-") as temporary:
         site = build_preview(Path(temporary) / "site")
@@ -168,6 +180,7 @@ def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
                 expect(page.get_by_role("heading", name="Settings")).to_be_visible()
                 expect(page.locator('link[rel="stylesheet"][href$="planline-ui.css"]')).to_have_count(1)
                 expect(page.locator("#appearancePreference")).to_be_visible()
+                _assert_settings_preference_spacing(page)
                 # Static Pages must not imply that local services are running.
                 expect(page.locator(".settings-runtime-preference")).to_be_hidden()
                 _capture_ui_review(page, "settings-mobile.png")
@@ -299,6 +312,7 @@ def test_settings_section_navigation_works_on_desktop_and_mobile() -> None:
                 browser = playwright.chromium.launch()
                 page = browser.new_page(viewport={"width": 1440, "height": 960})
                 page.goto(url.rstrip("/") + "/settings.html", wait_until="networkidle")
+                _assert_settings_preference_spacing(page)
                 _capture_ui_review(page, "settings-desktop-full.png", full_page=True)
                 nav = page.get_by_role("navigation", name="Settings sections")
                 expect(nav).to_be_visible()
