@@ -176,6 +176,15 @@ def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
                 page.get_by_text("Scale & geometry tools").click()
                 expect(advanced).to_have_attribute("open", "")
                 expect(page.locator("#calibrationHeading")).to_be_visible()
+                geometry_details = page.locator("#geometryDetails")
+                expect(geometry_details).not_to_have_attribute("open", "")
+                geometry_details.locator("summary").click()
+                expect(geometry_details).to_have_attribute("open", "")
+                expect(page.locator("#drawWallTool")).to_be_visible()
+                expect(page.locator("#drawRoomTool")).to_be_visible()
+                expect(page.locator("#exportDxf")).to_be_visible()
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                _capture_ui_review(page, "drawing-mobile-geometry-expanded.png", full_page=True)
 
                 page.goto(url.rstrip("/") + "/ocr.html", wait_until="networkidle")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "OCR Studio has horizontal overflow."
