@@ -157,6 +157,16 @@ if (window.PLANLINE_PREVIEW === true) {
   };
   if ("IntersectionObserver" in window) {
     const observer = new IntersectionObserver((entries) => {
+      const hashTarget = sections.find((section) => section.id === window.location.hash.slice(1));
+      if (hashTarget) {
+        const rect = hashTarget.getBoundingClientRect();
+        const activeBandTop = window.innerHeight * 0.12;
+        const activeBandBottom = window.innerHeight * 0.48;
+        if (rect.top <= activeBandBottom && rect.bottom > activeBandTop) {
+          setCurrent(hashTarget);
+          return;
+        }
+      }
       const visible = entries
         .filter((entry) => entry.isIntersecting)
         .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
@@ -168,5 +178,9 @@ if (window.PLANLINE_PREVIEW === true) {
     const section = document.querySelector(link.hash);
     if (section) setCurrent(section);
   }));
+  window.addEventListener("hashchange", () => {
+    const target = sections.find((section) => section.id === window.location.hash.slice(1));
+    if (target) setCurrent(target);
+  });
   if (sections[0]) setCurrent(sections[0]);
 })();
