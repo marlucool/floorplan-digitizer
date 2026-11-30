@@ -148,7 +148,8 @@ def test_static_preview_is_the_shared_ui_with_preview_only_chrome(tmp_path: Path
 
     assert "STATIC DESKTOP PREVIEW" in preview_script
     assert "no local backend is connected here" in preview_script
-    assert 'data-planline-preview = "true"' in preview_script
+    assert 'dataset.planlinePreview = "true"' in preview_script
+    assert 'html[data-planline-preview="true"]' in stylesheet
     assert ".planline-preview-banner" in stylesheet
     assert 'src="preview.js" defer></script>' in (output / "index.html").read_text(encoding="utf-8")
     assert 'src="preview.js" defer></script>' in (output / "drawing.html").read_text(encoding="utf-8")
