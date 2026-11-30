@@ -4030,3 +4030,8 @@ body[data-page="ocr"] .dataset-stats span { font-size: 10px; }
     margin: 0;
   }
 }
+
+/* OCR Studio should follow the same compact top rhythm as other mobile workspaces. */
+@media (max-width: 760px) {
+  body[data-page="ocr"] .ocr-studio { padding-top: 0; }
+}
