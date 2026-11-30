@@ -136,6 +136,12 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator(".projects-heading > div > p:last-child")).to_have_text(
                         "Explore the sample floor plan and review workflow."
                     )
+                    expect(page.locator(".project-start")).to_be_visible()
+                    expect(page.get_by_role("heading", name="From floor plan to editable geometry")).to_be_visible()
+                    expect(page.locator(".project-workflow a")).to_have_count(4)
+                    expect(page.locator('.dashboard-tool-link[href="ocr.html"] small')).to_have_text(
+                        "Optional: explore dataset annotation and dimension-recognition training."
+                    )
                     expect(page.locator(".dashboard-recents-note")).to_have_text("Recently opened drawings appear here.")
                     expect(page.locator(".recent-projects-empty")).to_have_text(
                         "Try New drawing to explore the sample floor plan."
