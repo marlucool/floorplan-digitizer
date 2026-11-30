@@ -336,6 +336,9 @@ def test_projects_workflow_links_open_the_matching_drawing_controls() -> None:
                     expect(page.locator(f'.workflow-step[data-step="{workflow_stage}"]')).to_have_attribute(
                         "aria-current", "step"
                     )
+                    if workflow_stage == "draw":
+                        expect(page.locator('.workflow-step[data-step="review"] .workflow-step-state')).to_have_text("Earlier")
+                        expect(page.locator('.workflow-step[data-step="review"] .workflow-step-state')).not_to_have_text("Done")
                     if target_id == "geometryDetails":
                         expect(page.locator("#advancedGeometryTools")).to_have_attribute("open", "")
                         for control in ("#drawWallTool", "#drawRoomTool", "#exportDxf", "#startCalibration", "#calibrationDistance"):
