@@ -55,22 +55,24 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 ]))""")
                 page.reload(wait_until="networkidle")
 
-                expect(page.locator('link[rel="stylesheet"][href$="product-shell.css"]')).to_have_count(1)
-                dashboard_columns = page.locator(".dashboard-workspaces").evaluate(
-                    "(node) => getComputedStyle(node).gridTemplateColumns.split(' ').length"
-                )
-                assert dashboard_columns == 2, "Dashboard should use the redesigned two-column workspace layout."
-                expect(page.locator(".workspace-card.drawing-card")).to_be_visible()
+                expect(page.locator('link[rel="stylesheet"][href$="planline-ui.css"]')).to_have_count(1)
+                expect(page.locator(".projects-heading")).to_be_visible()
+                expect(page.locator("#dashboardOpenProject")).to_be_visible()
+                expect(page.locator(".dashboard-recents")).to_be_visible()
+                expect(page.locator(".dashboard-tools")).to_be_visible()
+                expect(page.locator('link[rel="stylesheet"][href$="product-shell.css"]')).to_have_count(0)
+                expect(page.locator('link[rel="stylesheet"][href$="planline-studio.css"]')).to_have_count(0)
+                expect(page.locator('link[href^="https://fonts.googleapis.com"]')).to_have_count(0)
                 expect(page.locator(".dashboard-health")).to_be_visible()
                 expect(page.locator("html")).to_have_attribute("data-theme", "dark")
-                expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#111820")
-                expect(page.get_by_role("link", name="Start a drawing")).to_have_attribute("href", "drawing.html")
-                expect(page.get_by_role("heading", name="Recent projects")).to_be_visible()
+                expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#10171e")
+                expect(page.get_by_role("link", name="New drawing")).to_have_attribute("href", "drawing.html")
+                expect(page.get_by_role("heading", name="Recent files")).to_be_visible()
                 expect(page.get_by_text("Kitchen renovation plan.pdf")).to_be_visible()
                 recent_open = page.get_by_role("button", name="Locate kitchen.planline to reopen")
                 expect(recent_open).to_be_visible()
                 expect(recent_open).to_be_disabled()
-                clear_history = page.get_by_role("button", name="Clear history")
+                clear_history = page.get_by_role("button", name="Clear list")
                 expect(clear_history).to_be_visible()
                 expect(clear_history).to_be_disabled()
                 page.evaluate("window.PlanlineRecentProjects.clear()")
@@ -85,15 +87,15 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 assert handoff["handoffId"]
                 assert handoff["name"] == "handoff.planline"
                 assert handoff["text"] == "sample project payload"
-                expect(page.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Dashboard")).to_have_attribute("aria-current", "page")
+                expect(page.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Projects")).to_have_attribute("aria-current", "page")
 
                 background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
-                assert background == "rgb(17, 24, 32)", f"Unexpected dark theme background: {background}"
+                assert background == "rgb(16, 23, 30)", f"Unexpected dark theme background: {background}"
 
                 page.get_by_role("button", name="Switch to light theme").click()
                 expect(page.locator("html")).to_have_attribute("data-theme", "light")
-                expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#f1f0eb")
-                page.wait_for_function("getComputedStyle(document.body).backgroundColor === 'rgb(241, 240, 235)'")
+                expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#f2f3f1")
+                page.wait_for_function("getComputedStyle(document.body).backgroundColor === 'rgb(242, 243, 241)'")
                 light_background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
                 assert light_background == "rgb(241, 240, 235)", f"Unexpected light theme background: {light_background}"
                 expect(page.get_by_role("button", name="Switch to dark theme")).to_be_visible()
@@ -131,11 +133,11 @@ def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
                 expect(menu).to_be_visible()
                 menu.click()
                 expect(page.get_by_role("button", name="Close navigation")).to_have_attribute("aria-expanded", "true")
-                expect(page.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Drawing workspace")).to_be_visible()
+                expect(page.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Drawing")).to_be_visible()
 
                 page.goto(url.rstrip("/") + "/drawing.html", wait_until="networkidle")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Drawing workspace has horizontal overflow."
-                expect(page.locator("#dropzone")).to_be_hidden()
+                expect(page.locator("#dropzone")).to_be_visible()
                 expect(page.locator("#previewImage")).to_be_visible()
                 advanced = page.locator("#advancedGeometryTools")
                 expect(advanced).not_to_have_attribute("open", "")
@@ -225,7 +227,7 @@ def test_desktop_uses_persistent_workspace_rail_and_mobile_restores_compact_head
                 assert desktop_geometry["height"] >= 900
                 assert main_geometry["left"] >= 232
                 assert main_geometry["marginLeft"] == 248
-                expect(desktop.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Drawing workspace", exact=True)).to_be_visible()
+                expect(desktop.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Drawing", exact=True)).to_be_visible()
                 expect(desktop.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="OCR Studio", exact=True)).to_be_visible()
 
                 mobile = browser.new_page(viewport={"width": 390, "height": 844})
@@ -265,6 +267,38 @@ def test_detection_review_stays_inside_the_drawing_workbench() -> None:
         finally:
             server.terminate()
             server.wait(timeout=5)
+
+
+
+
+def test_drawing_toolbar_keeps_save_visible_and_canvas_is_primary() -> None:
+    with TemporaryDirectory(prefix="planline-canvas-first-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 960})
+                page.goto(url.rstrip("/") + "/drawing.html", wait_until="networkidle")
+                toolbar = page.locator(".drawing-toolbar")
+                save = toolbar.locator("#saveProject")
+                expect(save).to_be_visible()
+                expect(save).to_be_disabled()
+                canvas = page.locator("#canvasWrap")
+                expect(canvas).to_be_visible()
+                geometry = canvas.evaluate("""node => {
+                    const box = node.getBoundingClientRect();
+                    const image = document.querySelector('#previewImage').getBoundingClientRect();
+                    return {height: box.height, imageVisible: image.width > 0 && image.height > 0};
+                }""")
+                assert geometry["height"] >= 430
+                assert geometry["imageVisible"] is True
+                assert page.locator("#saveProject").evaluate("node => node.closest('.review-toolbar') === null")
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
 
 
 
