@@ -4692,18 +4692,27 @@ $("#checkChain").addEventListener("click", checkDimensionChain);
 renumberChainRows();
 
 document.addEventListener("keydown", (event) => {
-  const command = event.ctrlKey || event.metaKey;
+  if (PREVIEW_MODE || event.repeat) return;
+  const command = (event.ctrlKey || event.metaKey) && !event.altKey;
   const target = event.target;
   const typing = target && (target.matches("input, textarea, select") || target.isContentEditable);
-  if (command && event.key.toLowerCase() === "o") {
+  if (command && !typing && event.key.toLowerCase() === "o") {
     event.preventDefault();
-    $("#fileInput").click();
-  } else if (command && event.key === "Enter" && !$("#analyzeButton").disabled) {
+    if (event.shiftKey) $("#openProject").click();
+    else $("#fileInput").click();
+    return;
+  }
+  if (command && !typing && event.key.toLowerCase() === "s") {
+    event.preventDefault();
+    if (!$("#saveProject").disabled) $("#saveProject").click();
+    return;
+  }
+  if (command && !typing && event.key === "Enter" && !$("#analyzeButton").disabled) {
     event.preventDefault();
     analyse();
-  } else if (event.key === "Escape" && !typing && state.file) {
-    resetWorkspace();
+    return;
   }
+  if (event.key === "Escape" && !typing && state.file) resetWorkspace();
 });
 
 $("#fileInput").addEventListener("change", (event) => setFile(event.target.files[0]));
