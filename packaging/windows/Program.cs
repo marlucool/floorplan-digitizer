@@ -27,6 +27,9 @@ internal static class Program
             return 1;
         }
 
+        if (args.Contains("--test-install-recovery", StringComparer.OrdinalIgnoreCase))
+            return SetupForm.RunInstallRecoverySelfTests();
+
         ApplicationConfiguration.Initialize();
 
         string executable = Environment.ProcessPath ?? Application.ExecutablePath;
@@ -711,6 +714,120 @@ internal sealed class SetupForm : Form
         catch
         {
             return "";
+        }
+    }
+
+    internal static int RunInstallRecoverySelfTests()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "PlanlineRecoverySelfTest-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+
+        static void WriteFolder(string path, string value)
+        {
+            Directory.CreateDirectory(path);
+            File.WriteAllText(Path.Combine(path, "state.txt"), value);
+        }
+
+        static string ReadFolder(string path)
+        {
+            return File.ReadAllText(Path.Combine(path, "state.txt"));
+        }
+
+        static void Assert(bool condition, string message)
+        {
+            if (!condition)
+                throw new InvalidOperationException(message);
+        }
+
+        try
+        {
+            // Pending upgrade: both previous folders must be restored.
+            string pending = Path.Combine(root, "pending");
+            Directory.CreateDirectory(pending);
+            WriteFolder(Path.Combine(pending, "app"), "new-app");
+            WriteFolder(Path.Combine(pending, "app.previous"), "old-app");
+            WriteFolder(Path.Combine(pending, "python"), "new-python");
+            WriteFolder(Path.Combine(pending, "python.previous"), "old-python");
+            WriteInstallTransaction(
+                Path.Combine(pending, ".planline-install-transaction"),
+                "pending",
+                hadPreviousPython: true,
+                hadPreviousApp: true
+            );
+            RecoverInterruptedInstall(pending);
+            Assert(ReadFolder(Path.Combine(pending, "app")) == "old-app", "Pending recovery did not restore the previous app.");
+            Assert(ReadFolder(Path.Combine(pending, "python")) == "old-python", "Pending recovery did not restore the previous Python runtime.");
+            Assert(!File.Exists(Path.Combine(pending, ".planline-install-transaction")), "Pending recovery left its journal behind.");
+
+            // Committed upgrade: keep the new folders and only clean backups.
+            string committed = Path.Combine(root, "committed");
+            Directory.CreateDirectory(committed);
+            WriteFolder(Path.Combine(committed, "app"), "new-app");
+            WriteFolder(Path.Combine(committed, "app.previous"), "old-app");
+            WriteFolder(Path.Combine(committed, "python"), "new-python");
+            WriteFolder(Path.Combine(committed, "python.previous"), "old-python");
+            WriteInstallTransaction(
+                Path.Combine(committed, ".planline-install-transaction"),
+                "committed",
+                hadPreviousPython: true,
+                hadPreviousApp: true
+            );
+            RecoverInterruptedInstall(committed);
+            Assert(ReadFolder(Path.Combine(committed, "app")) == "new-app", "Committed recovery replaced the new app.");
+            Assert(ReadFolder(Path.Combine(committed, "python")) == "new-python", "Committed recovery replaced the new Python runtime.");
+            Assert(!Directory.Exists(Path.Combine(committed, "app.previous")), "Committed recovery retained the old app backup.");
+            Assert(!Directory.Exists(Path.Combine(committed, "python.previous")), "Committed recovery retained the old Python backup.");
+
+            // First install interrupted after promotion: remove partial final folders.
+            string firstInstall = Path.Combine(root, "first-install");
+            Directory.CreateDirectory(firstInstall);
+            WriteFolder(Path.Combine(firstInstall, "app"), "partial-app");
+            WriteFolder(Path.Combine(firstInstall, "python"), "partial-python");
+            WriteInstallTransaction(
+                Path.Combine(firstInstall, ".planline-install-transaction"),
+                "pending",
+                hadPreviousPython: false,
+                hadPreviousApp: false
+            );
+            RecoverInterruptedInstall(firstInstall);
+            Assert(!Directory.Exists(Path.Combine(firstInstall, "app")), "First-install rollback retained a partial app.");
+            Assert(!Directory.Exists(Path.Combine(firstInstall, "python")), "First-install rollback retained a partial Python runtime.");
+
+            // Pending journal written before either old folder was moved: keep old folders.
+            string beforeMove = Path.Combine(root, "before-move");
+            Directory.CreateDirectory(beforeMove);
+            WriteFolder(Path.Combine(beforeMove, "app"), "old-app");
+            WriteFolder(Path.Combine(beforeMove, "python"), "old-python");
+            WriteInstallTransaction(
+                Path.Combine(beforeMove, ".planline-install-transaction"),
+                "pending",
+                hadPreviousPython: true,
+                hadPreviousApp: true
+            );
+            RecoverInterruptedInstall(beforeMove);
+            Assert(ReadFolder(Path.Combine(beforeMove, "app")) == "old-app", "Pre-move recovery removed the previous app.");
+            Assert(ReadFolder(Path.Combine(beforeMove, "python")) == "old-python", "Pre-move recovery removed the previous Python runtime.");
+
+            // Legacy interrupted installs without a journal still restore .previous folders.
+            string legacy = Path.Combine(root, "legacy");
+            Directory.CreateDirectory(legacy);
+            WriteFolder(Path.Combine(legacy, "app"), "partial-app");
+            WriteFolder(Path.Combine(legacy, "app.previous"), "old-app");
+            WriteFolder(Path.Combine(legacy, "python"), "partial-python");
+            WriteFolder(Path.Combine(legacy, "python.previous"), "old-python");
+            RecoverInterruptedInstall(legacy);
+            Assert(ReadFolder(Path.Combine(legacy, "app")) == "old-app", "Legacy recovery did not restore the app backup.");
+            Assert(ReadFolder(Path.Combine(legacy, "python")) == "old-python", "Legacy recovery did not restore the Python backup.");
+
+            return 0;
+        }
+        catch
+        {
+            return 1;
+        }
+        finally
+        {
+            DeleteDirectoryIfExists(root);
         }
     }
 
