@@ -138,8 +138,11 @@
               <div id="openingCandidateList" class="junction-candidate-list"></div>
             </section>
           </section>
-          <details id="geometryDetails" class="geometry-tools-details">
-            <summary><span>Open drawing tools</span><small>Walls · rooms · export</small></summary>
+          <section id="geometryDetails" class="geometry-tools-details" aria-labelledby="geometryToolsHeading">
+            <div class="geometry-tools-heading">
+              <strong id="geometryToolsHeading">Walls, rooms and export</strong>
+              <span>Manual editing · room outlines · CAD files</span>
+            </div>
           <label class="geometry-snap"><input id="geometrySnap" type="checkbox" checked> Snap to existing manual endpoints and room corners (10 px)</label>
           <div class="geometry-tools">
             <button id="drawWallTool" class="toolbar-button" type="button" disabled>Draw wall</button>
@@ -182,7 +185,7 @@
             <button id="clearRooms" class="toolbar-button" type="button" disabled>Clear rooms</button>
           </div>
           <output id="roomArea" aria-live="polite">Select a room to view its area.</output>
-          </details>
+          </section>
         </section></div></details>
         <div class="privacy-note"><span class="lock">▣</span><span><strong>Local-first processing</strong><br>Nothing is saved automatically. Use Save project to create a local .planline file containing the source drawing and review state. Multipart uploads may use temporary storage during receipt; request files are closed after processing.</span></div>
         <details class="pipeline-details">
