@@ -2,6 +2,9 @@ const $ = (selector) => document.querySelector(selector);
 const PREVIEW_MODE = window.PLANLINE_PREVIEW === true;
 const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, dimensionGraphSolvedGeometrySignature: null, dimensionGraphAdjustmentUndo: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressClickUntil: 0, suppressClickPoint: null, lastSnap: null } };
 
+// A direct workflow link takes priority over asynchronous demo/API progress updates.
+let workflowNavigationStage = null;
+
 function revealDrawingTarget(href, requestedStage) {
   if (!href || !href.startsWith("#")) return;
   const target = document.getElementById(href.slice(1));
@@ -26,7 +29,10 @@ function revealDrawingTarget(href, requestedStage) {
     const advancedTools = $("#advancedGeometryTools");
     if (advancedTools) advancedTools.open = true;
   }
-  if (stage) updateWorkflow(stage);
+  if (stage) {
+    workflowNavigationStage = stage;
+    updateWorkflow(stage);
+  }
 
   window.requestAnimationFrame(() => {
     target.scrollIntoView({
@@ -48,6 +54,7 @@ if (window.location.hash) {
 }
 
 function updateWorkflow(stage) {
+  if (workflowNavigationStage) stage = workflowNavigationStage;
   const advancedTools = $("#advancedGeometryTools");
   if (advancedTools && stage === "draw") advancedTools.open = true;
   const order = ["upload", "analyse", "review", "draw"];
@@ -87,6 +94,7 @@ function invalidateOcrRequest() {
 
 function resetWorkspace() {
   invalidateOcrRequest();
+  workflowNavigationStage = null;
   updateWorkflow("upload");
   if (state.controller) { state.controller.abort(); state.controller = null; }
   if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
@@ -1981,8 +1989,8 @@ function exportManualGeometrySvg() {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-$("#drawWallTool").addEventListener("click", () => { setGeometryMode("draw_wall"); updateWorkflow("draw"); });
-$("#drawRoomTool").addEventListener("click", () => { setGeometryMode("draw_room"); updateWorkflow("draw"); });
+$("#drawWallTool").addEventListener("click", () => { workflowNavigationStage = null; setGeometryMode("draw_wall"); updateWorkflow("draw"); });
+$("#drawRoomTool").addEventListener("click", () => { workflowNavigationStage = null; setGeometryMode("draw_room"); updateWorkflow("draw"); });
 $("#finishRoom").addEventListener("click", finishManualRoom);
 $("#cancelRoom").addEventListener("click", cancelManualRoom);
 $("#deleteRoom").addEventListener("click", deleteSelectedManualRoom);
@@ -3609,7 +3617,10 @@ async function openProjectFile(file) {
 
 $("#saveProject").addEventListener("click", saveProject);
 $("#openProject").addEventListener("click", () => $("#projectInput").click());
-$("#projectInput").addEventListener("change", (event) => openProjectFile(event.target.files?.[0]));
+$("#projectInput").addEventListener("change", (event) => {
+  workflowNavigationStage = null;
+  openProjectFile(event.target.files?.[0]);
+});
 
 $("#exportReview").addEventListener("click", exportReviewJson);
 $("#brightnessControl").addEventListener("input", () => {
@@ -4750,14 +4761,22 @@ document.addEventListener("keydown", (event) => {
   }
   if (command && !typing && event.key === "Enter" && !$("#analyzeButton").disabled) {
     event.preventDefault();
+    workflowNavigationStage = null;
     analyse();
     return;
   }
   if (event.key === "Escape" && !typing && state.file) resetWorkspace();
 });
 
-$("#fileInput").addEventListener("change", (event) => setFile(event.target.files[0]));
-$("#analyzeButton").addEventListener("click", analyse);
+$("#fileInput").addEventListener("change", (event) => {
+  workflowNavigationStage = null;
+  setFile(event.target.files[0]);
+});
+$("#analyzeButton").addEventListener("click", () => {
+  workflowNavigationStage = null;
+  analyse();
+});
+
 $("#removeFile").addEventListener("click", () => {
   resetWorkspace();
   showNotice("Awaiting a drawing", "Once analysed, candidate regions will be listed here. Detector confidence is not OCR confidence.");
@@ -4776,7 +4795,10 @@ dropzone.addEventListener("keydown", (event) => {
 ["dragleave", "drop"].forEach((name) => dropzone.addEventListener(name, (event) => {
   event.preventDefault(); dropzone.classList.remove("dragover");
 }));
-dropzone.addEventListener("drop", (event) => setFile(event.dataTransfer.files[0]));
+dropzone.addEventListener("drop", (event) => {
+  workflowNavigationStage = null;
+  setFile(event.dataTransfer.files[0]);
+});
 if (PREVIEW_MODE) {
   $("#apiStatus").hidden = true;
   $("#apiDot").hidden = true;
