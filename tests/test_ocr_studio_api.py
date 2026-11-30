@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import builtins
 import io
 import json
 import re
@@ -276,6 +277,16 @@ def test_review_recognition_returns_unverified_crop_predictions(monkeypatch) -> 
     fake_module = types.ModuleType("paddleocr")
     fake_module.TextRecognition = FakeTextRecognition
     monkeypatch.setitem(sys.modules, "paddleocr", fake_module)
+    monkeypatch.setitem(sys.modules, "torch", types.ModuleType("torch"))
+    imported: list[str] = []
+    original_import = builtins.__import__
+
+    def recording_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if name in {"torch", "paddleocr"}:
+            imported.append(name)
+        return original_import(name, globals, locals, fromlist, level)
+
+    monkeypatch.setattr(builtins, "__import__", recording_import)
 
     app = FastAPI()
     app.include_router(ocr_studio_api.router)
@@ -306,6 +317,7 @@ def test_review_recognition_returns_unverified_crop_predictions(monkeypatch) -> 
         files={"file": ("plan.png", _png(), "image/png")},
     )
     assert response.status_code == 200, response.text
+    assert imported[:2] == ["torch", "paddleocr"]
     payload = response.json()
     assert payload["predictions"] == [
         {"detection_id": "det-001", "text": "4,200 mm", "confidence": 0.93}
@@ -326,6 +338,28 @@ def test_review_recognition_returns_unverified_crop_predictions(monkeypatch) -> 
 )
 def test_paddle_python_compatibility_range(version, expected) -> None:
     assert ocr_studio_api.paddle_python_supported(version) is expected
+
+
+def test_paddle_gpu_probe_imports_torch_before_paddle(monkeypatch) -> None:
+    imported: list[str] = []
+    fake_paddle = types.ModuleType("paddle")
+    fake_paddle.device = types.SimpleNamespace(
+        is_compiled_with_cuda=lambda: False,
+        cuda=types.SimpleNamespace(device_count=lambda: 0),
+    )
+    monkeypatch.setitem(sys.modules, "torch", types.ModuleType("torch"))
+    monkeypatch.setitem(sys.modules, "paddle", fake_paddle)
+    original_import = builtins.__import__
+
+    def recording_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if name in {"torch", "paddle"}:
+            imported.append(name)
+        return original_import(name, globals, locals, fromlist, level)
+
+    monkeypatch.setattr(builtins, "__import__", recording_import)
+
+    assert ocr_studio_api._paddle_gpu_available() is False
+    assert imported[:2] == ["torch", "paddle"]
 
 
 def test_ocr_status_exposes_runtime_compatibility() -> None:

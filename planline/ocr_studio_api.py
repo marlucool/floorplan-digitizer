@@ -210,6 +210,10 @@ def paddle_python_supported(version_info: tuple[int, ...] | Any = sys.version_in
 def _paddle_gpu_available() -> bool:
     """Return true only when the installed Paddle build can see a CUDA device."""
     try:
+        # PyTorch must load its Intel OpenMP runtime before Paddle on Windows.
+        # Both wheels ship libiomp5md.dll, and importing Paddle first can break
+        # PyTorch's later load of torch\\lib\\shm.dll (WinError 127).
+        import torch  # noqa: F401
         import paddle
 
         return bool(
@@ -369,6 +373,10 @@ def recognize_review_crops(
     try:
         from .api import apply_image_adjustments, decode_upload
         from .ocr_paddle import recognize_review_crops
+
+        # Also enforce the order for CPU recognition, which does not call the
+        # CUDA availability probe above.
+        import torch  # noqa: F401
 
         filename = (file.filename or source.get("filename") or "drawing.png").strip()
         image, _source_info = decode_upload(source_bytes, filename, page_index=page_index)
