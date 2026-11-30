@@ -11,7 +11,7 @@ Planline has **one browser UI source**, served in two runtime environments. The 
 | OCR Studio | `web/ocr.html` | `/ocr` | `ocr.html` |
 | Settings | `web/settings.html` | `/settings` | `settings.html` |
 
-All workspaces share `web/styles.css`, `web/product-shell.css` and `web/theme.js`. Their page-specific JavaScript is loaded by the relevant entry point.
+Current workspace pages and generated documentation share `web/planline-ui.css` and `web/theme.js`. Each workspace loads its own application script (`dashboard.js`, `app.js`, `ocr-studio.js` or `settings.js`); Projects also loads `recent-projects.js`. The older `web/styles.css` and `web/product-shell.css` files are retained for compatibility but are not part of the current page shell.
 
 ## Installed desktop application
 
@@ -27,6 +27,8 @@ GitHub Pages is deliberately a static, backend-free demonstration. `scripts/buil
 - provides a fixed illustrative drawing and sample detections;
 - intercepts API calls instead of sending drawings to a server;
 - disables upload, OCR, training and export actions.
+
+The **STATIC DESKTOP PREVIEW** banner is the only user-facing explanation of the Pages backend limitation. It is placed at the top of each preview page, including generated Documentation and Architecture pages. Keep preview restrictions in the controls themselves; do not repeat “no backend”, “static preview” or disabled-feature explanations in dashboard cards, workspace panels or inline notes. The preview tests enforce the single-banner rule.
 
 A PR preview is built from the PR's `web/` and `docs/` files by the trusted Pages workflow. The build script itself is taken from `main` so untrusted PR Python code is not executed with the Pages deployment permissions. The preview is refreshed only after the `Desktop UI preview` workflow successfully builds and deploys the Pages artifact. Its PR link is under `/pr-preview/<number>/`.
 
