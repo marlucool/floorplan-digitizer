@@ -67,6 +67,12 @@ document.documentElement.dataset.planlinePreview = "true";
     message.textContent = "Same interface as the desktop app; no local backend is connected here. Sample detections only — uploads, OCR, training and exports are disabled.";
     banner.append(label, message);
     document.body.prepend(banner);
+    const syncPreviewOffset = () => {
+      document.documentElement.style.setProperty("--preview-banner-height", Math.ceil(banner.getBoundingClientRect().height) + "px");
+    };
+    syncPreviewOffset();
+    if ("ResizeObserver" in window) new ResizeObserver(syncPreviewOffset).observe(banner);
+    window.addEventListener("resize", syncPreviewOffset, {passive: true});
 
     const drawingPage = Boolean(document.querySelector("#fileInput"));
     if (!drawingPage) {
