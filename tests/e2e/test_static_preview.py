@@ -228,9 +228,8 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#currentVersion")).to_be_hidden()
                     expect(page.locator(".settings-runtime-preference")).to_be_hidden()
                     expect(page.locator(".top-meta")).to_be_hidden()
-                    expect(page.locator("#applicationSettings .settings-copy")).to_have_text(
-                        "Planline is a desktop-first workspace for reviewing floor plans and preparing 2D geometry."
-                    )
+                    expect(page.locator("#applicationSettings .settings-copy")).to_have_count(0)
+                    expect(page.locator("#applicationSettings .settings-meta-grid")).to_be_visible()
 
                     # Settings content, including release badges and update controls,
                     # must remain inside the viewport on narrow phones and tablets.
