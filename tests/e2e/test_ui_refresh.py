@@ -78,11 +78,13 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 expect(page.locator(".recent-projects-empty")).to_be_visible()
                 handoff = page.evaluate("""async () => {
                     const source = new File(["sample project payload"], "handoff.planline", {type: "application/json"});
-                    await window.PlanlineRecentProjects.queueFile(source);
-                    const restored = await window.PlanlineRecentProjects.takeQueuedFile();
-                    return {name: restored?.name, text: await restored?.text()};
+                    const handoffId = await window.PlanlineRecentProjects.queueFile(source);
+                    const restored = await window.PlanlineRecentProjects.takeQueuedFile(handoffId);
+                    return {handoffId, name: restored?.name, text: await restored?.text()};
                 }""")
-                assert handoff == {"name": "handoff.planline", "text": "sample project payload"}
+                assert handoff["handoffId"]
+                assert handoff["name"] == "handoff.planline"
+                assert handoff["text"] == "sample project payload"
                 expect(page.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Dashboard")).to_have_attribute("aria-current", "page")
 
                 background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
@@ -108,6 +110,43 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 assert abs(icon_alignment["width"] - icon_alignment["height"]) < 1
                 assert icon_alignment["horizontalOffset"] <= 1
                 assert icon_alignment["verticalOffset"] <= 1
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+
+def test_project_handoff_is_independent_of_session_storage_and_other_tabs() -> None:
+    with TemporaryDirectory(prefix="planline-handoff-storage-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page()
+                page.add_init_script("""Object.defineProperty(window, "sessionStorage", {
+                    configurable: true,
+                    get() { throw new Error("sessionStorage is blocked"); }
+                });""")
+                page.goto(url, wait_until="networkidle")
+                handoffs = page.evaluate("""async () => {
+                    const first = new File(["first project"], "first.planline", {type: "application/json"});
+                    const second = new File(["second project"], "second.planline", {type: "application/json"});
+                    const firstId = await window.PlanlineRecentProjects.queueFile(first);
+                    const secondId = await window.PlanlineRecentProjects.queueFile(second);
+                    const restoredSecond = await window.PlanlineRecentProjects.takeQueuedFile(secondId);
+                    const restoredFirst = await window.PlanlineRecentProjects.takeQueuedFile(firstId);
+                    return {
+                        firstId,
+                        secondId,
+                        first: {name: restoredFirst?.name, text: await restoredFirst?.text()},
+                        second: {name: restoredSecond?.name, text: await restoredSecond?.text()}
+                    };
+                }""")
+                assert handoffs["firstId"] != handoffs["secondId"]
+                assert handoffs["first"] == {"name": "first.planline", "text": "first project"}
+                assert handoffs["second"] == {"name": "second.planline", "text": "second project"}
                 browser.close()
         finally:
             server.terminate()
