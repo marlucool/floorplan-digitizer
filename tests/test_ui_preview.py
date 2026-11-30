@@ -104,7 +104,7 @@ def test_preview_navigation_uses_projects_as_the_home_and_keeps_tools_separate(t
         assert 'href="styles.css"' in page
         assert 'href="planline-ui.css"' in page
         assert 'src="theme.js" defer></script>' in page
-            assert "preview.js" in page
+        assert "preview.js" in page
         assert f'src="{app_script}" defer></script>' in page
         assert "Architecture</a>" not in page
 
@@ -142,11 +142,11 @@ def test_static_preview_discloses_disabled_operations_and_live_app_omits_preview
     assert ".planline-preview-banner" in stylesheet
     for page_name in ("index.html", "drawing.html", "ocr.html", "settings.html"):
         page = (output / page_name).read_text(encoding="utf-8")
-            assert "preview.js" in page
+        assert "preview.js" in page
     for page_name in ("architecture.html", "documentation/index.html",
                       "documentation/PLANLINE_ARCHITECTURE.md.html"):
         page = (output / page_name).read_text(encoding="utf-8")
-            assert "preview.js" in page
+        assert "preview.js" in page
 
     # The native app never loads the static preview shim or external font services.
     repository = Path(__file__).resolve().parents[1]
