@@ -47,7 +47,10 @@ def test_drawing_deep_links_route_to_the_next_available_step() -> None:
                 expect(page.locator("#notice b")).to_have_text("Import a drawing first")
                 expect(page.locator("#dropzone")).to_be_visible()
                 expect(page.locator("#dimensionTextReview")).to_be_hidden()
-                expect(page.locator("#geometryDetails")).to_be_hidden()
+                # Geometry remains inspectable, but actions stay disabled until analysis.
+                expect(page.locator("#analyzeButton")).to_be_disabled()
+                expect(page.locator("#drawWallTool")).to_be_disabled()
+                expect(page.locator("#exportDxf")).to_be_disabled()
             browser.close()
     finally:
         server.shutdown()
