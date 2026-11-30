@@ -135,6 +135,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page).to_have_url(url + "documentation/index.html")
                     expect(page.locator("h1").first).to_have_text("Documentation.")
                     assert page.locator(".documentation-file").count() > 10
+                    expect(page.locator("#documentationSearch")).to_be_enabled()
                     expect(page.locator('.documentation-file[href="PLANLINE_ARCHITECTURE.md.html"]')).to_be_visible()
                     expect(page.locator('.documentation-file[href="rysunek.png.html"]')).to_be_visible()
 
