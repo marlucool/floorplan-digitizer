@@ -581,6 +581,12 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
                             "node => parseFloat(getComputedStyle(node).marginLeft)"
                         ) == 248
                         assert page.locator("body").get_attribute("data-page") == "documentation"
+                        hub_search = page.locator("#documentationSearch")
+                        await hub_search.fill("no-such-document")
+                        expect(page.locator("#documentationEmptyState")).to_be_visible()
+                        await page.locator("#documentationSearchClear").click()
+                        expect(page.locator("#documentationEmptyState")).to_be_hidden()
+                        assert await hub_search.input_value() == ""
                     else:
                         assert page.locator(".architecture-shell").evaluate(
                             "node => parseFloat(getComputedStyle(node).marginLeft)"
