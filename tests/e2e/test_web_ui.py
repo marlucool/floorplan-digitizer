@@ -991,7 +991,7 @@ def test_drawing_keyboard_shortcuts_and_typing_guard() -> None:
                 }
                 document.addEventListener("keydown", event => {
                     window.planlineLastShortcutPrevented = event.defaultPrevented;
-                }, true);
+                });
             }""")
 
             page.keyboard.press("Control+o")
