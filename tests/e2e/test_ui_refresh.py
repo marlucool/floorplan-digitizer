@@ -110,9 +110,9 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 )
                 handoff = page.evaluate("""async () => {
                     const source = new File(["sample project payload"], "handoff.planline", {type: "application/json"});
-                    const handoffId = await window.PlanlineRecentProjects.queueFile(source);
-                    const restored = await window.PlanlineRecentProjects.takeQueuedFile(handoffId);
-                    return {handoffId, name: restored?.name, text: await restored?.text()};
+                    const handoffId = window.PlanlineRecentProjects.queueFile(source);
+                    const restored = window.PlanlineRecentProjects.takeQueuedFile(handoffId);
+                    return {handoffId, name: restored?.name, text: restored?.text()};
                 }""")
                 assert handoff["handoffId"]
                 assert handoff["name"] == "handoff.planline"
@@ -582,11 +582,11 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
                         ) == 248
                         assert page.locator("body").get_attribute("data-page") == "documentation"
                         hub_search = page.locator("#documentationSearch")
-                        await hub_search.fill("no-such-document")
+                        hub_search.fill("no-such-document")
                         expect(page.locator("#documentationEmptyState")).to_be_visible()
-                        await page.locator("#documentationSearchClear").click()
+                        page.locator("#documentationSearchClear").click()
                         expect(page.locator("#documentationEmptyState")).to_be_hidden()
-                        assert await hub_search.input_value() == ""
+                        assert hub_search.input_value() == ""
                     else:
                         assert page.locator(".architecture-shell").evaluate(
                             "node => parseFloat(getComputedStyle(node).marginLeft)"
@@ -627,17 +627,17 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
 
                 # The file index can be narrowed without losing the active reader or its section links.
                 search = page.locator("#documentationSidebarSearch")
-                await search.fill("desktop application")
+                search.fill("desktop application")
                 expect(page.locator("#documentationFileList .documentation-file:visible")).to_have_count(1)
-                await search.fill("no-such-document")
+                search.fill("no-such-document")
                 expect(page.locator("#documentationSidebarEmpty")).to_be_visible()
-                await search.fill("")
+                search.fill("")
                 expect(page.locator("#documentationSidebarEmpty")).to_be_hidden()
-                await search.evaluate("node => node.blur()")
-                await page.keyboard.press("/")
-                assert await search.evaluate("node => document.activeElement === node")
-                await page.keyboard.press("Escape")
-                assert await search.input_value() == ""
+                search.evaluate("node => node.blur()")
+                page.keyboard.press("/")
+                assert search.evaluate("node => document.activeElement === node")
+                page.keyboard.press("Escape")
+                assert search.input_value() == ""
 
                 # The article layout, local stylesheet and navigation remain intact on a phone.
                 page.set_viewport_size({"width": 390, "height": 844})
