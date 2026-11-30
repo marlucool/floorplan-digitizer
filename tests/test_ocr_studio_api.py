@@ -277,6 +277,16 @@ def test_review_recognition_returns_unverified_crop_predictions(monkeypatch) -> 
     fake_module = types.ModuleType("paddleocr")
     fake_module.TextRecognition = FakeTextRecognition
     monkeypatch.setitem(sys.modules, "paddleocr", fake_module)
+    monkeypatch.setitem(sys.modules, "torch", types.ModuleType("torch"))
+    imported: list[str] = []
+    original_import = builtins.__import__
+
+    def recording_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if name in {"torch", "paddleocr"}:
+            imported.append(name)
+        return original_import(name, globals, locals, fromlist, level)
+
+    monkeypatch.setattr(builtins, "__import__", recording_import)
 
     app = FastAPI()
     app.include_router(ocr_studio_api.router)
@@ -307,6 +317,7 @@ def test_review_recognition_returns_unverified_crop_predictions(monkeypatch) -> 
         files={"file": ("plan.png", _png(), "image/png")},
     )
     assert response.status_code == 200, response.text
+    assert imported[:2] == ["torch", "paddleocr"]
     payload = response.json()
     assert payload["predictions"] == [
         {"detection_id": "det-001", "text": "4,200 mm", "confidence": 0.93}
