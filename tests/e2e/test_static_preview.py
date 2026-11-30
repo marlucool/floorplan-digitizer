@@ -186,6 +186,9 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     )
                     expect(page.locator("footer")).not_to_contain_text("data stays in datasets/ocr")
                     expect(page.locator(".studio-upload small")).to_be_hidden()
+                    expect(page.locator(".studio-upload")).to_have_attribute("aria-disabled", "true")
+                    expect(page.locator(".studio-upload")).to_have_class(re.compile(r"is-preview-disabled"))
+                    expect(page.locator("#trainingReadiness")).to_be_hidden()
 
                     page.goto(url + "settings.html", wait_until="domcontentloaded")
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
