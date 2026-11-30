@@ -123,6 +123,8 @@ async function loadCurrentVersion() {
 }
 
 if (window.PLANLINE_PREVIEW === true) {
+  const topMeta = $(".top-meta");
+  if (topMeta) topMeta.hidden = true;
   $("#currentVersion").hidden = true;
   const runtimeStatus = $("#settingsRuntimeStatus");
   if (runtimeStatus) runtimeStatus.closest(".settings-runtime-preference").hidden = true;
