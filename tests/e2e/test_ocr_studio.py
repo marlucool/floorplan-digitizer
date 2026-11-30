@@ -88,6 +88,17 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
             assert not training.evaluate("(node) => node.open")
             page.locator('.studio-workflow a[href="#modelTraining"]').click()
             assert training.evaluate("(node) => node.open")
+            for control in (
+                "#ocrDependencyNote", "#prepareTrainingAssetsButton", "#modelVariant",
+                "#trainingEpochs", "#trainingBatch", "#trainButton",
+                "#benchmarkBaseButton", "#benchmarkTrainedButton",
+            ):
+                assert page.locator(control).is_visible(), f"Expanded training panel hid {control}."
+            training_height = training.evaluate("node => node.getBoundingClientRect().height")
+            content_height = training.locator(".training-content").evaluate("node => node.scrollHeight")
+            assert training_height >= content_height, (
+                f"Expanded OCR training content is clipped (panel={training_height}, content={content_height})."
+            )
             page.locator("#auditDatasetButton").click()
             page.wait_for_function("!document.querySelector('#qualityPanel').classList.contains('hidden')")
             assert "small dataset" in page.locator("#qualityWarnings").inner_text().lower()
