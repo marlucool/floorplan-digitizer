@@ -1,6 +1,6 @@
-/* Planline Studio — second visual direction.
-   Purpose-built drafting instrument, not a generic SaaS dashboard.
-   Loaded after the legacy interaction stylesheet; behavior and DOM hooks stay intact. */
+/* Legacy Planline Studio visual-direction experiment.
+   Active workspaces and generated documentation load web/planline-ui.css instead.
+   This file is not referenced by current entry points and must not be added as another style layer. */
 :root {
   --studio-bg:#111820;
   --studio-panel:#19232c;
