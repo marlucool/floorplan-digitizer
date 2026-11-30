@@ -1,5 +1,7 @@
 /* -------------------------------------------------------------------------
-   Planline design tokens — single source of truth for every workspace.
+   Legacy pre-consolidation Planline stylesheet.
+   Active workspaces and generated documentation use web/planline-ui.css.
+   This file is not loaded by current entry points; do not add new UI rules here.
    ------------------------------------------------------------------------- */
 :root{
   color-scheme:dark;
