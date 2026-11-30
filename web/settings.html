@@ -51,6 +51,25 @@
       </div>
     </section>
 
+    <section class="settings-card preferences-card" aria-labelledby="preferencesTitle">
+      <div class="settings-card-heading">
+        <div><p class="eyebrow">PREFERENCES</p><h2 id="preferencesTitle">Application preferences</h2></div>
+      </div>
+      <div class="settings-preferences-grid">
+        <label class="settings-preference">
+          <span><strong>Appearance</strong><small>Choose the workspace colour scheme. Dark is the default.</small></span>
+          <select id="appearancePreference" aria-label="Appearance">
+            <option value="dark">Dark</option>
+            <option value="light">Light</option>
+          </select>
+        </label>
+        <div class="settings-preference settings-runtime-preference">
+          <span><strong>Local services</strong><small>Live status from the Planline application.</small></span>
+          <span class="settings-runtime-status" id="settingsRuntimeStatus" role="status" aria-live="polite">Checking local services…</span>
+        </div>
+      </div>
+    </section>
+
     <section class="settings-card update-card" aria-labelledby="updatesTitle">
       <div class="settings-card-heading">
         <div><p class="eyebrow">MAINTENANCE</p><h2 id="updatesTitle">Updates</h2></div>
