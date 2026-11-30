@@ -4043,3 +4043,8 @@ body[data-page="ocr"] .studio-upload.is-preview-disabled {
   cursor: not-allowed;
   pointer-events: none;
 }
+
+/* No crop exists in the static OCR sample, so verification must not look confirmed. */
+body[data-page="ocr"] .verified-label.is-preview-disabled {
+  color: var(--app-muted) !important;
+}
