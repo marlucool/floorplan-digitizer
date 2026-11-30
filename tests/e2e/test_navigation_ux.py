@@ -303,8 +303,8 @@ def test_settings_update_checkbox_aligns_with_wrapped_label_text() -> None:
             server.server_close()
 
 
-def test_desktop_app_shell_uses_persistent_workspace_rail_on_every_page() -> None:
-    with TemporaryDirectory(prefix="planline-desktop-rail-") as temporary:
+def test_desktop_app_shell_uses_compact_gallery_navigation_on_every_page() -> None:
+    with TemporaryDirectory(prefix="planline-gallery-shell-") as temporary:
         site = build_preview(Path(temporary) / "site")
         server, base_url = _start_server(site)
         try:
@@ -320,39 +320,37 @@ def test_desktop_app_shell_uses_persistent_workspace_rail_on_every_page() -> Non
                     "/architecture/index.html",
                 ):
                     page.goto(f"{base_url}{path}", wait_until="networkidle")
-                    rail = page.locator(".topbar")
+                    header = page.locator(".topbar")
                     nav = page.get_by_role("navigation", name="Primary navigation")
                     main = page.locator("body[data-page] > main")
-                    expect(rail).to_be_visible()
+                    expect(header).to_be_visible()
                     expect(nav).to_be_visible()
                     expect(nav.get_by_role("link", name="Projects")).to_be_visible()
                     metrics = page.evaluate("""() => {
-                        const rail = document.querySelector('.topbar').getBoundingClientRect();
+                        const header = document.querySelector('.topbar').getBoundingClientRect();
                         const nav = document.querySelector('#primaryNavigation');
                         const main = document.querySelector('body[data-page] > main').getBoundingClientRect();
                         const style = getComputedStyle(nav);
                         return {
-                            railWidth: rail.width,
-                            railHeight: rail.height,
-                            railPosition: getComputedStyle(document.querySelector('.topbar')).position,
+                            headerHeight: header.height,
+                            headerPosition: getComputedStyle(document.querySelector('.topbar')).position,
                             navDirection: style.flexDirection,
                             mainLeft: main.left,
                             pageWidth: document.documentElement.scrollWidth,
                             viewportWidth: window.innerWidth
                         };
                     }""")
-                    assert abs(metrics["railWidth"] - 248) <= 1, (path, metrics)
-                    assert metrics["railHeight"] >= 959, (path, metrics)
-                    assert metrics["railPosition"] == "fixed", (path, metrics)
-                    assert metrics["navDirection"] == "column", (path, metrics)
-                    assert metrics["mainLeft"] >= 247, (path, metrics)
+                    assert 64 <= metrics["headerHeight"] <= 72, (path, metrics)
+                    assert metrics["headerPosition"] == "sticky", (path, metrics)
+                    assert metrics["navDirection"] == "row", (path, metrics)
+                    assert metrics["mainLeft"] <= 1, (path, metrics)
                     assert metrics["pageWidth"] <= metrics["viewportWidth"], (path, metrics)
                     output = Path("artifacts/ui-review")
                     output.mkdir(parents=True, exist_ok=True)
                     slug = path.strip("/").replace("/", "-").replace(".html", "") or "home"
-                    page.screenshot(path=str(output / f"rail-{slug}-dark.png"), full_page=True, animations="disabled")
+                    page.screenshot(path=str(output / f"gallery-{slug}-dark.png"), full_page=True, animations="disabled")
                     page.locator("#themeToggle").click()
-                    page.screenshot(path=str(output / f"rail-{slug}-light.png"), full_page=True, animations="disabled")
+                    page.screenshot(path=str(output / f"gallery-{slug}-light.png"), full_page=True, animations="disabled")
                     page.locator("#themeToggle").click()
                 browser.close()
         finally:
