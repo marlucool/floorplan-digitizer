@@ -3836,3 +3836,67 @@ body[data-page="settings"] .auto-check-row input { flex: none; margin-top: 2px; 
 
 /* Preserve native hidden-state semantics after custom control display rules. */
 body[data-page] [hidden] { display: none !important; }
+
+/* Mobile drawing flow: import, analyse, work on the canvas, then reach advanced tools. */
+@media (max-width: 760px) {
+  body[data-page="drawing"] .workspace {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  body[data-page="drawing"] .sidebar {
+    display: contents;
+  }
+  body[data-page="drawing"] .sidebar > .panel-heading {
+    order: 1;
+    padding: 13px 13px 7px;
+    margin: 0;
+    border: 0;
+  }
+  body[data-page="drawing"] .sidebar > .dropzone {
+    order: 2;
+    margin: 0 13px 9px;
+    min-height: 88px;
+    padding: 10px;
+  }
+  body[data-page="drawing"] .sidebar > .project-controls {
+    order: 3;
+    margin: 0 13px 9px;
+  }
+  body[data-page="drawing"] .sidebar > .file-card,
+  body[data-page="drawing"] .sidebar > .pdf-page-control {
+    order: 4;
+    margin: 0 13px 9px;
+  }
+  body[data-page="drawing"] .sidebar > #analyzeButton {
+    order: 5;
+    width: calc(100% - 26px);
+    margin: 0 13px 13px;
+  }
+  body[data-page="drawing"] .workspace > .drawing-panel {
+    order: 6;
+    width: 100%;
+    border-top: 1px solid var(--app-border);
+  }
+  body[data-page="drawing"] .sidebar > .advanced-options {
+    order: 7;
+    margin: 13px 13px 0;
+  }
+  body[data-page="drawing"] .sidebar > .advanced-workflow-tools {
+    order: 8;
+    margin: 9px 13px 0;
+  }
+  body[data-page="drawing"] .sidebar > .privacy-note {
+    order: 9;
+    margin: 10px 13px 0;
+  }
+  body[data-page="drawing"] .sidebar > .pipeline-details {
+    order: 10;
+    margin: 0 13px 13px;
+  }
+  body[data-page="drawing"] .drawing-toolbar {
+    position: sticky;
+    top: 62px;
+    z-index: 12;
+  }
+}
