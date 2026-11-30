@@ -174,7 +174,7 @@
       document.querySelector(".studio-upload small")?.setAttribute("hidden", "");
       const footer = document.querySelector("footer");
       const footerTitle = footer?.querySelector("span:first-child");
-      if (footerTitle) footerTitle.textContent = "PLANLINE · DIMENSION RECOGNITION WORKSPACE";
+      if (footerTitle) footerTitle.textContent = "PLANLINE · OCR STUDIO";
       const footerMeta = footer?.querySelector("span:last-child");
       const documentationLink = footerMeta?.querySelector("a");
       if (footerMeta && documentationLink) footerMeta.replaceChildren(documentationLink);
