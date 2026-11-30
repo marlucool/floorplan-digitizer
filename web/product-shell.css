@@ -262,3 +262,94 @@ body[data-page="ocr"] .training-content { border-top: 1px solid var(--app-border
 @media (max-width: 620px) {
   .settings-preferences-grid { grid-template-columns: 1fr; }
 }
+
+/* Drawing editor: a real drafting surface with a compact tool column. */
+body[data-page="drawing"] .workflow-guide { padding: 10px 12px; }
+body[data-page="drawing"] .workflow-step-number {
+  display: grid; place-items: center; width: 25px; height: 25px; flex: none;
+  border: 1px solid var(--app-border-strong); border-radius: 50%;
+  background: var(--app-panel-raised); color: var(--app-muted); font: 10px var(--font-body);
+}
+body[data-page="drawing"] .workflow-step.is-active .workflow-step-number {
+  border-color: var(--shell-accent); background: var(--shell-accent); color: #142017;
+}
+body[data-page="drawing"] .workflow-step-copy strong { color: var(--app-text); font-size: 11px; }
+body[data-page="drawing"] .workflow-step-copy small { color: var(--app-muted); font-size: 9px; }
+body[data-page="drawing"] .workflow-step-state { font-size: 9px; }
+body[data-page="drawing"] .sidebar { padding: 16px; }
+body[data-page="drawing"] .panel-heading { color: var(--app-muted); font-size: 9px; }
+body[data-page="drawing"] .dropzone {
+  min-height: 155px; border: 1px dashed var(--app-border-strong);
+  border-radius: 7px; background: var(--app-panel-raised); color: var(--app-text);
+}
+body[data-page="drawing"] .dropzone:hover, body[data-page="drawing"] .dropzone.dragover {
+  border-color: var(--shell-accent); background: var(--app-accent-soft);
+}
+body[data-page="drawing"] .dropzone strong { color: var(--app-text); }
+body[data-page="drawing"] .dropzone small { color: var(--app-muted); }
+body[data-page="drawing"] .project-controls small,
+body[data-page="drawing"] .advanced-options small { color: var(--app-muted); line-height: 1.55; }
+body[data-page="drawing"] .advanced-options,
+body[data-page="drawing"] .advanced-workflow-tools {
+  margin-top: 12px; border: 1px solid var(--app-border); border-radius: 7px;
+  background: var(--app-panel-soft);
+}
+body[data-page="drawing"] .advanced-options > summary,
+body[data-page="drawing"] .advanced-workflow-tools > summary {
+  min-height: 42px; padding: 12px; color: var(--app-text); font-size: 10px;
+}
+body[data-page="drawing"] .advanced-workflow-content { padding: 0 12px 13px; }
+body[data-page="drawing"] .canvas-wrap {
+  min-height: min(68vh, 760px); height: min(68vh, 760px); padding: 28px;
+  background-color: #111a14; background-size: 20px 20px;
+}
+body[data-page="drawing"] .empty-state { color: #9aac9d; }
+body[data-page="drawing"] .empty-state strong { color: #e0e9e1; font-size: 13px; }
+body[data-page="drawing"] .empty-state p { color: #9aac9d; font-size: 10px; }
+body[data-page="drawing"] .canvas-wrap img { max-height: calc(68vh - 56px); }
+body[data-page="drawing"] .drawing-toolbar { min-height: 62px; height: auto; gap: 15px; }
+body[data-page="drawing"] .drawing-toolbar strong { color: var(--app-text); font-size: 12px; }
+body[data-page="drawing"] .zoom-controls { display: flex; align-items: center; gap: 5px; }
+body[data-page="drawing"] .zoom-controls #zoomLevel { min-width: 42px; color: var(--app-muted); font: 10px var(--font-body); text-align: center; }
+body[data-page="drawing"] .view-tag, body[data-page="drawing"] .result-status {
+  border: 1px solid var(--app-border); border-radius: 4px; background: var(--app-panel-raised);
+  color: var(--app-muted); font-size: 8px;
+}
+body[data-page="drawing"] .results { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--app-border); }
+body[data-page="drawing"] .results-head { align-items: center; }
+body[data-page="drawing"] .review-toolbar {
+  display: flex; align-items: end; flex-wrap: wrap; gap: 10px;
+  margin: 14px 0; padding: 12px; border: 1px solid var(--app-border);
+  border-radius: 7px; background: var(--app-panel);
+}
+body[data-page="drawing"] .review-toolbar label { color: var(--app-muted); font-size: 9px; }
+body[data-page="drawing"] .review-toolbar select,
+body[data-page="drawing"] .review-toolbar input { min-height: 36px; }
+body[data-page="drawing"] .review-hint { flex: 1 1 180px; color: var(--app-muted); font-size: 9px; }
+body[data-page="drawing"] .detection-list {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 8px;
+}
+body[data-page="drawing"] .detection-list > * {
+  min-width: 0; border: 1px solid var(--app-border); border-radius: 6px; background: var(--app-panel);
+}
+body[data-page="drawing"] .selected-detection {
+  margin-top: 12px; padding: 15px; border: 1px solid var(--app-border-strong);
+  border-radius: 7px; background: var(--app-panel);
+}
+body[data-page="drawing"] .text-review,
+body[data-page="drawing"] .chain-checker { margin-top: 12px; border: 1px solid var(--app-border); border-radius: 7px; }
+body[data-page="drawing"] .text-review > summary,
+body[data-page="drawing"] .chain-checker > summary { padding: 15px; color: var(--app-text); }
+body[data-page="drawing"] .text-review[open],
+body[data-page="drawing"] .chain-checker[open] { background: var(--app-panel); }
+body[data-page="drawing"] .text-review > :not(summary),
+body[data-page="drawing"] .chain-checker > :not(summary) { margin-inline: 14px; }
+body[data-page="drawing"] .text-review .dimension-review-list,
+body[data-page="drawing"] .text-review .dimension-review-row { border-color: var(--app-border); }
+@media (max-width: 760px) {
+  body[data-page="drawing"] .canvas-wrap { min-height: 420px; height: 55vh; }
+  body[data-page="drawing"] .canvas-wrap img { max-height: calc(55vh - 56px); }
+  body[data-page="drawing"] .drawing-toolbar { align-items: flex-start; flex-direction: column; padding-block: 12px; }
+  body[data-page="drawing"] .toolbar-actions { width: 100%; flex-wrap: wrap; }
+  body[data-page="drawing"] .workflow-step { min-width: 0; }
+}
