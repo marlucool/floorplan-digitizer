@@ -1303,12 +1303,22 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea {
 .advanced-options[open] { padding:0 10px 10px; }
 .advanced-options[open]>summary { margin:0 -10px 8px;border-bottom:1px solid var(--app-border); }
 .advanced-options .confidence-control,.advanced-options .image-cleanup-panel { margin:10px 0; }
-.geometry-tools-details { border-top:1px solid var(--app-border);padding-top:8px; }
-.geometry-tools-details>summary { display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:42px;cursor:pointer;list-style:none;color:var(--app-accent);font-size:14px;font-weight:700; }
-.geometry-tools-details>summary::-webkit-details-marker { display:none; }
-.geometry-tools-details>summary::after { content:"+";font-size:18px; }
-.geometry-tools-details[open]>summary::after { content:"−"; }
-.geometry-tools-details>summary small { margin-left:auto;color:var(--muted);font-size:11px;font-weight:500; }
+.geometry-tools-details {
+  margin-top:14px;
+  padding-top:12px;
+  border-top:1px solid var(--app-border);
+}
+.geometry-tools-heading {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:6px 14px;
+  margin:0 0 12px;
+  color:var(--ink);
+}
+.geometry-tools-heading strong { font-size:14px;font-weight:750; }
+.geometry-tools-heading span { color:var(--muted);font-size:11px;line-height:1.45; }
 .pipeline-details { padding:0 12px 10px; }
 .pipeline-details>summary.section-gap { margin:0;padding:13px 0;min-height:44px;border:0; }
 .pipeline-details[open] .pipeline { margin-top:0; }
@@ -1597,7 +1607,6 @@ textarea:focus-visible,summary:focus-visible {
 .advanced-options[open] { padding:0 8px 8px; }
 .advanced-options[open]>summary { border-color:var(--app-border); }
 .geometry-tools-details { border-color:var(--app-border); }
-.geometry-tools-details>summary { color:var(--app-accent); }
 .confidence-control,.image-cleanup-panel,.calibration-panel,.geometry-panel {
   border-radius:5px;box-shadow:none;
 }
@@ -3072,7 +3081,6 @@ body[data-page="drawing"] .file-info small { color: var(--app-muted); font-size:
 body[data-page="drawing"] #analyzeButton { width: 100%; margin-top: 12px; }
 body[data-page="drawing"] details.advanced-options,
 body[data-page="drawing"] details.advanced-workflow-tools,
-body[data-page="drawing"] details.geometry-tools-details,
 body[data-page="drawing"] details.pipeline-details {
   margin-top: 11px;
   border: 1px solid var(--app-border);
@@ -3081,7 +3089,6 @@ body[data-page="drawing"] details.pipeline-details {
 }
 body[data-page="drawing"] .advanced-options > summary,
 body[data-page="drawing"] .advanced-workflow-tools > summary,
-body[data-page="drawing"] .geometry-tools-details > summary,
 body[data-page="drawing"] .pipeline-details > summary {
   display: flex;
   align-items: center;
@@ -3097,17 +3104,14 @@ body[data-page="drawing"] .pipeline-details > summary {
 }
 body[data-page="drawing"] .advanced-options > summary::-webkit-details-marker,
 body[data-page="drawing"] .advanced-workflow-tools > summary::-webkit-details-marker,
-body[data-page="drawing"] .geometry-tools-details > summary::-webkit-details-marker,
 body[data-page="drawing"] .pipeline-details > summary::-webkit-details-marker { display: none; }
 body[data-page="drawing"] .advanced-options > summary::after,
 body[data-page="drawing"] .advanced-workflow-tools > summary::after,
-body[data-page="drawing"] .geometry-tools-details > summary::after,
 body[data-page="drawing"] .pipeline-details > summary::after { content: "+"; color: var(--app-teal); font-size: 16px; font-weight: 500; }
 body[data-page="drawing"] details[open] > summary::after { content: "−"; }
 body[data-page="drawing"] .advanced-options > div,
 body[data-page="drawing"] .advanced-options > section,
 body[data-page="drawing"] .advanced-workflow-content,
-body[data-page="drawing"] .geometry-tools-details > *:not(summary),
 body[data-page="drawing"] .pipeline-details > .pipeline {
   margin-left: 10px;
   margin-right: 10px;
