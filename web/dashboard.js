@@ -5,12 +5,14 @@ async function refreshHealth() {
   const headerDot = $("#headerHealthDot");
   const label = $("#healthLabel");
   if (window.PLANLINE_PREVIEW === true) {
-    $("#healthTitle").textContent = "Static preview";
-    $("#healthDetails").textContent = "Backend services are disabled in this preview. Run Planline locally for live application health.";
+    $("#healthTitle").textContent = "Preview build";
+    $("#healthDetails").textContent = "";
+    $("#healthDetails").hidden = true;
     card.dataset.state = "preview";
     if (dot) dot.style.background = "var(--app-muted)";
-    if (headerDot) headerDot.style.background = "var(--app-muted)";
-    if (label) label.textContent = "Static UI preview";
+    if (headerDot) headerDot.hidden = true;
+    if (label) label.hidden = true;
+    $(".top-meta .divider")?.setAttribute("hidden", "");
     $("#refreshHealth").hidden = true;
     return;
   }
@@ -77,11 +79,7 @@ function renderRecentProjects() {
     open.textContent = "Locate file…";
     open.setAttribute("aria-label", "Locate " + project.fileName + " to reopen");
     open.addEventListener("click", () => {
-      if (window.PLANLINE_PREVIEW === true) {
-        const note = $("#recentProjectStatus");
-        if (note) note.textContent = "Opening project files is disabled in this static preview. Run Planline locally to open a saved project.";
-        return;
-      }
+      if (window.PLANLINE_PREVIEW === true) return;
       const input = $("#recentProjectInput");
       if (input) {
         input.value = "";
