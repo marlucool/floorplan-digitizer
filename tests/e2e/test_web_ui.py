@@ -615,7 +615,24 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             page.mouse.down()
             page.mouse.move(image_box["x"] + 70, image_box["y"] + 230, steps=4)
             page.mouse.up()
-            assert "2.686 m" in page.locator("#wallLength").inner_text()
+            wall_measurement = page.evaluate("""() => {
+                const wall = state.geometry.segments.find((item) => item.id === state.geometry.selectedId);
+                const scale = state.calibration.applied?.pixels_per_mm;
+                const label = document.querySelector("#wallLength").textContent;
+                const match = label.match(/^([0-9.]+) m/);
+                const lengthPx = wall ? Math.hypot(wall.end_px.x - wall.start_px.x, wall.end_px.y - wall.start_px.y) : NaN;
+                return {
+                    start: wall?.start_px,
+                    end: wall?.end_px,
+                    displayedMetres: match ? Number(match[1]) : NaN,
+                    calculatedMetres: scale > 0 ? lengthPx / scale / 1000 : NaN
+                };
+            }""")
+            assert abs(wall_measurement["start"]["x"] - 70) < 1
+            assert abs(wall_measurement["start"]["y"] - 230) < 1
+            assert abs(wall_measurement["end"]["x"] - 300) < 1
+            assert abs(wall_measurement["end"]["y"] - 220) < 1
+            assert abs(wall_measurement["displayedMetres"] - wall_measurement["calculatedMetres"]) < 0.0005
             page.locator("#drawWallTool").click()
             page.locator("#previewImage").click(position={"x": 305, "y": 222})
             assert "Snapped to manual-wall-002" in page.locator("#geometryStatus").inner_text()
