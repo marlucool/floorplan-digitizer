@@ -97,7 +97,7 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#f2f3f1")
                 page.wait_for_function("getComputedStyle(document.body).backgroundColor === 'rgb(242, 243, 241)'")
                 light_background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
-                assert light_background == "rgb(241, 240, 235)", f"Unexpected light theme background: {light_background}"
+                assert light_background == "rgb(242, 243, 241)", f"Unexpected light theme background: {light_background}"
                 expect(page.get_by_role("button", name="Switch to dark theme")).to_be_visible()
                 icon_alignment = page.locator("#themeToggle").evaluate("""button => {
                     const buttonBox = button.getBoundingClientRect();
@@ -152,7 +152,7 @@ def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
                 page.goto(url.rstrip("/") + "/settings.html", wait_until="networkidle")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Settings has horizontal overflow."
                 expect(page.get_by_role("heading", name="Settings")).to_be_visible()
-                expect(page.locator('link[rel="stylesheet"][href$="product-shell.css"]')).to_have_count(1)
+                expect(page.locator('link[rel="stylesheet"][href$="planline-ui.css"]')).to_have_count(1)
                 expect(page.locator("#appearancePreference")).to_be_visible()
                 expect(page.locator("#settingsRuntimeStatus")).to_be_visible()
 
