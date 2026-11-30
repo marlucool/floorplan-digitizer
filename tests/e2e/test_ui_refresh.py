@@ -412,7 +412,7 @@ def test_detection_review_stays_inside_the_drawing_workbench() -> None:
                     expect(page.locator(control)).to_be_visible()
 
                 network = page.locator("#dimensionNetworkDetails")
-                network.locator("summary").click()
+                network.locator(":scope > summary").click()
                 for control in ("#dimensionGraphNodes", "#dimensionGraphTolerance", "#addDimensionConstraint", "#solveDimensionNetwork"):
                     expect(page.locator(control)).to_be_visible()
 
