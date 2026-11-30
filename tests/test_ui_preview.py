@@ -138,13 +138,11 @@ def test_nested_pr_preview_contains_dashboard_and_drawing_entry_points(tmp_path:
 
 
 def test_trusted_pages_workflow_adapts_legacy_renderer_stylesheet_for_new_ui() -> None:
-    workflow = (
-        Path(__file__).resolve().parents[1]
-        / ".github"
-        / "workflows"
-        / "desktop-ui-preview.yml"
-    ).read_text(encoding="utf-8")
+    root = Path(__file__).resolve().parents[1]
+    workflow = (root / ".github" / "workflows" / "desktop-ui-preview.yml").read_text(encoding="utf-8")
+    audit = (root / "scripts" / "audit_preview_stylesheets.py").read_text(encoding="utf-8")
     assert 'if [[ -s "$tmp/web/planline-ui.css" ]]; then' in workflow
     assert "sed -i 's/styles[.]css/planline-ui.css/g'" in workflow
-    assert "Verified stylesheet links on" in workflow
-    assert 'root.rglob("*.html")' in workflow
+    assert 'python scripts/audit_preview_stylesheets.py "$destination"' in workflow
+    assert "Verified stylesheet links on" in audit
+    assert 'root.rglob("*.html")' in audit
