@@ -11,7 +11,7 @@ Planline has **one browser UI source**, served in two runtime environments. The 
 | OCR Studio | `web/ocr.html` | `/ocr` | `ocr.html` |
 | Settings | `web/settings.html` | `/settings` | `settings.html` |
 
-Current workspace pages and generated documentation share `web/planline-ui.css` and `web/theme.js`. Each workspace loads its own application script (`dashboard.js`, `app.js`, `ocr-studio.js` or `settings.js`); Projects also loads `recent-projects.js`. The older `web/styles.css` and `web/product-shell.css` files are retained for compatibility but are not part of the current page shell.
+Current workspace pages and generated documentation share `web/planline-ui.css` and `web/theme.js`. Each workspace loads its own application script (`dashboard.js`, `app.js`, `ocr-studio.js` or `settings.js`); Projects also loads `recent-projects.js`. The older `web/styles.css`, `web/product-shell.css` and `web/planline-studio.css` files are legacy experiments retained in the repository, not part of the current page shell, and must not be loaded by active entry points.
 
 ## Installed desktop application
 
