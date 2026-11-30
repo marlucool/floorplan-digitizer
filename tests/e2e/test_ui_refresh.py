@@ -627,8 +627,10 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
                 expect(page.locator("#documentationSidebarEmpty")).to_be_visible()
                 await search.fill("")
                 expect(page.locator("#documentationSidebarEmpty")).to_be_hidden()
-                await page.locator(".documentation-toc a").first.click()
-                assert page.evaluate("document.activeElement === document.body") is False or True
+                await page.keyboard.press("/")
+                assert await search.evaluate("node => document.activeElement === node")
+                await page.keyboard.press("Escape")
+                assert await search.input_value() == ""
 
                 # The article layout, local stylesheet and navigation remain intact on a phone.
                 page.set_viewport_size({"width": 390, "height": 844})
