@@ -182,6 +182,7 @@ def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
                 }""")
                 assert 16 <= ocr_top_gap <= 36, f"OCR Studio has excessive mobile top spacing: {ocr_top_gap}px"
                 _capture_ui_review(page, "ocr-mobile.png")
+                _capture_ui_review(page, "ocr-mobile-full.png", full_page=True)
 
                 page.goto(url.rstrip("/") + "/settings.html", wait_until="networkidle")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Settings has horizontal overflow."
