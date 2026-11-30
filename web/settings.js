@@ -128,6 +128,8 @@ if (window.PLANLINE_PREVIEW === true) {
   if (runtimeStatus) runtimeStatus.closest(".settings-runtime-preference").hidden = true;
   $("#updateStatus").hidden = true;
   $("#updateIndicator").hidden = true;
+  const aboutCopy = $("#applicationSettings .settings-copy");
+  if (aboutCopy) aboutCopy.textContent = "Planline is a desktop-first workspace for reviewing floor plans and preparing 2D geometry.";
   $("#checkUpdates").disabled = true;
   $("#installUpdate").hidden = true;
 } else {
