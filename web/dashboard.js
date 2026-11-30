@@ -15,13 +15,7 @@ async function refreshHealth() {
 
     // Keep the demo copy accurate without repeating the banner's backend notice.
     const heroCopy = $(".projects-heading > div > p:last-child");
-    if (heroCopy) heroCopy.textContent = "Explore the sample floor plan and review workflow.";
-    const recentsNote = $(".dashboard-recents-note");
-    if (recentsNote) recentsNote.textContent = "Recently opened drawings appear here.";
-    const ocrToolDescription = $('.dashboard-tool-link[href*="ocr"] small');
-    if (ocrToolDescription) ocrToolDescription.textContent = "Optional: explore dataset annotation and dimension-recognition training.";
-    const settingsToolDescription = $('.dashboard-tool-link[href*="settings"] small');
-    if (settingsToolDescription) settingsToolDescription.textContent = "Appearance and update preferences.";
+    if (heroCopy) heroCopy.textContent = "Sample floor plan.";
     return;
   }
   $("#healthTitle").textContent = "Connecting to local API";
@@ -64,9 +58,7 @@ function renderRecentProjects() {
   if (!recent.length) {
     const empty = document.createElement("p");
     empty.className = "recent-projects-empty";
-    empty.textContent = window.PLANLINE_PREVIEW === true
-      ? "Try New drawing to explore the sample floor plan."
-      : "No recent files yet. Start a drawing or open an existing .planline project.";
+    empty.textContent = "No recent files yet.";
     list.append(empty);
     return;
   }
