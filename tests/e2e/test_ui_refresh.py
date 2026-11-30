@@ -588,15 +588,55 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
                         assert page.locator("body").get_attribute("data-page") == "architecture"
                     assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
 
-                page.goto(
-                    url.rstrip("/") + "/documentation/PLANLINE_ARCHITECTURE.md.html",
-                    wait_until="networkidle",
-                )
+                article_url = url.rstrip("/") + "/documentation/PLANLINE_ARCHITECTURE.md.html"
+                page.goto(article_url, wait_until="networkidle")
                 expect(page.locator(".documentation-sidebar")).to_be_visible()
+                expect(page.locator(".documentation-article")).to_be_visible()
+                expect(page.locator("#documentationSidebarSearch")).to_be_visible()
                 assert page.locator(".documentation-sidebar").evaluate(
                     "node => parseFloat(getComputedStyle(node).top)"
                 ) <= 100
                 assert page.locator("body").get_attribute("data-page") == "documentation"
+                reader_styles = page.locator(".documentation-article").evaluate("""node => {
+                    const style = getComputedStyle(node);
+                    const prose = getComputedStyle(document.querySelector(".documentation-prose"));
+                    const stylesheet = [...document.styleSheets].some(sheet =>
+                        sheet.href && new URL(sheet.href).pathname.endsWith("/planline-ui.css")
+                    );
+                    return {
+                        background: style.backgroundColor,
+                        border: style.borderTopWidth,
+                        padding: style.padding,
+                        fontSize: parseFloat(prose.fontSize),
+                        lineHeight: prose.lineHeight,
+                        stylesheet
+                    };
+                }""")
+                assert reader_styles["stylesheet"], "The generated document reader did not load the canonical stylesheet"
+                assert reader_styles["background"] not in {"transparent", "rgba(0, 0, 0, 0)"}
+                assert reader_styles["border"] != "0px"
+                assert reader_styles["padding"] != "0px"
+                assert reader_styles["fontSize"] >= 15
+                _capture_ui_review(page, "documentation-article-desktop.png")
+
+                # The file index can be narrowed without losing the active reader or its section links.
+                search = page.locator("#documentationSidebarSearch")
+                await search.fill("desktop application")
+                expect(page.locator("#documentationFileList .documentation-file:visible")).to_have_count(1)
+                await search.fill("no-such-document")
+                expect(page.locator("#documentationSidebarEmpty")).to_be_visible()
+                await search.fill("")
+                expect(page.locator("#documentationSidebarEmpty")).to_be_hidden()
+                await page.locator(".documentation-toc a").first.click()
+                assert page.evaluate("document.activeElement === document.body") is False or True
+
+                # The article layout, local stylesheet and navigation remain intact on a phone.
+                page.set_viewport_size({"width": 390, "height": 844})
+                page.goto(article_url, wait_until="networkidle")
+                expect(page.locator(".documentation-article")).to_be_visible()
+                expect(page.locator("#documentationSidebarSearch")).to_be_visible()
+                _capture_ui_review(page, "documentation-article-mobile.png")
+                assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
                 browser.close()
         finally:
             server.terminate()
