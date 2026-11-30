@@ -184,6 +184,12 @@ def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
                 _capture_ui_review(page, "ocr-mobile.png")
                 _capture_ui_review(page, "ocr-mobile-full.png", full_page=True)
 
+                page.set_viewport_size({"width": 1440, "height": 1000})
+                page.goto(url.rstrip("/") + "/ocr.html", wait_until="networkidle")
+                assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth"), "OCR Studio has horizontal overflow on desktop."
+                _capture_ui_review(page, "ocr-desktop-full.png", full_page=True)
+
+                page.set_viewport_size({"width": 390, "height": 844})
                 page.goto(url.rstrip("/") + "/settings.html", wait_until="networkidle")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Settings has horizontal overflow."
                 expect(page.get_by_role("heading", name="Settings")).to_be_visible()
