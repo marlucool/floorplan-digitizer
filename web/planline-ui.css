@@ -3024,10 +3024,15 @@ body[data-page="drawing"] .workspace {
   display: grid;
   grid-template-columns: minmax(250px, 285px) minmax(0, 1fr);
   min-height: 0;
+  align-items: start;
   border: 1px solid var(--app-border);
   border-radius: 9px;
   background: var(--app-panel);
   overflow: visible;
+}
+body[data-page="drawing"] .drawing-panel {
+  align-self: start;
+  min-width: 0;
 }
 body[data-page="drawing"] .sidebar {
   position: static;
