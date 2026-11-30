@@ -2045,7 +2045,13 @@ footer a{color:var(--app-accent)}
 .documentation-page .documentation-prose a{color:var(--app-accent-strong)}
 .documentation-page .documentation-prose pre,.documentation-page .documentation-prose table{max-width:100%}
 .documentation-page .documentation-prose pre{overflow:auto}
-.documentation-page .documentation-prose table{display:block;overflow-x:auto}
+.documentation-page .documentation-prose table{
+  display:table;width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;
+  overflow-wrap:anywhere
+}
+.documentation-page .documentation-prose th,.documentation-page .documentation-prose td{
+  min-width:0;overflow-wrap:anywhere;word-break:normal
+}
 .documentation-page .documentation-prose img,.documentation-page .documentation-image img{max-width:100%;height:auto}
 .documentation-page .documentation-file,.documentation-page .documentation-group,
 .documentation-page .documentation-toc,.documentation-page .documentation-file-name{min-width:0}
@@ -2065,6 +2071,9 @@ body{overflow-x:clip}
   .topbar .top-links{order:3;width:100%;margin:0;justify-content:flex-start;flex-wrap:wrap}
 }
 @media (max-width:760px){
+  body.documentation-page[data-page] .topbar,body.architecture-page[data-page] .topbar{
+    width:calc(100% - 20px);margin:8px 10px 0
+  }
   .documentation-page .topbar,.architecture-page .topbar{
     width:calc(100% - 20px);margin:8px 10px 0;padding:7px 8px 7px 14px;
     border:1px solid var(--app-border);border-radius:999px
