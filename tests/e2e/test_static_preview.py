@@ -72,7 +72,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     )
                     page.add_init_script("localStorage.setItem('planline-theme', 'light');")
                     page.goto(url, wait_until="domcontentloaded")
-                    expect(page.locator("h1").first).to_contain_text("Turn a scanned plan")
+                    expect(page.locator("h1").first).to_contain_text("Your drawings.")
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                     theme_toggle = page.locator("#themeToggle")
                     expect(theme_toggle).to_be_visible()
@@ -84,12 +84,12 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#healthDetails")).to_contain_text("Backend services are disabled")
                     expect(page.locator("#healthDot")).to_be_visible()
                     expect(page.locator("#healthLabel")).to_have_text("Static UI preview")
-                    expect(page.locator(".health-mark")).to_have_css("color", "rgb(120, 136, 145)")
+                    expect(page.locator(".health-mark")).to_have_css("background-color", "rgb(168, 181, 186)")
                     expect(page.locator("#refreshHealth")).to_be_hidden()
-                    expect(page.locator('.workspace-card.drawing-card[href="drawing.html"]')).to_be_visible()
-                    expect(page.locator('.utility-link[href="ocr.html"]')).to_be_visible()
-                    expect(page.locator('.utility-link[href="settings.html"]')).to_be_visible()
-                    expect(page.locator('.utility-link[href="documentation/index.html"]')).to_be_visible()
+                    expect(page.locator('.projects-actions a.primary-button[href="drawing.html"]')).to_be_visible()
+                    expect(page.locator('.dashboard-tool-link[href="ocr.html"]')).to_be_visible()
+                    expect(page.locator('.dashboard-tool-link[href="settings.html"]')).to_be_visible()
+                    expect(page.locator('.dashboard-tool-link[href="documentation/index.html"]')).to_be_visible()
                     expect(page.locator('.top-links a[href="drawing.html"]')).to_be_visible()
 
                     page.goto(url + "drawing.html", wait_until="domcontentloaded")
@@ -153,7 +153,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     page.locator(".nav-menu-toggle").click()
                     expect(page.locator("#primaryNavigation")).to_be_visible()
                     expect(page.locator('#primaryNavigation a[aria-current="page"]')).to_have_text("Documentation")
-                    expect(page.locator('#primaryNavigation a[href="../architecture.html"]')).to_be_visible()
+                    expect(page.locator('#primaryNavigation a[href="../architecture.html"]')).to_have_count(0)
                     overflow = page.evaluate("""() => {
                         const width = window.innerWidth;
                         return [...document.querySelectorAll("body *")].map((element) => {
@@ -204,21 +204,24 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     )
 
 
-                    # Follow the relative Architecture link from a nested documentation page.
-                    page.locator(".nav-menu-toggle").click()
-                    expect(page.locator("#primaryNavigation")).to_be_visible()
-                    page.locator('#primaryNavigation a[href="../architecture.html"]').click()
+                    # Reach the engineering reference through Documentation, not the workspace navigation.
+                    page.locator(".documentation-back").click()
+                    expect(page).to_have_url(url + "documentation/index.html")
+                    architecture_entry = page.locator('.documentation-footer a[href="../architecture.html"]')
+                    expect(architecture_entry).to_be_visible()
+                    architecture_entry.click()
                     expect(page).to_have_url(url + "architecture.html")
                     expect(page.locator(".architecture-prose")).to_be_visible()
 
-                    # The Architecture workspace must link back into the project documentation.
+                    # The engineering reference links back to Documentation, not a separate nav tab.
                     page.set_viewport_size({"width": 390, "height": 844})
                     expect(page.locator(".nav-menu-toggle")).to_be_visible()
                     expect(page.locator("#primaryNavigation")).to_be_hidden()
                     page.locator(".nav-menu-toggle").click()
                     expect(page.locator("#primaryNavigation")).to_be_visible()
-                    expect(page.locator('#primaryNavigation a[aria-current="page"]')).to_have_text("Architecture")
+                    expect(page.locator('#primaryNavigation a[aria-current="page"]')).to_have_text("Documentation")
                     expect(page.locator('#primaryNavigation a[href="documentation/index.html"]')).to_be_visible()
+                    expect(page.locator('#primaryNavigation a[href="architecture.html"]')).to_have_count(0)
                     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Architecture overflows at 390px"
                     page.locator('#primaryNavigation a[href="documentation/index.html"]').click()
                     expect(page).to_have_url(url + "documentation/index.html")
