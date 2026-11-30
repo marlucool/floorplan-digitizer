@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import socket
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import subprocess
 import sys
 import time
@@ -143,3 +145,38 @@ def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
         finally:
             server.terminate()
             server.wait(timeout=5)
+
+
+
+def test_settings_preferences_are_wired_to_shared_theme_and_runtime_status() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(web_dir)))
+    thread = __import__("threading").Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.route("**/api/health", lambda route: route.fulfill(json={
+                "status": "ok", "version": "0.2.0", "detector_weights_present": True,
+                "ocr_available": True,
+            }))
+            page.route("**/api/updates/check", lambda route: route.fulfill(json={
+                "status": "no_release", "current_version": "0.2.0",
+                "message": "No stable release is published yet.",
+            }))
+            page.goto(f"http://127.0.0.1:{server.server_port}/settings.html", wait_until="networkidle")
+            preference = page.locator("#appearancePreference")
+            expect(preference).to_be_visible()
+            expect(preference).to_have_value("dark")
+            expect(page.locator("#settingsRuntimeStatus")).to_contain_text("Online")
+            preference.select_option("light")
+            expect(page.locator("html")).to_have_attribute("data-theme", "light")
+            expect(page.locator("#themeToggle")).to_have_attribute("aria-label", "Switch to dark theme")
+            page.locator("#themeToggle").click()
+            expect(preference).to_have_value("dark")
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
