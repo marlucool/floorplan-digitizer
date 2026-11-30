@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import socket
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
