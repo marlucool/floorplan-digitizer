@@ -435,7 +435,8 @@ body.documentation-page .documentation-prose { color:var(--studio-muted)!importa
 body.documentation-page .documentation-prose h2,
 body.documentation-page .documentation-prose h3 { color:var(--studio-text)!important; }
 body.documentation-page .documentation-prose pre { max-width:100%;overflow-x:auto;white-space:pre; }
-body.documentation-page .documentation-prose table { display:block;max-width:100%;overflow-x:auto; }
+body.documentation-page .documentation-prose table { display:table;width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;overflow-wrap:anywhere; }
+body.documentation-page .documentation-prose th,body.documentation-page .documentation-prose td { min-width:0;overflow-wrap:anywhere;word-break:normal; }
 body.documentation-page .documentation-prose img { max-width:100%;height:auto; }
 body.architecture-page .architecture-shell {
   width:calc(100% - 248px)!important;max-width:1500px!important;
