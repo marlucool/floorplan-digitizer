@@ -6,6 +6,9 @@ import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from scripts.build_ui_preview import build_preview
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -116,3 +119,109 @@ def test_mobile_navigation_menu_is_keyboard_dismissible() -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+
+def test_ocr_mobile_layout_keeps_heading_left_and_empty_canvas_compact() -> None:
+    with TemporaryDirectory(prefix="planline-ocr-mobile-ux-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                page.goto(f"{base_url}/ocr.html", wait_until="networkidle")
+                hero = page.locator(".studio-hero")
+                heading = page.locator(".studio-hero h1")
+                expect(heading).to_be_visible()
+                alignment = page.evaluate("""() => {
+                    const hero = document.querySelector('.studio-hero').getBoundingClientRect();
+                    const heading = document.querySelector('.studio-hero h1').getBoundingClientRect();
+                    return { offset: heading.left - hero.left };
+                }""")
+                assert abs(alignment["offset"]) <= 2, alignment
+
+                empty_canvas = page.locator("#cropCanvasEmpty")
+                expect(empty_canvas).to_be_visible()
+                canvas_height = page.locator("#cropCanvasWrap").evaluate("(node) => node.getBoundingClientRect().height")
+                assert 120 <= canvas_height <= 190, canvas_height
+                colors = page.evaluate("""() => ({
+                    background: getComputedStyle(document.querySelector('#cropCanvasWrap')).backgroundColor,
+                    heading: getComputedStyle(document.querySelector('#cropCanvasEmpty strong')).color,
+                    text: getComputedStyle(document.querySelector('#cropCanvasEmpty span')).color
+                })""")
+                assert colors["background"] != "rgb(229, 226, 217)", colors
+                assert colors["heading"] == page.evaluate(
+                    "getComputedStyle(document.documentElement).getPropertyValue('--app-text').trim()"
+                ) or colors["heading"] != "rgb(52, 69, 74)", colors
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+def test_settings_mobile_section_navigation_displays_every_destination() -> None:
+    with TemporaryDirectory(prefix="planline-settings-mobile-ux-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                page.goto(f"{base_url}/settings.html", wait_until="networkidle")
+                nav = page.locator(".settings-nav")
+                links = nav.locator("a")
+                expect(links).to_have_count(4)
+                expect(nav.get_by_role("link", name="Workspaces")).to_be_visible()
+                metrics = nav.evaluate("""node => {
+                    const bounds = node.getBoundingClientRect();
+                    const links = [...node.querySelectorAll('a')].map(link => {
+                        const rect = link.getBoundingClientRect();
+                        return {left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom};
+                    });
+                    return {
+                        clientWidth: node.clientWidth,
+                        scrollWidth: node.scrollWidth,
+                        bounds: {left: bounds.left, right: bounds.right},
+                        links
+                    };
+                }""")
+                assert metrics["scrollWidth"] <= metrics["clientWidth"], metrics
+                assert all(
+                    item["left"] >= metrics["bounds"]["left"] - 1
+                    and item["right"] <= metrics["bounds"]["right"] + 1
+                    for item in metrics["links"]
+                ), metrics
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+def test_drawing_source_heading_separates_state_from_label_on_mobile() -> None:
+    with TemporaryDirectory(prefix="planline-source-heading-mobile-ux-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 390, "height": 844})
+                page.goto(f"{base_url}/drawing.html", wait_until="networkidle")
+                heading = page.locator("#sourceDrawing > .panel-heading")
+                expect(heading).to_be_visible()
+                geometry = heading.evaluate("""node => {
+                    const label = node.children[0].getBoundingClientRect();
+                    const state = node.children[1].getBoundingClientRect();
+                    return {
+                        display: getComputedStyle(node).display,
+                        gap: state.left - label.right,
+                        label: label.toJSON(),
+                        state: state.toJSON()
+                    };
+                }""")
+                assert geometry["display"] == "flex", geometry
+                assert geometry["gap"] >= 8, geometry
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()

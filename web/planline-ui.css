@@ -4510,3 +4510,43 @@ body.documentation-page[data-page] .documentation-article {
   padding-top: 0;
   border-top: 0;
 }
+
+
+/* Focused small-screen corrections for real OCR editing and settings navigation. */
+body[data-page="ocr"] .studio-hero { align-items: flex-start; }
+body[data-page="ocr"] .crop-canvas-wrap {
+  background: var(--app-panel-soft);
+  background-image: none;
+}
+body[data-page="ocr"] .crop-canvas-empty strong { color: var(--app-text); }
+body[data-page="ocr"] .crop-canvas-empty span { color: var(--app-muted); }
+body[data-page="ocr"] .crop-canvas-wrap:has(> .crop-canvas-empty:not(.hidden)) {
+  height: auto;
+  min-height: 148px;
+  max-height: none;
+}
+body[data-page="drawing"] .panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+body[data-page="drawing"] .panel-heading .step-state { flex: none; }
+
+@media (max-width: 520px) {
+  body[data-page="ocr"] .studio-hero { align-items: flex-start; }
+  body[data-page="ocr"] .crop-canvas-wrap:has(> .crop-canvas-empty:not(.hidden)) {
+    min-height: 136px;
+  }
+  body[data-page="settings"] .settings-nav {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  body[data-page="settings"] .settings-nav a {
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+    min-width: 0;
+    white-space: nowrap;
+  }
+}
