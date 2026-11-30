@@ -147,7 +147,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                         "Try New drawing to explore the sample floor plan."
                     )
                     expect(page.locator('.dashboard-tool-link[href="ocr.html"] small')).to_have_text(
-                        "Dataset annotation and optional model training."
+                        "Optional: explore dataset annotation and dimension-recognition training."
                     )
                     expect(page.locator('.dashboard-tool-link[href="settings.html"] small')).to_have_text(
                         "Appearance and update preferences."
