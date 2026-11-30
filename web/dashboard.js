@@ -50,7 +50,7 @@ function renderRecentProjects() {
   if (!recent.length) {
     const empty = document.createElement("p");
     empty.className = "recent-projects-empty";
-    empty.textContent = "No recent projects yet. Save or open a .planline project in the Drawing workspace.";
+    empty.textContent = "No recent files yet. Start a drawing or open an existing .planline project.";
     list.append(empty);
     return;
   }
@@ -90,6 +90,19 @@ function renderRecentProjects() {
 }
 
 const recentInput = $("#recentProjectInput");
+const openProjectButton = $("#dashboardOpenProject");
+if (openProjectButton) {
+  if (window.PLANLINE_PREVIEW === true) {
+    openProjectButton.disabled = true;
+    openProjectButton.title = "Open project files in the installed desktop application.";
+  } else {
+    openProjectButton.addEventListener("click", () => {
+      if (!recentInput) return;
+      recentInput.value = "";
+      recentInput.click();
+    });
+  }
+}
 recentInput?.addEventListener("change", async () => {
   const file = recentInput.files?.[0];
   if (!file) return;
