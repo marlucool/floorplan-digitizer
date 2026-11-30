@@ -157,7 +157,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                     expect(page.locator("#resultStatus")).to_have_text("DETECTION COMPLETE", timeout=15000)
                     expect(page.locator("#dimensionTextReview")).to_be_visible()
-                    expect(page.locator(".limitations")).to_have_attribute("open", null)
+                    expect(page.locator(".limitations")).not_to_have_attribute("open", "")
                     expect(page.locator("#dimensionTextReview")).to_have_attribute("open", "")
                     expect(page.locator(".dimension-text-empty strong")).to_have_text(
                         "No reviewable dimension-text crops were returned."
