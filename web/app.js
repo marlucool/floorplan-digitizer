@@ -4726,6 +4726,13 @@ $("#removeFile").addEventListener("click", () => {
   showNotice("Awaiting a drawing", "Once analysed, candidate regions will be listed here. Detector confidence is not OCR confidence.");
 });
 const dropzone = $("#dropzone");
+dropzone.addEventListener("keydown", (event) => {
+  if (PREVIEW_MODE || dropzone.getAttribute("aria-disabled") === "true") return;
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    $("#fileInput").click();
+  }
+});
 ["dragenter", "dragover"].forEach((name) => dropzone.addEventListener(name, (event) => {
   event.preventDefault(); dropzone.classList.add("dragover");
 }));
