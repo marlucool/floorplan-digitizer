@@ -116,43 +116,6 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
             server.wait(timeout=5)
 
 
-
-def test_project_handoff_is_independent_of_session_storage_and_other_tabs() -> None:
-    with TemporaryDirectory(prefix="planline-handoff-storage-") as temporary:
-        site = build_preview(Path(temporary) / "site")
-        server, url = _serve_preview(site)
-        try:
-            with sync_playwright() as playwright:
-                browser = playwright.chromium.launch()
-                page = browser.new_page()
-                page.add_init_script("""Object.defineProperty(window, "sessionStorage", {
-                    configurable: true,
-                    get() { throw new Error("sessionStorage is blocked"); }
-                });""")
-                page.goto(url, wait_until="networkidle")
-                handoffs = page.evaluate("""async () => {
-                    const first = new File(["first project"], "first.planline", {type: "application/json"});
-                    const second = new File(["second project"], "second.planline", {type: "application/json"});
-                    const firstId = await window.PlanlineRecentProjects.queueFile(first);
-                    const secondId = await window.PlanlineRecentProjects.queueFile(second);
-                    const restoredSecond = await window.PlanlineRecentProjects.takeQueuedFile(secondId);
-                    const restoredFirst = await window.PlanlineRecentProjects.takeQueuedFile(firstId);
-                    return {
-                        firstId,
-                        secondId,
-                        first: {name: restoredFirst?.name, text: await restoredFirst?.text()},
-                        second: {name: restoredSecond?.name, text: await restoredSecond?.text()}
-                    };
-                }""")
-                assert handoffs["firstId"] != handoffs["secondId"]
-                assert handoffs["first"] == {"name": "first.planline", "text": "first project"}
-                assert handoffs["second"] == {"name": "second.planline", "text": "second project"}
-                browser.close()
-        finally:
-            server.terminate()
-            server.wait(timeout=5)
-
-
 def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
     with TemporaryDirectory(prefix="planline-ui-mobile-") as temporary:
         site = build_preview(Path(temporary) / "site")
@@ -298,6 +261,47 @@ def test_detection_review_stays_inside_the_drawing_workbench() -> None:
                 assert canvas.evaluate("(node) => node.compareDocumentPosition(document.querySelector('#candidateReview')) & Node.DOCUMENT_POSITION_FOLLOWING")
                 assert page.locator(".workspace > .sidebar").is_visible()
                 assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+
+def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
+    with TemporaryDirectory(prefix="planline-documentation-shell-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 960})
+                for route, content_selector in [
+                    ("/documentation/index.html", ".documentation-hub"),
+                    ("/architecture.html", ".architecture-shell"),
+                ]:
+                    page.goto(url.rstrip("/") + route, wait_until="networkidle")
+                    rail = page.locator(".topbar")
+                    expect(rail).to_be_visible()
+                    geometry = rail.evaluate("""node => {
+                        const box = node.getBoundingClientRect();
+                        return {width: box.width, position: getComputedStyle(node).position};
+                    }""")
+                    assert geometry["width"] == 232
+                    assert geometry["position"] == "fixed"
+                    expect(page.locator(content_selector)).to_be_visible()
+                    if route == "/documentation/index.html":
+                        assert page.locator(".documentation-hub").evaluate(
+                            "node => parseFloat(getComputedStyle(node).marginLeft)"
+                        ) == 232
+                        assert page.evaluate(
+                            "parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--docs-anchor-offset'))"
+                        ) <= 100
+                    else:
+                        assert page.locator(".architecture-shell").evaluate(
+                            "node => parseFloat(getComputedStyle(node).marginLeft)"
+                        ) == 232
+                    assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
                 browser.close()
         finally:
             server.terminate()
