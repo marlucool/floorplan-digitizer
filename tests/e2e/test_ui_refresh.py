@@ -292,6 +292,9 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
                         assert page.locator(".documentation-hub").evaluate(
                             "node => parseFloat(getComputedStyle(node).marginLeft)"
                         ) == 232
+                        assert page.evaluate(
+                            "parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--docs-anchor-offset'))"
+                        ) <= 100
                     else:
                         assert page.locator(".architecture-shell").evaluate(
                             "node => parseFloat(getComputedStyle(node).marginLeft)"
