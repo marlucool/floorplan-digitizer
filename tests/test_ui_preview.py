@@ -66,6 +66,7 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
     assert (output / "documentation" / "archive" / "planline-webui-prototype" / "backend" / "app.py.html").is_file()
     assert (output / "docs" / "rysunek.png").is_file()
     assert not (output / "demo-floorplan.svg").exists()
+    assert not (output / "docs" / "PLANLINE_ARCHITECTURE.md").exists()
 
     hub = (output / "documentation" / "index.html").read_text(encoding="utf-8")
     assert "Guides and technical references" in hub

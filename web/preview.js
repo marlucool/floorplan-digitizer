@@ -22,6 +22,25 @@ document.documentElement.dataset.planlinePreview = "true";
   };
 
   window.addEventListener("DOMContentLoaded", () => {
+    // Older trusted Pages builds still emit these routes. Make them aliases of
+    // the canonical Documentation article, never independent Architecture pages.
+    const legacySuffixes = [
+      "architecture.html",
+      "architecture.md/index.html",
+      "documentation/PLANLINE_ARCHITECTURE.md.html"
+    ];
+    const legacySuffix = legacySuffixes.find((suffix) =>
+      window.location.pathname.endsWith(suffix)
+    );
+    if (legacySuffix) {
+      const siteRoot = window.location.pathname.slice(0, -legacySuffix.length);
+      window.location.replace(
+        siteRoot + "documentation/ARCHITECTURE.md.html" +
+        window.location.search + window.location.hash
+      );
+      return;
+    }
+
     const banner = document.createElement("aside");
     banner.className = "planline-preview-banner";
     banner.setAttribute("role", "status");

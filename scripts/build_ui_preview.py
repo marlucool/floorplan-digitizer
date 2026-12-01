@@ -140,6 +140,8 @@ def build_preview(output_dir: Path) -> Path:
     # Keep original files (images, PDFs, source files and Markdown) available as
     # assets and downloads. Rendered pages are generated separately.
     shutil.copytree(docs_root, output_dir / "docs", dirs_exist_ok=True)
+    # Do not publish the compatibility source used only by older Pages tooling.
+    (output_dir / "docs" / "PLANLINE_ARCHITECTURE.md").unlink(missing_ok=True)
 
     documentation_index_path = "documentation/index.html"
     documentation_index = output_dir / documentation_index_path

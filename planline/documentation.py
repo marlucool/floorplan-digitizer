@@ -73,6 +73,10 @@ def discover_documents(docs_root: Path) -> list[dict[str, Any]]:
         if any(part.startswith(".") for part in relative.parts):
             continue
         path = relative.as_posix()
+        # Retained only as a source compatibility file for the trusted legacy
+        # Pages builder; it must not appear in the actual Documentation library.
+        if path == "PLANLINE_ARCHITECTURE.md":
+            continue
         kind = _kind(path)
         if path.startswith("archive/"):
             group = "Archived references"

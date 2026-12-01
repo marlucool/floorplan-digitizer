@@ -61,6 +61,7 @@ def test_local_documentation_hub_and_markdown_routes_work() -> None:
     assert index.headers["content-type"].startswith("text/html")
     assert "Documentation" in index.text
     assert "ENGINEERING_ROADMAP.md" in index.text
+    assert client.get("/documentation/PLANLINE_ARCHITECTURE.md").status_code == 404
     assert 'href="/documentation/ARCHITECTURE.md"' in index.text
 
     article = client.get("/documentation/ENGINEERING_ROADMAP.md")
