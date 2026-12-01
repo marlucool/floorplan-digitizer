@@ -1,127 +1,89 @@
 # Planline architecture
 
+**Review date:** 1 December 2026
+
 ## Product boundary
 
-Planline is a **local-first 2D scanned-drawing digitisation and verification application**. Its target output is editable 2D vector/CAD geometry, not a 3D building model.
+Planline is a **local-first 2D scanned floor-plan digitisation and review application**. Its intended output is editable 2D vector/CAD geometry, not a 3D model. A detector box is a candidate region, an OCR result is a suggested transcription, and a geometric association is a hypothesis. None becomes a trusted measurement until a person reviews it.
 
-Scanned plans may be rotated, skewed, faded, low-resolution or drawn approximately rather than to scale. Pixel coordinates are image-space evidence, not physical measurements. Written dimensions become metric authority only after their text, units, dimension line and measured span have been checked.
+Pixel coordinates describe the scan. They are not physical measurements unless a reviewer explicitly supplies a calibration. Written dimensions become metric authority only after the text, unit, dimension line and measured span have been checked. Ambiguous, conflicting or under-constrained information must remain unresolved.
 
-Unreadable, ambiguous, unassociated, contradictory or under-constrained information must remain unresolved and visible for review. Planline must not silently invent dimensions, force walls to close, or present detector confidence as measurement confidence.
+## Application structure
 
-## Current implementation
+| Layer | Source | Responsibility |
+| --- | --- | --- |
+| Desktop shell | `planline/desktop.py`, `packaging/windows/Program.cs` | Starts the loopback-only FastAPI service and hosts it in WebView2. The Windows setup program provisions the private Python runtime and application files. |
+| HTTP API | `planline/api.py` | Serves workspace pages, health and update endpoints, drawing analysis, dimension checks, constraint solving, reconstruction and exports. |
+| OCR API | `planline/ocr_studio_api.py` | Provides OCR status/recognition, local datasets, crop management, quality reports, training assets, jobs and benchmarks under `/api/ocr`. |
+| Browser UI | `web/dashboard.html`, `web/index.html`, `web/ocr.html`, `web/settings.html` and their page scripts | Provides Projects, Drawing, OCR Studio and Settings. The active pages share `web/planline-ui.css` and `web/theme.js`. |
+| Documentation | `planline/documentation.py`, `planline/architecture.py`, `docs/` | Renders repository documentation and the maintained architecture notes in the Planline shell. |
+| Static preview | `scripts/build_ui_preview.py`, `web/preview.js` | Builds GitHub Pages previews from the UI source. The preview substitutes demo responses and does not run the API. |
 
-The active application is served from the `web/` directory by the local FastAPI service in `planline/api.py`. The Windows desktop shell hosts this local workspace.
+The older `web/styles.css`, `web/product-shell.css` and `web/planline-studio.css` files are legacy experiments; the active pages should load only the canonical `planline-ui.css` stylesheet. The older root-level digit-only command-line experiment is separate from the supported Planline API.
 
-| Component | Current state |
-| --- | --- |
-| Workspace UI | Dashboard, drawing workspace, OCR Studio, settings, documentation and architecture pages; shared navigation and dark-first theme |
-| Input | PNG, JPG, WEBP, TIFF and PDF; explicit multi-page PDF page selection; bounded upload and decoded-image dimensions |
-| Detection | Bundled YOLO model proposes wall, dimension-line and dimension-value regions |
-| Review | Overlay, zoom, confidence threshold, class filtering, candidate selection, crops, manual transcription and versioned review JSON |
-| OCR inference | Optional local PaddleOCR recognition on dimension crops; output is an unverified suggestion until a person checks it |
-| OCR Studio | Verified crop library, crop editor, review/CSV+ZIP import and export, source-/writer-grouped splits, quality audits, training-job orchestration and held-out benchmark reporting |
-| Dimension interpretation | Numeric/unit parsing that retains ambiguous or unitless readings for explicit review |
-| Dimension association | Geometric ranking of text-to-line and line-to-wall-gap hypotheses, with global assignment and chained-line support; all links require confirmation |
-| Dimension checks | Manual dimension-chain arithmetic, wall-to-dimension comparison and an endpoint-based X/Y constraint graph; only explicitly verified constraints are solved |
-| Wall reconstruction | A limited, review-gated draft of axis-aligned wall-face edges from confirmed horizontal and vertical dimension-to-wall matches; separate X/Y scales and source provenance are retained |
-| Manual geometry | Editable wall segments and room polygons, endpoint editing/snapping, room area calculations and manually classified opening markers |
-| Projects | Portable `.planline` save/open with source, analysis, review state, geometry and relevant scale/constraint provenance; saving is explicit |
-| SVG/DXF | Export of editable manual geometry, room polygons, reviewed dimension annotations and selected wall/opening drafts on separate layers |
-| DWG | Optional native DWG conversion through a separately installed ODA File Converter; DXF remains available without it |
-| Updates | Settings page checks stable GitHub Releases; Windows update installer verifies SHA-256 before handing off installation |
+## Current capabilities
 
-The legacy command-line pipeline remains in the repository as a separate research baseline. It is not called by the active Planline API and must not be treated as the production reconstruction engine.
+| Area | Implemented behaviour | Boundary |
+| --- | --- | --- |
+| Ingestion | PNG, JPG/JPEG, WEBP, TIFF and selected PDF pages; bounded image dimensions and upload reads | Multipart parsing occurs before the endpoint-level size check and can spool to temporary storage. |
+| Detection | Bundled YOLO proposes wall, dimension-line and dimension-value regions | Boxes are candidates, not verified walls or measurements. |
+| OCR | Optional local PaddleOCR reads detected dimension crops | Results remain unverified; real-scan accuracy is not established by CI. |
+| Association | Ranks dimension text, dimension lines and possible wall spans | Scores are relative rankings, not probabilities. Every link needs review. |
+| Dimensions | Explicit-unit parsing, chain checks, wall-dimension comparison and an X/Y constraint graph | Missing units and ambiguous readings are not silently inferred. Only verified constraints solve. |
+| Geometry | Manual walls/rooms/opening markers and a limited review-gated axis-aligned wall-face draft | This is not complete automatic topology reconstruction or construction-ready CAD. |
+| Projects | User-controlled portable `.planline` save/open and local project handoff | Project contents are not uploaded to a server or stored in a cloud project database. |
+| Export | SVG/DXF for supported editable geometry; optional DWG via a separately installed ODA File Converter | Exports are not certified survey or construction documents. |
+| OCR Studio | Verified crop datasets, grouped splits, quality audit, local training and held-out benchmark orchestration | Training controls do not imply a model has been trained or validated on representative plans. |
+| Updates | Settings checks stable GitHub Releases; installer verifies the published SHA-256 manifest | Updates are Windows desktop releases, not GitHub Pages preview updates. |
 
-## Current data flow
+## Frontend/backend contract
+
+The live desktop UI and local service communicate through same-origin HTTP requests. There is no separate hosted API and no CORS dependency in the installed desktop flow.
+
+| UI | Browser script | Backend routes used |
+| --- | --- | --- |
+| Projects | `web/dashboard.js` | `GET /api/health` |
+| Drawing | `web/app.js` | `GET /api/health`; `POST /api/analyze`; dimension interpretation/checks; constraint solve; wall-draft reconstruction; DXF/DWG capability and export; OCR status, models, datasets and recognition |
+| OCR Studio | `web/ocr-studio.js` | `/api/ocr/status`, `/training-assets`, `/models`, `/datasets`, `/jobs` and their dataset/job subroutes |
+| Settings | `web/settings.js` | `GET /api/health`; `GET /api/updates/check`; `POST /api/updates/install` |
+| Documentation | Generated by Python | `/documentation`, `/documentation/{path}`, `/docs/{path}`, `/architecture` |
+
+The detailed request/response inventory and verification checklist are in [Frontend/backend integration contract](FRONTEND_BACKEND_CONTRACT.md). The main Drawing analysis request is multipart form data containing `file`, `confidence_threshold`, zero-based `page_index`, `brightness` and `contrast`. The response includes source and image metadata, a preview data URL, detections, dimension crops, association candidates, inference metadata and review notes.
+
+`GET /api/health` reports process health separately from capability flags. A successful HTTP health response means the API is answering; it does not guarantee that detector weights or optional PaddleOCR dependencies are installed. The UI must read those individual flags before describing a capability as ready.
+
+## Data flow
 
 ```mermaid
 flowchart TD
-  A[Scanned plan or PDF] --> B[Local workspace upload]
-  B --> C[Bounded decode / selected PDF page]
-  C --> D[YOLO candidate detection]
-  D --> E[Review boxes and dimension crops]
-  E --> F[Optional local PaddleOCR suggestions]
-  E --> G[Human review and transcription]
-  F --> G
-  G --> H[Confirm text, units, line and wall span]
-  H --> I[Dimension checks and X/Y constraint graph]
-  I --> J[Review-gated wall-face draft]
-  J --> K[Manual geometry correction]
-  K --> L[SVG / DXF export]
-  L --> M[Optional ODA conversion to DWG]
-  G --> N[Verified OCR crop dataset]
-  N --> O[Grouped splits, training and held-out evaluation]
+  A[Local scan or PDF] --> B[FastAPI upload and bounded decode]
+  B --> C[YOLO candidate detections]
+  C --> D[Dimension crops and association candidates]
+  D --> E[Optional local PaddleOCR suggestions]
+  D --> F[Human transcription and review]
+  E --> F
+  F --> G[Verified dimensions and associations]
+  G --> H[Dimension checks and X/Y constraints]
+  H --> I[Review-gated wall-face draft]
+  I --> J[Manual geometry correction]
+  J --> K[SVG or DXF export]
+  K --> L[Optional ODA DWG conversion]
+  F --> M[Verified OCR dataset]
+  M --> N[Grouped split, training and held-out benchmark]
 ```
 
-The API uses bounded image decoding and explicit PDF page selection. Uploads are parsed by the web framework before the endpoint's application-level size check; multipart parsing can therefore spool data to temporary storage. Do not describe the upload path as memory-only. For sensitive drawings, keep the service local, review temporary-file handling and use appropriate request-body limits at the server boundary.
+The app keeps source-image coordinates and provenance attached to reviewable results. The backend does not silently promote OCR predictions or unconfirmed associations into editable CAD geometry.
 
-## Recognition and association boundaries
+## Verification boundaries
 
-The bundled YOLO model detects candidate regions; it does not read dimensions. When the optional PaddleOCR runtime is available, recognition runs on dimension crops and returns draft text. Printed and handwritten dimension performance has not been established on a representative, independent Planline benchmark. Every suggestion remains unverified until checked against the source crop.
+The repository contains API tests, OCR/dataset tests, browser tests, static-preview tests, and a Windows installer workflow. API tests use a fake detector, so a green test suite establishes software behaviour and serialization—not real YOLO precision/recall or OCR accuracy. Browser tests exercise the UI with controlled API fixtures and verify request payloads; they do not replace a real Windows desktop smoke test.
 
-Association ranks candidate relationships using local geometry: dimension-value location, dimension-line alignment, wall-box orientation, projected overlap and candidate wall gaps. A global assignment can reduce competing text-to-gap suggestions, while a single line can be shared by chained labels. These scores are relative geometric-fit hints, not probabilities or proof. Current association logic is primarily axis-aligned; rotated/diagonal annotation and wall geometry remain a limitation.
+GitHub Pages previews intentionally intercept API requests and use sample detections. A successful Pages build verifies the static site and preview contract, not live backend operation. The installed desktop app must be verified through the local FastAPI routes and the packaged Windows runtime.
 
-The constraint graph operates on explicitly named points and verified X/Y spans. It can identify disconnected components, inconsistent cycles and certain missing-span proposals. It does not yet infer a complete set of shared wall junctions automatically.
+## Release notes and updater
 
-## Reconstruction and export boundaries
+The updater reads the published GitHub Release body and displays it in Settings. The Windows release workflow obtains that body from a versioned section in `CHANGELOG.md` through `scripts/build_release_notes.py`. It does not use GitHub's automatically generated pull-request title list. Before publishing `planline-vX.Y.Z`, add a matching `## [X.Y.Z]` section with at least two explanatory paragraphs. The release workflow fails if the matching narrative is missing or too short.
 
-The current reconstruction step is deliberately narrower than full floor-plan vectorisation:
+## Future work
 
-- It requires confirmed horizontal and vertical dimension-to-wall matches.
-- It creates editable wall-face draft edges from axis-aligned detected wall regions and derives independent X/Y scales.
-- Generated edges preserve detection provenance and remain a draft requiring inspection.
-- Near-coincident endpoints can be presented as review candidates; a person must explicitly join or reject them.
-- Room polygons can be reviewed and added from joined wall-edge cycles; they are not silently created.
-- Door/window/opening markers are review-driven annotations, not complete parametric door or window objects.
-- Manual walls and rooms remain available when automated draft geometry is unsuitable.
-
-DXF/SVG export serialises editable geometry and reviewed annotations on typed layers. It does **not** certify that the drawing is survey-accurate, complete, topologically valid for every CAD workflow, or suitable for construction. Native DWG conversion is optional and depends on a separately installed ODA File Converter. The installer does not bundle that third-party converter.
-
-## OCR data and evaluation
-
-OCR Studio supports local crop curation, verified labels, dataset manifests, CSV-plus-image ZIP import/export, quality audits, source-/writer-aware grouped splits, training orchestration and held-out benchmarking. Training requires compatible local PaddlePaddle/PaddleOCR source and pretrained assets. The presence of training controls does not mean a recogniser has been trained or proven accurate on the user's drawings.
-
-Split by original drawing and writer, not by crop. Keep duplicate/near-duplicate crops in one partition and preserve the test split during model selection. Use only drawings that are owned, licensed or explicitly permitted for the intended use. Do not place private customer drawings into public datasets without an appropriate rights and privacy basis.
-
-Measure the complete workflow, not only OCR character accuracy:
-
-- Exact complete-dimension accuracy and prediction coverage.
-- Character error rate, including decimal separators and unit errors.
-- Dimension-text-to-line and line-to-span association accuracy.
-- Ambiguity rejection and reviewer correction rate.
-- Constraint consistency and under-constrained-case detection.
-- Geometry connectivity, topology and physical-unit residuals.
-- DXF correctness in an independent CAD reader.
-- Human correction time per drawing.
-
-The regular API test suite uses a fake detector. Passing CI verifies software contracts and UI behaviour, not the accuracy of the real YOLO weights or OCR on representative plans.
-
-## Target processing architecture
-
-1. **Ingest and prepare.** Preserve source identity and original coordinates. Add reversible rotation/deskew/dewarp only when transformed coordinates can be mapped back reliably.
-2. **Detect primitives and annotations.** Improve recall for walls, openings, dimension lines, arrowheads, dimension strings and symbols; preserve candidate provenance.
-3. **Recognise complete dimension strings.** Benchmark printed and handwritten numeric recognisers on the same independent crops. Preserve raw text, alternatives, confidence and model version.
-4. **Associate annotations.** Link each value to a dimension line and measured span using endpoints, extension lines, orientation and competing hypotheses. Retain ambiguity rather than forcing a choice.
-5. **Solve constraints.** Use verified dimensions, units and tolerances. Report contradictions and under-constrained systems.
-6. **Reconstruct topology.** Build connected wall/opening geometry from reviewed evidence; validate junctions, overlaps, closed boundaries and dimensional residuals.
-7. **Gate CAD export.** Export only the reviewed geometry state, with explicit units, layers, source links and provenance. Validate files in an independent CAD reader.
-
-## Current engineering priorities
-
-1. Evaluate the real detector weights on representative, permissioned older scans; report per-class precision/recall and small-dimension recall.
-2. Compare full-page and overlapping-tile inference, including duplicate suppression and runtime.
-3. Benchmark complete printed and handwritten dimension strings on independent drawings and writers.
-4. Measure association top-1 accuracy, ambiguity rejection and human correction rate.
-5. Connect verified dimension associations and constraint-graph nodes to detected wall junctions.
-6. Extend the limited axis-aligned wall-face draft into connected wall topology with explicit correction and undo.
-7. Improve rotated/diagonal wall and annotation support, including reversible scan dewarping.
-8. Add independent CAD-reader validation for units, layers, coordinates and entity counts.
-9. Exercise the installer and updater on clean Windows machines and on existing installations containing user data.
-
-## Local compute and scope
-
-The initial local development target is a compact OCR/detection workflow that can run within consumer GPU memory limits. Prefer staged processing, high-resolution crops and conservative batches over a large end-to-end model. Choose models from representative-plan evaluation rather than generic benchmark claims.
-
-**Scope:** 2D floor-plan digitisation and editable CAD output. Full 3D building reconstruction is not a current goal.
-
-See [PLANLINE_ARCHITECTURE.md](PLANLINE_ARCHITECTURE.md) for detailed research notes, model comparisons, risks and the engineering backlog.
+Real-scan detector and OCR evaluation, rotated/diagonal annotations, reversible deskew/dewarp, complete wall-junction topology, room/opening reconstruction, CAD-reader validation and clean-machine installer/updater exercises remain engineering work. The detailed implementation record, research notes and priorities are in [Planline architecture and implementation roadmap](PLANLINE_ARCHITECTURE.md).
