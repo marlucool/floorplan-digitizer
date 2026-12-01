@@ -450,6 +450,25 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
                         wait_until="networkidle",
                     )
                     expect(page.locator("main.documentation-hub")).to_be_visible()
+                    docs_header_metrics = page.evaluate("""() => {
+                        const banner = document.querySelector('.planline-preview-banner').getBoundingClientRect();
+                        const header = document.querySelector('.topbar').getBoundingClientRect();
+                        const main = document.querySelector('main.documentation-hub').getBoundingClientRect();
+                        return {
+                            bannerBottom: banner.bottom,
+                            headerTop: header.top,
+                            headerBottom: header.bottom,
+                            headerHeight: header.height,
+                            headerPosition: getComputedStyle(document.querySelector('.topbar')).position,
+                            mainTop: main.top,
+                            documentWidth: document.documentElement.scrollWidth,
+                            viewport: innerWidth
+                        };
+                    }""")
+                    assert docs_header_metrics["headerPosition"] == "sticky", docs_header_metrics
+                    assert docs_header_metrics["headerHeight"] <= 70, docs_header_metrics
+                    assert docs_header_metrics["headerTop"] >= docs_header_metrics["bannerBottom"] - 1, docs_header_metrics
+                    assert docs_header_metrics["mainTop"] >= docs_header_metrics["headerBottom"] - 1, docs_header_metrics
                     hub_metrics = page.locator("main.documentation-hub").evaluate("""node => {
                         const rect = node.getBoundingClientRect();
                         return {
@@ -471,9 +490,9 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
                     expect(page.locator("main.documentation-layout")).to_be_visible()
                     expect(page.locator(".documentation-sidebar")).to_be_visible()
                     expect(page.locator(".documentation-article")).to_be_visible()
-                    // GitHub Pages currently renders documentation with the legacy
-                    // class-only body and a direct sidebar eyebrow. Exercise that exact
-                    // renderer contract rather than relying only on the newer data-page markup.
+                    # GitHub Pages currently renders documentation with the legacy
+                    # class-only body and a direct sidebar eyebrow. Exercise that exact
+                    # renderer contract rather than relying only on the newer data-page markup.
                     page.evaluate("""() => {
                         document.body.removeAttribute('data-page');
                         const wrapper = document.querySelector('.documentation-sidebar-heading');
