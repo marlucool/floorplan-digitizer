@@ -79,7 +79,7 @@ def prepare_page(source: Path, destination: Path) -> set[str]:
     if not script:
         raise RuntimeError(f"Could not find the deferred application script in {source.name}.")
 
-    preview_tag = '<script src="preview.js" defer></script>\n  '
+    preview_tag = '<script src="preview.js?v=20261201-architecture-nav-fix" defer></script>\n  '
     if 'src="preview.js"' not in html:
         html = html[:script.start()] + preview_tag + html[script.start():]
     destination.write_text(html, encoding="utf-8")
