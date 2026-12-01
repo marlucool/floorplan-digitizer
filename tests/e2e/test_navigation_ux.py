@@ -241,6 +241,7 @@ def test_settings_update_checkbox_aligns_with_wrapped_label_text() -> None:
             server.server_close()
 
 
+
 def test_desktop_app_shell_uses_compact_gallery_navigation_on_every_page() -> None:
     with TemporaryDirectory(prefix="planline-gallery-shell-") as temporary:
         site = build_preview(Path(temporary) / "site")
@@ -250,38 +251,41 @@ def test_desktop_app_shell_uses_compact_gallery_navigation_on_every_page() -> No
                 browser = playwright.chromium.launch(headless=True)
                 page = browser.new_page(viewport={"width": 1440, "height": 960})
                 for path in (
-                    "/dashboard.html",
+                    "/index.html",
                     "/drawing.html",
                     "/ocr.html",
                     "/settings.html",
                     "/documentation/index.html",
-                    "/architecture/index.html",
+                    "/architecture.html",
                 ):
                     page.goto(f"{base_url}{path}", wait_until="networkidle")
                     header = page.locator(".topbar")
                     nav = page.get_by_role("navigation", name="Primary navigation")
-                    main = page.locator("body[data-page] > main")
+                    main = page.locator("main")
                     expect(header).to_be_visible()
                     expect(nav).to_be_visible()
                     expect(nav.get_by_role("link", name="Projects")).to_be_visible()
                     metrics = page.evaluate("""() => {
-                        const header = document.querySelector('.topbar').getBoundingClientRect();
+                        const header = document.querySelector('.topbar');
+                        const headerRect = header.getBoundingClientRect();
                         const nav = document.querySelector('#primaryNavigation');
-                        const main = document.querySelector('body[data-page] > main').getBoundingClientRect();
-                        const style = getComputedStyle(nav);
+                        const main = document.querySelector('main').getBoundingClientRect();
                         return {
-                            headerHeight: header.height,
-                            headerPosition: getComputedStyle(document.querySelector('.topbar')).position,
-                            navDirection: style.flexDirection,
-                            mainLeft: main.left,
+                            headerHeight: headerRect.height,
+                            headerWidth: headerRect.width,
+                            headerPosition: getComputedStyle(header).position,
+                            navDirection: getComputedStyle(nav).flexDirection,
+                            mainTop: main.top,
+                            headerBottom: headerRect.bottom,
                             pageWidth: document.documentElement.scrollWidth,
                             viewportWidth: window.innerWidth
                         };
                     }""")
                     assert 64 <= metrics["headerHeight"] <= 72, (path, metrics)
+                    assert metrics["headerWidth"] >= metrics["viewportWidth"] - 1, (path, metrics)
                     assert metrics["headerPosition"] == "sticky", (path, metrics)
                     assert metrics["navDirection"] == "row", (path, metrics)
-                    assert metrics["mainLeft"] <= 1, (path, metrics)
+                    assert metrics["mainTop"] >= metrics["headerBottom"] - 1, (path, metrics)
                     assert metrics["pageWidth"] <= metrics["viewportWidth"], (path, metrics)
                     output = Path("artifacts/ui-review")
                     output.mkdir(parents=True, exist_ok=True)
@@ -306,7 +310,7 @@ def test_projects_header_and_actions_never_overlap_or_overflow() -> None:
                 page = browser.new_page()
                 for width in (1440, 1024, 768, 390, 320):
                     page.set_viewport_size({"width": width, "height": 844})
-                    page.goto(f"{base_url}/dashboard.html?layout={width}", wait_until="networkidle")
+                    page.goto(f"{base_url}/index.html?layout={width}", wait_until="networkidle")
                     metrics = page.evaluate("""() => {
                         const header = document.querySelector('header.topbar');
                         const main = document.querySelector('main#mainContent');
@@ -346,8 +350,6 @@ def test_projects_header_and_actions_never_overlap_or_overflow() -> None:
         finally:
             server.shutdown()
             server.server_close()
-
-
 
 def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -> None:
     with TemporaryDirectory(prefix="planline-preview-shell-") as temporary:
@@ -495,6 +497,7 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
 
 
 
+
 def test_drawing_pipeline_marks_source_import_only_after_a_file_is_selected() -> None:
     with TemporaryDirectory(prefix="planline-source-pipeline-ux-") as temporary:
         site = build_preview(Path(temporary) / "site")
@@ -503,7 +506,7 @@ def test_drawing_pipeline_marks_source_import_only_after_a_file_is_selected() ->
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(headless=True)
                 page = browser.new_page(viewport={"width": 1280, "height": 900})
-                page.goto(f"{base_url}/index.html", wait_until="networkidle")
+                page.goto(f"{base_url}/drawing.html", wait_until="networkidle")
                 source_step = page.locator("#sourceStep")
                 expect(source_step).to_be_visible()
                 expect(source_step).not_to_have_class("complete")
@@ -524,6 +527,7 @@ def test_drawing_pipeline_marks_source_import_only_after_a_file_is_selected() ->
             server.shutdown()
             server.server_close()
 
+
 def test_dashboard_empty_state_keeps_copy_readable_and_action_compact() -> None:
     with TemporaryDirectory(prefix="planline-dashboard-empty-state-") as temporary:
         site = build_preview(Path(temporary) / "site")
@@ -532,7 +536,7 @@ def test_dashboard_empty_state_keeps_copy_readable_and_action_compact() -> None:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(headless=True)
                 page = browser.new_page(viewport={"width": 1440, "height": 900})
-                page.goto(f"{base_url}/dashboard.html?empty-state=desktop", wait_until="networkidle")
+                page.goto(f"{base_url}/index.html?empty-state=desktop", wait_until="networkidle")
                 empty = page.locator("#recentProjectsList .recent-projects-empty")
                 action = empty.locator(".primary-button")
                 copy = empty.locator(".recent-empty-copy")
@@ -545,7 +549,8 @@ def test_dashboard_empty_state_keeps_copy_readable_and_action_compact() -> None:
                     const actionStyle = getComputedStyle(node.querySelector('.primary-button'));
                     const empty = node.getBoundingClientRect();
                     return {
-                        emptyWidth: empty.width,
+                        emptyLeft: empty.left,
+                        emptyRight: empty.right,
                         copyWidth: copy.width,
                         actionWidth: action.width,
                         actionLeft: action.left,
@@ -553,18 +558,18 @@ def test_dashboard_empty_state_keeps_copy_readable_and_action_compact() -> None:
                         copyRight: copy.right,
                         actionCssWidth: actionStyle.width,
                         actionMarginTop: actionStyle.marginTop,
-                        actionMarginLeft: actionStyle.marginLeft,
                         documentWidth: document.documentElement.scrollWidth,
                         viewportWidth: innerWidth
                     };
                 }""")
                 assert metrics["documentWidth"] <= metrics["viewportWidth"], metrics
                 assert metrics["copyWidth"] >= 300, metrics
-                assert metrics["actionWidth"] <= 180, metrics
+                assert 90 <= metrics["actionWidth"] <= 180, metrics
                 assert metrics["actionCssWidth"] != "100%", metrics
                 assert metrics["actionMarginTop"] == "0px", metrics
                 assert metrics["actionLeft"] >= metrics["copyRight"], metrics
-                assert metrics["actionRight"] <= metrics["emptyWidth"] + empty.evaluate("(node) => node.getBoundingClientRect().left") + 1, metrics
+                assert metrics["actionRight"] <= metrics["emptyRight"] + 1, metrics
+                assert metrics["emptyLeft"] >= 0, metrics
 
                 page.set_viewport_size({"width": 390, "height": 844})
                 page.reload(wait_until="networkidle")
@@ -572,17 +577,19 @@ def test_dashboard_empty_state_keeps_copy_readable_and_action_compact() -> None:
                 action = empty.locator(".primary-button")
                 mobile = action.evaluate("""node => ({
                     width: node.getBoundingClientRect().width,
+                    left: node.getBoundingClientRect().left,
                     right: node.getBoundingClientRect().right,
+                    parentLeft: node.parentElement.getBoundingClientRect().left,
                     parentRight: node.parentElement.getBoundingClientRect().right,
                     cssWidth: getComputedStyle(node).width
                 })""")
+                assert mobile["left"] >= mobile["parentLeft"] - 1, mobile
                 assert mobile["right"] <= mobile["parentRight"] + 1, mobile
                 assert mobile["width"] < 220, mobile
                 browser.close()
         finally:
             server.shutdown()
             server.server_close()
-
 
 
 def test_settings_is_a_simple_single_column_page_without_section_navigation() -> None:
@@ -607,8 +614,13 @@ def test_settings_is_a_simple_single_column_page_without_section_navigation() ->
                     for section in sections:
                         expect(section).to_be_visible()
                     geometry = page.evaluate("""() => {
-                        const main = document.querySelector('main.settings-main').getBoundingClientRect();
-                        const content = document.querySelector('.settings-content').getBoundingClientRect();
+                        const mainNode = document.querySelector('main.settings-main');
+                        const contentNode = document.querySelector('.settings-content');
+                        const main = mainNode.getBoundingClientRect();
+                        const style = getComputedStyle(mainNode);
+                        const content = contentNode.getBoundingClientRect();
+                        const innerLeft = main.left + parseFloat(style.paddingLeft);
+                        const innerRight = main.right - parseFloat(style.paddingRight);
                         const sections = [...document.querySelectorAll('.settings-content > .settings-card')].map(node => {
                             const rect = node.getBoundingClientRect();
                             return {left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom};
@@ -616,7 +628,7 @@ def test_settings_is_a_simple_single_column_page_without_section_navigation() ->
                         return {
                             viewport: innerWidth,
                             documentWidth: document.documentElement.scrollWidth,
-                            main: {left: main.left, right: main.right, width: main.width},
+                            innerLeft, innerRight,
                             content: {left: content.left, right: content.right, width: content.width},
                             sections,
                             stickyElements: [...document.querySelectorAll('*')].filter(node =>
@@ -625,16 +637,15 @@ def test_settings_is_a_simple_single_column_page_without_section_navigation() ->
                         };
                     }""")
                     assert geometry["documentWidth"] <= geometry["viewport"], geometry
-                    assert abs(geometry["main"]["left"] - geometry["content"]["left"]) <= 1, geometry
-                    assert abs(geometry["main"]["right"] - geometry["content"]["right"]) <= 1, geometry
+                    assert abs(geometry["innerLeft"] - geometry["content"]["left"]) <= 1, geometry
+                    assert abs(geometry["innerRight"] - geometry["content"]["right"]) <= 1, geometry
+                    assert len(geometry["sections"]) == 4, geometry
                     assert [item["top"] for item in geometry["sections"]] == sorted(item["top"] for item in geometry["sections"]), geometry
                     assert geometry["stickyElements"] == 0, geometry
                 browser.close()
         finally:
             server.shutdown()
             server.server_close()
-
-
 
 def test_settings_renders_narrative_release_notes_from_update_api() -> None:
     web_dir = Path(__file__).resolve().parents[2] / "web"
