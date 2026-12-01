@@ -161,6 +161,7 @@ def test_static_preview_discloses_disabled_operations_and_live_app_omits_preview
     stylesheet = (output / "planline-ui.css").read_text(encoding="utf-8")
 
     assert "STATIC DESKTOP PREVIEW" in preview_script
+    assert 'a.documentation-file[href*="PLANLINE_ARCHITECTURE.md.html"]' in preview_script
     assert "GitHub Pages" in preview_script
     assert "No backend is connected" in preview_script
     assert "no local backend is connected here" not in preview_script

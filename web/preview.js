@@ -41,6 +41,20 @@ document.documentElement.dataset.planlinePreview = "true";
       return;
     }
 
+    // The trusted legacy builder needs the compatibility source file to exist,
+    // but its catalogue entry is not a second Architecture page.
+    document.querySelectorAll(
+      'a.documentation-file[href*="PLANLINE_ARCHITECTURE.md.html"]'
+    ).forEach((item) => {
+      const group = item.closest(".documentation-group");
+      item.remove();
+      if (!group) return;
+      const remaining = group.querySelectorAll(".documentation-file").length;
+      const count = group.querySelector(".documentation-group-heading span");
+      if (count) count.textContent = remaining + " files";
+      if (!remaining) group.remove();
+    });
+
     const banner = document.createElement("aside");
     banner.className = "planline-preview-banner";
     banner.setAttribute("role", "status");
