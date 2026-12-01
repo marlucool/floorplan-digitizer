@@ -5534,3 +5534,143 @@ body[data-page="dashboard"] .recent-empty-copy { overflow-wrap: anywhere; }
   body[data-page="drawing"] .toolbar-actions > * { max-width: 100%; }
   body[data-page="drawing"] .workflow-steps { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+/* Projects page regression guard: keep navigation in document flow and keep
+   the two project actions inside their own flex container at every width. */
+body[data-page="dashboard"] > header.topbar {
+  position: sticky;
+  inset: 0 0 auto;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: 68px;
+  min-height: 68px;
+  margin: 0;
+  padding: 0 clamp(14px, 3vw, 40px);
+  overflow: visible;
+  z-index: 100;
+}
+body[data-page="dashboard"] > header.topbar .top-links {
+  position: static;
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  overflow: visible;
+}
+body[data-page="dashboard"] > main#mainContent {
+  position: relative;
+  width: 100%;
+  max-width: var(--gallery-content-max, 1720px);
+  min-width: 0;
+  margin: 0 auto;
+  padding: clamp(24px, 3vw, 42px) clamp(14px, 3vw, 42px) 40px;
+}
+body[data-page="dashboard"] .projects-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px 24px;
+  min-width: 0;
+}
+body[data-page="dashboard"] .projects-heading-copy {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+body[data-page="dashboard"] .projects-actions {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 9px;
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+body[data-page="dashboard"] .projects-actions > .primary-button,
+body[data-page="dashboard"] .projects-actions > .toolbar-button {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+body[data-page="dashboard"] .projects-actions > .primary-button {
+  gap: 8px;
+}
+body[data-page="dashboard"] .projects-status-row,
+body[data-page="dashboard"] .dashboard-recents,
+body[data-page="dashboard"] .dashboard-recents-heading,
+body[data-page="dashboard"] .recent-projects-list {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 1040px) {
+  body[data-page="dashboard"] > header.topbar {
+    gap: 10px;
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+  body[data-page="dashboard"] > header.topbar .top-meta { display: none; }
+}
+@media (max-width: 760px) {
+  body[data-page="dashboard"] > header.topbar {
+    position: sticky;
+    height: 62px;
+    min-height: 62px;
+    padding: 0 14px;
+  }
+  body[data-page="dashboard"] > main#mainContent {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 24px 16px 36px;
+  }
+  body[data-page="dashboard"] .projects-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 14px;
+  }
+  body[data-page="dashboard"] .projects-heading-copy { flex: none; width: 100%; }
+  body[data-page="dashboard"] .projects-actions {
+    display: flex;
+    flex: none;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  body[data-page="dashboard"] .projects-actions > .primary-button,
+  body[data-page="dashboard"] .projects-actions > .toolbar-button {
+    flex: 1 1 160px;
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+@media (max-width: 480px) {
+  body[data-page="dashboard"] > main#mainContent { padding-right: 13px; padding-left: 13px; }
+  body[data-page="dashboard"] .projects-actions { flex-direction: column; align-items: stretch; }
+  body[data-page="dashboard"] .projects-actions > .primary-button,
+  body[data-page="dashboard"] .projects-actions > .toolbar-button {
+    flex: none;
+    width: 100%;
+    min-height: 42px;
+  }
+  body[data-page="dashboard"] .recent-projects-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
