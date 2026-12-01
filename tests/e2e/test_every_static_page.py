@@ -136,6 +136,25 @@ def test_every_generated_page_loads_all_stylesheets_and_renders_styled_content()
                         if not body_font or body_font in ("serif", '"Times New Roman", serif'):
                             page_failures.append(f"unexpected default body font: {body_font}")
 
+                        if relative_path == "documentation/index.html":
+                            search = page.locator("#documentationSearch")
+                            featured_section = page.locator("#documentationFeatured").locator("xpath=ancestor::section[1]")
+                            guides_section = page.locator("#documentationGuides").locator("xpath=ancestor::section[1]")
+                            empty_state = page.locator("#documentationEmptyState")
+                            search.fill("no-such-planline-topic-12345")
+                            assert not featured_section.is_visible()
+                            assert not guides_section.is_visible()
+                            assert empty_state.is_visible()
+                            assert page.locator("#documentationResultCount").inner_text() == "0 results"
+                            search.fill("architecture")
+                            assert guides_section.is_visible()
+                            assert page.locator("#documentationGuides a[href*='ARCHITECTURE.md.html']").is_visible()
+                            assert not featured_section.is_visible()
+                            page.locator("#documentationSearchClear").click()
+                            assert featured_section.is_visible()
+                            assert guides_section.is_visible()
+                            assert not empty_state.is_visible()
+
                         if page_failures:
                             failures.append(f"{relative_path}: " + "; ".join(page_failures))
 

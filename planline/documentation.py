@@ -417,6 +417,8 @@ def render_documentation_index(
       const details = [...document.querySelectorAll(".documentation-details")];
       const counter = document.querySelector("#documentationResultCount");
       const empty = document.querySelector("#documentationEmptyState");
+      const featuredSection = document.querySelector("#documentationFeatured")?.closest("section");
+      const guidesSection = document.querySelector("#documentationGuides")?.closest("section");
       const initialCount = searchable.length;
       const applyFilter = () => {{
         const query = input.value.trim().toLocaleLowerCase();
@@ -431,6 +433,10 @@ def render_documentation_index(
           section.hidden = !hasMatch;
           if (query && hasMatch) section.open = true;
           else if (!query) section.open = false;
+        }}
+        for (const section of [featuredSection, guidesSection]) {{
+          if (!section) continue;
+          section.hidden = !section.querySelector("[data-search]:not([hidden])");
         }}
         if (counter) counter.textContent = query ? visible + " results" : initialCount + " items";
         if (empty) empty.hidden = visible > 0;
