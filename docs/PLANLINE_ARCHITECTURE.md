@@ -14,7 +14,7 @@ A dimension that is unreadable, unassociated, contradictory, or insufficient to 
 
 Planline is no longer just a detector preview. The current application is a **local-first drawing review and OCR workbench**, with manual geometry authoring and conservative dimension-analysis tools. The implemented features below are distinct from the future goal of automatic, measured CAD reconstruction.
 
-The browser-to-service routes and payload/response responsibilities are maintained in [Frontend/backend integration contract](FRONTEND_BACKEND_CONTRACT.md). The live desktop app uses same-origin requests to the loopback FastAPI service; the Pages preview uses a separate mock shim and cannot verify live API behaviour.
+The browser-to-service routes and payload/response responsibilities are documented in the separate Frontend/backend integration contract in the Documentation library. The live desktop app uses same-origin requests to the loopback FastAPI service; the Pages preview uses a separate mock shim and cannot verify live API behaviour.
 
 ### Drawing ingestion and detection
 
