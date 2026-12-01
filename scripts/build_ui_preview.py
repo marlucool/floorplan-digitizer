@@ -94,13 +94,13 @@ def prepare_page(source: Path, destination: Path) -> set[str]:
 def add_preview_script(html: str, current_output_path: str) -> str:
     """Add the static-preview guard and notice to a generated documentation page."""
     script_path = posixpath.relpath("preview.js", posixpath.dirname(current_output_path) or ".")
-    if re.search(r'<script\\s+src="[^"]*preview\\.js"\\s+defer></script>', html):
+    if re.search(r'<script\s+src="[^"]*preview\.js"\s+defer></script>', html):
         return html
     head_end = html.lower().find("</head>")
     if head_end < 0:
         raise RuntimeError(f"Generated preview page has no closing head: {current_output_path}")
     tag = f'<script src="{script_path}" defer></script>'
-    return html[:head_end] + f"  {tag}\\n" + html[head_end:]
+    return html[:head_end] + f"  {tag}\n" + html[head_end:]
 
 
 def build_preview(output_dir: Path) -> Path:
