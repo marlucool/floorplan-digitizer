@@ -137,6 +137,11 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     assert page.locator(".documentation-file").count() > 10
                     expect(page.locator('.documentation-file[href="PLANLINE_ARCHITECTURE.md.html"]')).to_be_visible()
                     expect(page.locator('.documentation-file[href="rysunek.png.html"]')).to_be_visible()
+                    search = page.locator("#documentationSearch")
+                    expect(search).to_be_enabled()
+                    search.fill("architecture")
+                    assert page.locator(".documentation-file:visible").count() > 0
+                    search.fill("")
 
                     page.goto(url + "documentation/ARCHITECTURE.md.html", wait_until="domcontentloaded")
                     expect(page.locator(".documentation-article-heading h1")).to_contain_text("Planline architecture")
