@@ -127,7 +127,9 @@ jobs:
           path: release-assets
 
       - name: Build human-readable release notes
-        run: python scripts/build_release_notes.py "$GITHUB_REF_NAME" --output release-notes.md
+        env:
+          RELEASE_TAG: ${{ github.ref == 'refs/heads/main' && 'planline-v0.1.2' || github.ref_name }}
+        run: python scripts/build_release_notes.py "$RELEASE_TAG" --output release-notes.md
 
       - name: Create installer checksum manifest
         run: |
