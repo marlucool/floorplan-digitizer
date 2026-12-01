@@ -410,6 +410,87 @@ def test_projects_header_and_actions_never_overlap_or_overflow() -> None:
             server.server_close()
 
 
+
+def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -> None:
+    with TemporaryDirectory(prefix="planline-preview-shell-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 1440, "height": 960})
+
+                for width in (1440, 390):
+                    page.set_viewport_size({"width": width, "height": 844})
+                    page.goto(f"{base_url}/index.html?preview-shell={width}", wait_until="networkidle")
+                    expect(page.locator(".planline-preview-banner")).to_be_visible()
+                    metrics = page.evaluate("""() => {
+                        const banner = document.querySelector('.planline-preview-banner').getBoundingClientRect();
+                        const header = document.querySelector('.topbar').getBoundingClientRect();
+                        const main = document.querySelector('main#mainContent').getBoundingClientRect();
+                        return {
+                            viewport: innerWidth,
+                            documentWidth: document.documentElement.scrollWidth,
+                            headerHeight: header.height,
+                            headerPosition: getComputedStyle(document.querySelector('.topbar')).position,
+                            bannerBottom: banner.bottom,
+                            headerTop: header.top,
+                            headerBottom: header.bottom,
+                            mainTop: main.top
+                        };
+                    }""")
+                    assert metrics["documentWidth"] <= metrics["viewport"], metrics
+                    assert metrics["headerHeight"] <= 70, metrics
+                    assert metrics["headerPosition"] == "sticky", metrics
+                    assert metrics["headerTop"] >= metrics["bannerBottom"] - 1, metrics
+                    assert metrics["mainTop"] >= metrics["headerBottom"] - 1, metrics
+
+                    page.goto(
+                        f"{base_url}/documentation/PLANLINE_ARCHITECTURE.md.html?reader={width}",
+                        wait_until="networkidle",
+                    )
+                    expect(page.locator("body.documentation-page")).to_be_visible()
+                    expect(page.locator("main.documentation-layout")).to_be_visible()
+                    expect(page.locator(".documentation-sidebar")).to_be_visible()
+                    expect(page.locator(".documentation-article")).to_be_visible()
+                    docs_metrics = page.evaluate("""() => {
+                        const main = document.querySelector('main.documentation-layout');
+                        const sidebar = document.querySelector('.documentation-sidebar');
+                        const article = document.querySelector('.documentation-article');
+                        const rect = node => {
+                            const r = node.getBoundingClientRect();
+                            return {left: r.left, right: r.right, width: r.width, top: r.top, bottom: r.bottom};
+                        };
+                        return {
+                            viewport: innerWidth,
+                            documentWidth: document.documentElement.scrollWidth,
+                            main: rect(main),
+                            sidebar: rect(sidebar),
+                            article: rect(article),
+                            columns: getComputedStyle(main).gridTemplateColumns,
+                            stylesheetCount: [...document.styleSheets].filter(sheet =>
+                                sheet.href && sheet.href.includes('planline-ui.css')
+                            ).length
+                        };
+                    }""")
+                    assert docs_metrics["documentWidth"] <= docs_metrics["viewport"], docs_metrics
+                    assert docs_metrics["stylesheetCount"] == 1, docs_metrics
+                    assert docs_metrics["main"]["left"] >= -1, docs_metrics
+                    assert docs_metrics["main"]["right"] <= docs_metrics["viewport"] + 1, docs_metrics
+                    if width > 760:
+                        assert 200 <= docs_metrics["sidebar"]["width"] <= 360, docs_metrics
+                        assert docs_metrics["article"]["left"] >= docs_metrics["sidebar"]["right"], docs_metrics
+                    else:
+                        assert docs_metrics["sidebar"]["width"] <= docs_metrics["main"]["width"], docs_metrics
+                        assert docs_metrics["article"]["top"] >= docs_metrics["sidebar"]["bottom"], docs_metrics
+
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+
 def test_drawing_pipeline_marks_source_import_only_after_a_file_is_selected() -> None:
     with TemporaryDirectory(prefix="planline-source-pipeline-ux-") as temporary:
         site = build_preview(Path(temporary) / "site")
