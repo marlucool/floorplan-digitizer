@@ -517,6 +517,11 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
                             sidebarEyebrowMargin: getComputedStyle(sidebarEyebrow).marginBottom,
                             shellPosition: getComputedStyle(document.querySelector('.topbar')).position,
                             shellHeight: document.querySelector('.topbar').getBoundingClientRect().height,
+                            shellDirection: getComputedStyle(document.querySelector('.topbar')).flexDirection,
+                            shellWidth: document.querySelector('.topbar').getBoundingClientRect().width,
+                            navPosition: getComputedStyle(document.querySelector('.top-links')).position,
+                            navDisplay: getComputedStyle(document.querySelector('.top-links')).display,
+                            navToggleDisplay: getComputedStyle(document.querySelector('.nav-menu-toggle')).display,
                             stylesheetCount: [...document.styleSheets].filter(sheet =>
                                 sheet.href && sheet.href.includes('planline-ui.css')
                             ).length
@@ -527,6 +532,15 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
                     assert docs_metrics["sidebarEyebrowMargin"] == "8px", docs_metrics
                     assert docs_metrics["shellPosition"] == "sticky", docs_metrics
                     assert docs_metrics["shellHeight"] <= 70, docs_metrics
+                    assert docs_metrics["shellDirection"] == "row", docs_metrics
+                    assert docs_metrics["shellWidth"] >= docs_metrics["viewport"] - 1, docs_metrics
+                    if width > 760:
+                        assert docs_metrics["navPosition"] == "static", docs_metrics
+                        assert docs_metrics["navDisplay"] == "flex", docs_metrics
+                        assert docs_metrics["navToggleDisplay"] == "none", docs_metrics
+                    else:
+                        assert docs_metrics["navDisplay"] == "none", docs_metrics
+                        assert docs_metrics["navToggleDisplay"] == "grid", docs_metrics
                     assert docs_metrics["main"]["left"] <= 1, docs_metrics
                     assert docs_metrics["main"]["right"] <= docs_metrics["viewport"] + 1, docs_metrics
                     if width > 760:
