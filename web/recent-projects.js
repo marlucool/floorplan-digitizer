@@ -43,35 +43,39 @@
       request.onerror = () => reject(request.error || new Error("Could not prepare the project handoff."));
     });
   }
+  function createHandoffId() {
+    if (typeof window.crypto?.randomUUID === "function") return window.crypto.randomUUID();
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  }
   async function queueFile(file) {
+    const handoffId = createHandoffId();
     const db = await openDatabase();
     return new Promise((resolve, reject) => {
       const transaction = db.transaction("pending", "readwrite");
-      transaction.objectStore("pending").put(file, "project");
+      transaction.objectStore("pending").put(file, `project:${handoffId}`);
       transaction.oncomplete = () => {
         db.close();
-        try { sessionStorage.setItem("planline-project-handoff-pending", "1"); } catch (_) { /* Same-tab navigation still normally preserves the handoff. */ }
-        resolve();
+        resolve(handoffId);
       };
       transaction.onerror = () => { db.close(); reject(transaction.error || new Error("Could not prepare the selected project.")); };
       transaction.onabort = () => { db.close(); reject(transaction.error || new Error("Project handoff was cancelled.")); };
     });
   }
-  async function takeQueuedFile() {
-    try { if (sessionStorage.getItem("planline-project-handoff-pending") !== "1") return null; } catch (_) { return null; }
+  async function takeQueuedFile(handoffId) {
+    if (typeof handoffId !== "string" || !/^[a-z0-9-]{12,80}$/i.test(handoffId)) return null;
     const db = await openDatabase();
     return new Promise((resolve, reject) => {
       const transaction = db.transaction("pending", "readwrite");
       const store = transaction.objectStore("pending");
-      const request = store.get("project");
+      const key = `project:${handoffId}`;
+      const request = store.get(key);
       let file = null;
       request.onsuccess = () => {
         file = request.result || null;
-        store.delete("project");
+        store.delete(key);
       };
       transaction.oncomplete = () => {
         db.close();
-        try { sessionStorage.removeItem("planline-project-handoff-pending"); } catch (_) { /* Ignore unavailable session storage. */ }
         resolve(file);
       };
       transaction.onerror = () => { db.close(); reject(transaction.error || new Error("Could not restore the selected project.")); };
