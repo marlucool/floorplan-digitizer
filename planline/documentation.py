@@ -202,7 +202,7 @@ def _navigation(
     ocr_href: str,
     settings_href: str,
     documentation_href: str,
- -> str:
+) -> str:
     """Render the shared workspace navigation without a separate Architecture tab."""
     return f"""
   <a class="skip-link" href="#mainContent">Skip to content</a>
