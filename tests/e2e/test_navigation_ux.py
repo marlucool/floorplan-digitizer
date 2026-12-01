@@ -471,10 +471,19 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
                     expect(page.locator("main.documentation-layout")).to_be_visible()
                     expect(page.locator(".documentation-sidebar")).to_be_visible()
                     expect(page.locator(".documentation-article")).to_be_visible()
+                    // GitHub Pages currently renders documentation with the legacy
+                    // class-only body and a direct sidebar eyebrow. Exercise that exact
+                    // renderer contract rather than relying only on the newer data-page markup.
+                    page.evaluate("""() => {
+                        document.body.removeAttribute('data-page');
+                        const wrapper = document.querySelector('.documentation-sidebar-heading');
+                        if (wrapper) wrapper.replaceWith(...wrapper.childNodes);
+                    }""")
                     docs_metrics = page.evaluate("""() => {
                         const main = document.querySelector('main.documentation-layout');
                         const sidebar = document.querySelector('.documentation-sidebar');
                         const article = document.querySelector('.documentation-article');
+                        const sidebarEyebrow = document.querySelector('.documentation-sidebar > .eyebrow');
                         const rect = node => {
                             const r = node.getBoundingClientRect();
                             return {left: r.left, right: r.right, width: r.width, top: r.top, bottom: r.bottom};
@@ -486,12 +495,9 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
                             sidebar: rect(sidebar),
                             article: rect(article),
                             columns: getComputedStyle(main).gridTemplateColumns,
-                            sidebarHeadingMargin: getComputedStyle(
-                                document.querySelector('.documentation-sidebar-heading > .eyebrow')
-                            ).marginBottom,
-                            sidebarHeadingDisplay: getComputedStyle(
-                                document.querySelector('.documentation-sidebar-heading')
-                            ).display,
+                            sidebarEyebrowMargin: getComputedStyle(sidebarEyebrow).marginBottom,
+                            shellPosition: getComputedStyle(document.querySelector('.topbar')).position,
+                            shellHeight: document.querySelector('.topbar').getBoundingClientRect().height,
                             stylesheetCount: [...document.styleSheets].filter(sheet =>
                                 sheet.href && sheet.href.includes('planline-ui.css')
                             ).length
@@ -499,8 +505,9 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
                     }""")
                     assert docs_metrics["documentWidth"] <= docs_metrics["viewport"], docs_metrics
                     assert docs_metrics["stylesheetCount"] == 1, docs_metrics
-                    assert docs_metrics["sidebarHeadingDisplay"] == "flex", docs_metrics
-                    assert docs_metrics["sidebarHeadingMargin"] == "0px", docs_metrics
+                    assert docs_metrics["sidebarEyebrowMargin"] == "0px", docs_metrics
+                    assert docs_metrics["shellPosition"] == "sticky", docs_metrics
+                    assert docs_metrics["shellHeight"] <= 70, docs_metrics
                     assert docs_metrics["main"]["left"] <= 1, docs_metrics
                     assert docs_metrics["main"]["right"] <= docs_metrics["viewport"] + 1, docs_metrics
                     if width > 760:
