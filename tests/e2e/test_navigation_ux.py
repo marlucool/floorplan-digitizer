@@ -427,22 +427,18 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
                         wait_until="networkidle",
                     )
                     expect(page.locator("body.documentation-page")).to_be_visible()
-                    expect(page.locator("main.documentation-layout")).to_be_visible()
-                    expect(page.locator(".documentation-sidebar")).to_be_visible()
+                    expect(page.locator("main.documentation-reading-shell")).to_be_visible()
+                    expect(page.locator(".documentation-outline")).to_be_visible()
                     expect(page.locator(".documentation-article")).to_be_visible()
-                    # GitHub Pages currently renders documentation with the legacy
-                    # class-only body and a direct sidebar eyebrow. Exercise that exact
-                    # renderer contract rather than relying only on the newer data-page markup.
-                    page.evaluate("""() => {
-                        document.body.removeAttribute('data-page');
-                        const wrapper = document.querySelector('.documentation-sidebar-heading');
-                        if (wrapper) wrapper.replaceWith(...wrapper.childNodes);
-                    }""")
+                    expect(page.locator(".documentation-sidebar")).to_have_count(0)
+                    expect(page.locator(".top-links .repo-link")).to_have_count(5)
+                    expect(page.locator(".top-links")).not_to_contain_text("Architecture")
+                    page.evaluate("document.body.removeAttribute('data-page')")
                     docs_metrics = page.evaluate("""() => {
-                        const main = document.querySelector('main.documentation-layout');
-                        const sidebar = document.querySelector('.documentation-sidebar');
+                        const main = document.querySelector('main.documentation-reading-shell');
+                        const grid = document.querySelector('.documentation-reading-grid');
                         const article = document.querySelector('.documentation-article');
-                        const sidebarEyebrow = document.querySelector('.documentation-sidebar > .eyebrow');
+                        const outline = document.querySelector('.documentation-outline');
                         const rect = node => {
                             const r = node.getBoundingClientRect();
                             return {left: r.left, right: r.right, width: r.width, top: r.top, bottom: r.bottom};
@@ -451,10 +447,11 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
                             viewport: innerWidth,
                             documentWidth: document.documentElement.scrollWidth,
                             main: rect(main),
-                            sidebar: rect(sidebar),
+                            grid: rect(grid),
                             article: rect(article),
-                            columns: getComputedStyle(main).gridTemplateColumns,
-                            sidebarEyebrowMargin: getComputedStyle(sidebarEyebrow).marginBottom,
+                            outline: rect(outline),
+                            columns: getComputedStyle(grid).gridTemplateColumns,
+                            outlinePosition: getComputedStyle(outline).position,
                             shellPosition: getComputedStyle(document.querySelector('.topbar')).position,
                             shellHeight: document.querySelector('.topbar').getBoundingClientRect().height,
                             shellDirection: getComputedStyle(document.querySelector('.topbar')).flexDirection,
@@ -469,19 +466,25 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
                     }""")
                     assert docs_metrics["documentWidth"] <= docs_metrics["viewport"], docs_metrics
                     assert docs_metrics["stylesheetCount"] == 1, docs_metrics
-                    assert docs_metrics["sidebarEyebrowMargin"] == "8px", docs_metrics
                     assert docs_metrics["shellPosition"] == "sticky", docs_metrics
                     assert docs_metrics["shellHeight"] <= 70, docs_metrics
                     assert docs_metrics["shellDirection"] == "row", docs_metrics
                     assert docs_metrics["shellWidth"] >= docs_metrics["viewport"] - 1, docs_metrics
-                    if width > 760:
+                    assert docs_metrics["main"]["left"] >= -1, docs_metrics
+                    assert docs_metrics["main"]["right"] <= docs_metrics["viewport"] + 1, docs_metrics
+                    assert docs_metrics["article"]["left"] >= docs_metrics["main"]["left"] - 1, docs_metrics
+                    assert docs_metrics["article"]["right"] <= docs_metrics["main"]["right"] + 1, docs_metrics
+                    if width > 1000:
+                        assert docs_metrics["outlinePosition"] == "sticky", docs_metrics
+                        assert docs_metrics["article"]["right"] < docs_metrics["outline"]["left"], docs_metrics
                         assert docs_metrics["navPosition"] == "static", docs_metrics
                         assert docs_metrics["navDisplay"] == "flex", docs_metrics
                         assert docs_metrics["navToggleDisplay"] == "none", docs_metrics
                     else:
+                        assert docs_metrics["outlinePosition"] == "static", docs_metrics
+                        assert docs_metrics["outline"]["top"] < docs_metrics["article"]["top"], docs_metrics
                         assert docs_metrics["navDisplay"] == "none", docs_metrics
                         assert docs_metrics["navToggleDisplay"] == "grid", docs_metrics
-                    assert docs_metrics["main"]["left"] <= 1, docs_metrics
                     assert docs_metrics["main"]["right"] <= docs_metrics["viewport"] + 1, docs_metrics
                     if width > 760:
                         assert 200 <= docs_metrics["sidebar"]["width"] <= 360, docs_metrics
