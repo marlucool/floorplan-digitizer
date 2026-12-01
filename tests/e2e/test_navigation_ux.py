@@ -468,6 +468,12 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
                             sidebar: rect(sidebar),
                             article: rect(article),
                             columns: getComputedStyle(main).gridTemplateColumns,
+                            sidebarHeadingMargin: getComputedStyle(
+                                document.querySelector('.documentation-sidebar-heading > .eyebrow')
+                            ).marginBottom,
+                            sidebarHeadingDisplay: getComputedStyle(
+                                document.querySelector('.documentation-sidebar-heading')
+                            ).display,
                             stylesheetCount: [...document.styleSheets].filter(sheet =>
                                 sheet.href && sheet.href.includes('planline-ui.css')
                             ).length
@@ -475,6 +481,8 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
                     }""")
                     assert docs_metrics["documentWidth"] <= docs_metrics["viewport"], docs_metrics
                     assert docs_metrics["stylesheetCount"] == 1, docs_metrics
+                    assert docs_metrics["sidebarHeadingDisplay"] == "flex", docs_metrics
+                    assert docs_metrics["sidebarHeadingMargin"] == "0px", docs_metrics
                     assert docs_metrics["main"]["left"] >= -1, docs_metrics
                     assert docs_metrics["main"]["right"] <= docs_metrics["viewport"] + 1, docs_metrics
                     if width > 760:
