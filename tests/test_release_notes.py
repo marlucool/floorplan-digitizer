@@ -33,8 +33,8 @@ def test_release_tag_must_use_planline_version_format() -> None:
 
 
 def test_missing_version_fails_instead_of_using_pr_titles() -> None:
-    with pytest.raises(ReleaseNotesError, match="no section for version 0.1.3"):
-        extract_release_notes(VALID, "planline-v0.1.3")
+    with pytest.raises(ReleaseNotesError, match="no section for version 0.1.4"):
+        extract_release_notes(VALID, "planline-v0.1.4")
 
 
 def test_one_short_paragraph_is_not_sufficient_release_notes() -> None:
