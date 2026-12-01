@@ -5598,3 +5598,177 @@ html[data-planline-preview="true"] body.architecture-page .topbar {
     min-height: 62px;
   }
 }
+
+
+/* The generated documentation HTML uses body classes, not body[data-page].
+   Give its navbar the same horizontal app-shell contract as the main pages;
+   otherwise the legacy fixed sidebar declarations above still win. */
+body.documentation-page .topbar,
+body.architecture-page .topbar {
+  position: sticky;
+  inset: 0 0 auto;
+  z-index: 100;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: clamp(10px, 1.8vw, 24px);
+  width: 100%;
+  min-width: 0;
+  height: 68px;
+  min-height: 68px;
+  margin: 0;
+  padding: 0 clamp(16px, 3vw, 40px);
+  overflow: visible;
+  border: 0;
+  border-bottom: 1px solid var(--app-border);
+  border-radius: 0;
+  background: var(--app-panel);
+  box-shadow: 0 2px 14px rgb(0 0 0 / .08);
+}
+body.documentation-page .brand,
+body.architecture-page .brand {
+  order: 0;
+  flex: none;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+body.documentation-page .top-meta,
+body.architecture-page .top-meta {
+  order: 2;
+  flex: none;
+  margin: 0 0 0 auto;
+  padding: 6px 9px;
+}
+body.documentation-page .top-links,
+body.architecture-page .top-links {
+  order: 1;
+  position: static;
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+body.documentation-page .top-links::before,
+body.architecture-page .top-links::before { display: none; content: none; }
+body.documentation-page .top-links .repo-link,
+body.architecture-page .top-links .repo-link {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 clamp(6px, .8vw, 11px);
+  white-space: nowrap;
+  font-size: 11px;
+}
+body.documentation-page .top-links .theme-toggle,
+body.architecture-page .top-links .theme-toggle {
+  flex: none;
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  margin: 0 0 0 3px;
+}
+body.documentation-page .nav-menu-toggle,
+body.architecture-page .nav-menu-toggle { display: none; }
+body.documentation-page > main,
+body.architecture-page > main {
+  width: 100%;
+  max-width: var(--gallery-content-max, 1720px);
+  min-width: 0;
+  margin: 0 auto;
+}
+@media (max-width: 1080px) {
+  body.documentation-page .topbar,
+  body.architecture-page .topbar { gap: 9px; padding-right: 14px; padding-left: 14px; }
+  body.documentation-page .top-meta,
+  body.architecture-page .top-meta { display: none; }
+  body.documentation-page .top-links,
+  body.architecture-page .top-links { flex: 1 1 auto; gap: 0; }
+  body.documentation-page .top-links .repo-link,
+  body.architecture-page .top-links .repo-link { padding-right: 7px; padding-left: 7px; font-size: 10px; }
+}
+@media (max-width: 760px) {
+  body.documentation-page .topbar,
+  body.architecture-page .topbar {
+    position: sticky;
+    inset: 0 0 auto;
+    height: 62px;
+    min-height: 62px;
+    padding: 0 14px;
+    gap: 10px;
+  }
+  body.documentation-page .brand,
+  body.architecture-page .brand { margin-right: auto; }
+  body.documentation-page .nav-menu-toggle,
+  body.architecture-page .nav-menu-toggle {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    margin: 0;
+  }
+  body.documentation-page .top-links,
+  body.architecture-page .top-links {
+    display: none;
+    position: absolute;
+    z-index: 110;
+    top: calc(100% + 1px);
+    right: 10px;
+    left: 10px;
+    width: auto;
+    max-width: none;
+    max-height: min(70dvh, 520px);
+    margin: 0;
+    padding: 10px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+    border: 1px solid var(--app-border);
+    border-radius: 9px;
+    background: var(--app-panel);
+    box-shadow: var(--app-shadow);
+  }
+  body.documentation-page .topbar.menu-open .top-links,
+  body.architecture-page .topbar.menu-open .top-links { display: flex; }
+  body.documentation-page .top-links::before,
+  body.architecture-page .top-links::before {
+    display: block;
+    content: "WORKSPACE";
+    padding: 4px 10px 7px;
+    color: var(--app-muted);
+    font: 10px/1.2 var(--font-body);
+  }
+  body.documentation-page .top-links .repo-link,
+  body.architecture-page .top-links .repo-link {
+    display: flex;
+    width: 100%;
+    min-height: 42px;
+    justify-content: flex-start;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  body.documentation-page .top-links .theme-toggle,
+  body.architecture-page .top-links .theme-toggle { align-self: flex-start; margin: 8px 0 0; }
+  body.documentation-page > main,
+  body.architecture-page > main { padding-top: 24px; }
+}
