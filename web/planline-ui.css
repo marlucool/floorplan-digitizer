@@ -6198,7 +6198,7 @@ body.architecture-page > main {
 }
 .documentation-image img { max-width: 100%; height: auto; }
 .documentation-pdf iframe { width: 100%; min-height: 70vh; border: 1px solid var(--app-border); }
-@media (max-width: 1000px) {
+@media (max-width: 1220px) {
   .documentation-reading-grid,
   .documentation-reading-grid.has-outline { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .documentation-outline { position: static; order: -1; }

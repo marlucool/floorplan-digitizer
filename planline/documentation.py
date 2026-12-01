@@ -645,7 +645,7 @@ def render_document_page(
   <script>
     (() => {{
       const outline = document.querySelector(".documentation-outline details");
-      if (outline && window.matchMedia("(max-width: 1000px)").matches) outline.removeAttribute("open");
+      if (outline && window.matchMedia("(max-width: 1220px)").matches) outline.removeAttribute("open");
     }})();
   </script>
 """
