@@ -39,11 +39,11 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
                  "architecture.html", "documentation/index.html"):
         assert (output / page).is_file(), f"Missing preview page: {page}"
     for asset in ("app.js", "dashboard.js", "ocr-studio.js", "settings.js", "theme.js",
-                  "planline-ui.css", "preview.js", "demo-floorplan.svg",
-                  "architecture-source.md", ".nojekyll"):
+                  "planline-ui.css", "preview.js", ".nojekyll"):
         assert (output / asset).is_file(), f"Missing preview asset: {asset}"
 
-    for page in output.glob("*.html"):
+    for page_name in ("index.html", "drawing.html", "ocr.html", "settings.html"):
+        page = output / page_name
         _assert_local_assets(output, page)
         html = page.read_text(encoding="utf-8")
         assert 'href="planline-ui.css"' in html
@@ -52,26 +52,20 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
         assert "fonts.googleapis.com" not in html
         assert 'src="preview.js" defer></script>' in html
 
-    assert (output / "architecture.md" / "index.html").is_file()
-    architecture = (output / "architecture.html").read_text(encoding="utf-8")
-    assert '<article class="architecture-prose">' in architecture
-    assert '<nav class="architecture-toc"' in architecture
-    assert 'aria-current="page">Documentation</a>' in architecture
-    assert 'aria-current="page">Architecture</a>' not in architecture
-    assert 'href="documentation/index.html" aria-current="page">Documentation</a>' in architecture
-    assert 'href="planline-ui.css"' in architecture
-    assert 'href="styles.css"' not in architecture
-    assert 'src="theme.js" defer' in architecture
-    assert 'src="preview.js" defer' in architecture
-    assert "Planline architecture and implementation roadmap" in architecture
+    legacy_architecture = (output / "architecture.html").read_text(encoding="utf-8")
+    assert 'url=documentation/ARCHITECTURE.md.html' in legacy_architecture
+    assert 'window.location.replace("documentation/ARCHITECTURE.md.html")' in legacy_architecture
 
     documents = discover_documents(Path(__file__).resolve().parents[1] / "docs")
     assert len(documents) > 5
+    assert {item["path"] for item in documents}.issuperset({"ARCHITECTURE.md", "ENGINEERING_ROADMAP.md"})
     assert (output / "documentation" / "ARCHITECTURE.md.html").is_file()
     assert (output / "documentation" / "OCR_DATASET_QUALITY.md.html").is_file()
-    assert (output / "documentation" / "PLANLINE_ARCHITECTURE.md.html").is_file()
+    assert (output / "documentation" / "ENGINEERING_ROADMAP.md.html").is_file()
+    assert not (output / "documentation" / "PLANLINE_ARCHITECTURE.md.html").exists()
     assert (output / "documentation" / "archive" / "planline-webui-prototype" / "backend" / "app.py.html").is_file()
     assert (output / "docs" / "rysunek.png").is_file()
+    assert not (output / "demo-floorplan.svg").exists()
 
     hub = (output / "documentation" / "index.html").read_text(encoding="utf-8")
     assert "Guides and technical references" in hub
@@ -79,7 +73,7 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
     assert "Archived references" in hub
     assert 'href="ARCHITECTURE.md.html"' in hub
     assert 'href="rysunek.png.html"' in hub
-    assert 'href="../architecture.html">Engineering architecture' in hub
+    assert 'href="ARCHITECTURE.md.html">Architecture overview' in hub
     assert 'src="../preview.js" defer' in hub
     assert 'href="../planline-ui.css"' in hub
     assert 'href="../styles.css"' not in hub
@@ -149,7 +143,7 @@ def test_nested_pr_preview_contains_dashboard_drawing_and_documentation(tmp_path
     for page in ("index.html", "drawing.html", "ocr.html", "settings.html"):
         assert (output / page).is_file()
     assert (output / "documentation" / "index.html").is_file()
-    assert (output / "documentation" / "PLANLINE_ARCHITECTURE.md.html").is_file()
+    assert (output / "documentation" / "ENGINEERING_ROADMAP.md.html").is_file()
     dashboard = (output / "index.html").read_text(encoding="utf-8")
     drawing = (output / "drawing.html").read_text(encoding="utf-8")
     assert 'href="drawing.html"' in dashboard
@@ -177,8 +171,8 @@ def test_static_preview_discloses_disabled_operations_and_live_app_omits_preview
     for page_name in ("index.html", "drawing.html", "ocr.html", "settings.html"):
         page = (output / page_name).read_text(encoding="utf-8")
         assert "preview.js" in page
-    for page_name in ("architecture.html", "documentation/index.html",
-                      "documentation/PLANLINE_ARCHITECTURE.md.html"):
+    for page_name in ("documentation/index.html", "documentation/ARCHITECTURE.md.html",
+                      "documentation/ENGINEERING_ROADMAP.md.html"):
         page = (output / page_name).read_text(encoding="utf-8")
         assert "preview.js" in page
 
@@ -197,7 +191,7 @@ def test_static_preview_discloses_disabled_operations_and_live_app_omits_preview
 
 def test_every_generated_documentation_page_loads_the_canonical_stylesheet(tmp_path: Path) -> None:
     output = build_preview(tmp_path / "site")
-    pages = sorted((output / "documentation").rglob("*.html")) + [output / "architecture.html"]
+    pages = sorted((output / "documentation").rglob("*.html"))
     assert pages, "The preview must contain generated documentation pages."
     for page in pages:
         html = page.read_text(encoding="utf-8")

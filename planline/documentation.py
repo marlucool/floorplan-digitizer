@@ -309,7 +309,7 @@ def render_documentation_index(
     ocr_href: str = "/ocr",
     settings_href: str = "/settings",
     documentation_href: str = "/documentation",
-    architecture_href: str = "/architecture",
+    architecture_href: str = "/documentation/ARCHITECTURE.md",
 ) -> str:
     rows = _document_catalog_html(
         documents,
@@ -331,7 +331,7 @@ def render_documentation_index(
     </section>
     <div class="documentation-list" id="documentationList">{rows}</div>
     <p class="documentation-empty-state" id="documentationEmptyState" role="status" hidden>No matching documents. Try another search or clear the filter.</p>
-    <footer class="documentation-footer"><span>PLANLINE · DOCUMENTATION</span><span><a href="{architecture_href}">Engineering architecture ↗</a> · <a href="https://github.com/marlucool/floorplan-digitizer/tree/main/docs" target="_blank" rel="noreferrer">Browse docs on GitHub ↗</a></span></footer>
+    <footer class="documentation-footer"><span>PLANLINE · DOCUMENTATION</span><span><a href="{architecture_href}">Architecture overview ↗</a> · <a href="https://github.com/marlucool/floorplan-digitizer/tree/main/docs" target="_blank" rel="noreferrer">Browse docs on GitHub ↗</a></span></footer>
   </main>
   <script>
     (() => {{

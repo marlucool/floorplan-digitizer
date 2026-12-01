@@ -13,9 +13,6 @@ async function refreshHealth() {
     if (label) label.hidden = true;
     $(".top-meta .divider")?.setAttribute("hidden", "");
 
-    // Keep the demo copy accurate without repeating the banner's backend notice.
-    const heroCopy = $(".projects-heading > div > p:last-child");
-    if (heroCopy) heroCopy.textContent = "Sample floor plan.";
     return;
   }
   $("#healthTitle").textContent = "Connecting to local API";

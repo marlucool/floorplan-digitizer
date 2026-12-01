@@ -10,6 +10,7 @@ Planline has **one browser UI source**, served in two runtime environments. The 
 | Drawing | `web/index.html` | `/drawing` | `drawing.html` |
 | OCR Studio | `web/ocr.html` | `/ocr` | `ocr.html` |
 | Settings | `web/settings.html` | `/settings` | `settings.html` |
+| Documentation | Generated from `docs/` by `planline/documentation.py` | `/documentation` | `documentation/index.html` |
 
 Current workspace pages and generated documentation share `web/planline-ui.css` and `web/theme.js`. Each workspace loads its own application script (`dashboard.js`, `app.js`, `ocr-studio.js` or `settings.js`); Projects also loads `recent-projects.js`. The older `web/styles.css`, `web/product-shell.css` and `web/planline-studio.css` files are legacy experiments retained in the repository, not part of the current page shell, and must not be loaded by active entry points.
 
@@ -21,12 +22,14 @@ The desktop app does **not** load `preview.js`. It does not show the static-prev
 
 ## GitHub Pages and PR previews
 
-GitHub Pages is deliberately a static, backend-free demonstration. `scripts/build_ui_preview.py` copies the same workspace HTML, JavaScript and stylesheets into a static site, rewrites route links for Pages, and injects `preview.js` into each workspace page. The preview shim:
+GitHub Pages is deliberately a static, backend-free UI preview. `scripts/build_ui_preview.py` copies the same workspace HTML, JavaScript and stylesheets into a static site, rewrites route links for Pages, generates the Documentation library, and injects `preview.js` into every preview page. The preview shim:
 
-- displays a prominent **STATIC DESKTOP PREVIEW** banner;
-- provides a fixed illustrative drawing and sample detections;
-- intercepts API calls instead of sending drawings to a server;
-- disables upload, OCR, training and export actions.
+- displays one **STATIC DESKTOP PREVIEW** banner;
+- does not load a sample drawing or fabricate detection results;
+- blocks API calls instead of sending drawings to a server;
+- disables file, analysis, OCR, training, export and update actions while keeping navigation, theme switching and documentation search available.
+
+The `/architecture` route is retained only as a redirect to `Documentation → Architecture overview`; there is no second architecture viewer. The concise system overview lives in `docs/ARCHITECTURE.md`, while `docs/ENGINEERING_ROADMAP.md` contains implementation details and remaining work.
 
 The **STATIC DESKTOP PREVIEW** banner is the only user-facing explanation of the Pages backend limitation. It is placed at the top of each preview page, including generated Documentation and Architecture pages. Keep preview restrictions in the controls themselves; do not repeat “no backend”, “static preview” or disabled-feature explanations in dashboard cards, workspace panels or inline notes. The preview tests enforce the single-banner rule.
 
@@ -37,7 +40,7 @@ A PR preview is built from the PR's `web/` and `docs/` files by the trusted Page
 ## Change checklist
 
 1. Change the shared source in `web/` or the backend in `planline/`; do not edit generated Pages output.
-2. Keep preview-only behavior in `web/preview.js`. Never put preview guards or demo data into the live API.
+2. Keep preview-only behavior in `web/preview.js`. Never put preview guards or sample data into the live API.
 3. Add or update route/API tests for the live app and static-builder tests for preview behavior.
 4. Confirm the PR preview workflow has deployed the current PR head before judging the preview.
 5. Test the native desktop build separately before claiming the installed app is updated.

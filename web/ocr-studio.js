@@ -140,7 +140,7 @@
           node.hidden = true;
         }
       }
-      $("#datasetState").textContent = "SAMPLE";
+      $("#datasetState").textContent = "PREVIEW";
       document.querySelector(".dataset-transfer-details")?.setAttribute("hidden", "");
       const datasetControls = document.querySelector(".dataset-select-row");
       if (datasetControls) datasetControls.hidden = true;
@@ -148,7 +148,7 @@
       if (datasetStats) datasetStats.hidden = true;
       const datasetHint = $("#datasetHint");
       if (datasetHint) {
-        datasetHint.textContent = "Verified crops grouped by drawing.";
+        datasetHint.textContent = "Dataset details appear in the installed desktop app.";
         datasetHint.hidden = false;
       }
       const datasetStep = document.querySelector('.studio-workflow a[href="#datasetSetup"]');

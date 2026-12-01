@@ -1,24 +1,18 @@
-# Planline architecture and implementation roadmap
+# Planline engineering roadmap
 
-## Product boundary
+**Review date:** 1 December 2026
 
-Planline is a **2D scanned-drawing digitisation** project. The target output is editable 2D vector/CAD geometry (DXF), not a 3D model. A scanned drawing may be skewed, faded, low resolution, or not drawn to scale. Consequently, pixel geometry is evidence about shape and adjacency, not authoritative real-world measurement.
-
-The central rule is:
-
-> A written dimension, once correctly read and associated with the correct measured span, is the authority for metric geometry. Pixel proportions must not silently replace missing or ambiguous dimensions.
-
-A dimension that is unreadable, unassociated, contradictory, or insufficient to constrain geometry must remain unresolved and be presented for review.
+This is the detailed engineering record: implemented behaviour, design decisions, research evidence, validation limits and outstanding work. For the current component map, capability boundaries and end-to-end data flow, use the [Architecture overview](ARCHITECTURE.md). This roadmap deliberately avoids repeating that overview.
 
 ## Implemented application state (reviewed 2026-12-01)
 
 Planline is no longer just a detector preview. The current application is a **local-first drawing review and OCR workbench**, with manual geometry authoring and conservative dimension-analysis tools. The implemented features below are distinct from the future goal of automatic, measured CAD reconstruction.
 
-The browser-to-service routes and payload/response responsibilities are documented in the separate Frontend/backend integration contract in the Documentation library. The live desktop app uses same-origin requests to the loopback FastAPI service; the Pages preview uses a separate mock shim and cannot verify live API behaviour.
+The browser-to-service routes and payload/response responsibilities are documented in the [Frontend/backend integration contract](FRONTEND_BACKEND_CONTRACT.md). The live desktop app uses same-origin requests to the loopback FastAPI service; the Pages preview blocks API requests and does not fabricate detections, so it cannot verify live backend behaviour.
 
 ### Drawing ingestion and detection
 
-- The FastAPI application serves the dashboard, Drawing workspace, OCR Studio, Settings and the architecture reader. The main API includes health and drawing-analysis endpoints.
+- The FastAPI application serves the Projects workspace, Drawing, OCR Studio, Settings and the Documentation hub and per-file viewer. The main API includes health and drawing-analysis endpoints.
 - Raster inputs include PNG, JPG/JPEG, WEBP and TIFF. PDF workflows support explicit 1-based page selection and rasterise the selected page independently while preserving page identity.
 - The current YOLO detector proposes three classes: `wall`, `dimension_line` and `dimension_value`. These are candidate regions, not verified semantic geometry.
 - The Drawing workspace shows the source preview, detector boxes, class counts, detector scores, confidence-threshold filtering, class filtering, selected-box highlighting, zoom/fit controls and a scrollable zoomed view.
@@ -323,6 +317,6 @@ A clean dataset-quality report is only a data-hygiene check. It does not prove t
 - [ ] Benchmark reversible deskew/dewarp and map transformed detections back to original source coordinates.
 - [ ] Reconstruct wall/opening topology from reviewed source evidence and verified constraints; do not infer closure solely to make polygons valid.
 - [ ] Extend the wall-face draft into connected wall topology with validated junctions, rooms and openings; retain unit/layer/provenance validation before any certified measured export.
-- [ ] Manually inspect drawing, OCR and architecture pages at desktop/mobile sizes and verify PDF preview behaviour on representative files.
+- [ ] Manually inspect Drawing, OCR Studio and Documentation pages at desktop/mobile sizes and verify PDF preview behaviour on representative files.
 - [ ] Keep OCR training datasets rights-cleared, source-/writer-separated and outside the application repository by default.
 
