@@ -91,6 +91,18 @@ def prepare_page(source: Path, destination: Path) -> set[str]:
     return dependencies
 
 
+def add_preview_script(html: str, current_output_path: str) -> str:
+    """Add the static-preview guard and notice to a generated documentation page."""
+    script_path = posixpath.relpath("preview.js", posixpath.dirname(current_output_path) or ".")
+    if re.search(r'<script\s+src="[^"]*preview\.js"\s+defer></script>', html):
+        return html
+    head_end = html.lower().find("</head>")
+    if head_end < 0:
+        raise RuntimeError(f"Generated preview page has no closing head: {current_output_path}")
+    tag = f'<script src="{script_path}" defer></script>'
+    return html[:head_end] + f"  {tag}\n" + html[head_end:]
+
+
 def build_preview(output_dir: Path) -> Path:
     """Build all workspaces into a root-dashboard site, including nested PR previews."""
     output_dir = Path(output_dir)
@@ -157,33 +169,39 @@ def build_preview(output_dir: Path) -> Path:
             prefix = ""
         else:
             prefix = prefix.rstrip("/") + "/"
-        return render_document_page(
-            document,
-            source_path.read_bytes() if document["kind"] in {"markdown", "source"} else b"",
-            documents,
-            static_site=True,
-            current_output_path=current_output_path,
-            asset_prefix=prefix,
-            home_href=relative_to_site_root(current_output_path, "index.html"),
-            drawing_href=relative_to_site_root(current_output_path, "drawing.html"),
-            ocr_href=relative_to_site_root(current_output_path, "ocr.html"),
-            settings_href=relative_to_site_root(current_output_path, "settings.html"),
-            documentation_href=relative_to_site_root(current_output_path, documentation_index_path),
-            architecture_href=relative_to_site_root(current_output_path, "architecture.html"),
+        return add_preview_script(
+            render_document_page(
+                document,
+                source_path.read_bytes() if document["kind"] in {"markdown", "source"} else b"",
+                documents,
+                static_site=True,
+                current_output_path=current_output_path,
+                asset_prefix=prefix,
+                home_href=relative_to_site_root(current_output_path, "index.html"),
+                drawing_href=relative_to_site_root(current_output_path, "drawing.html"),
+                ocr_href=relative_to_site_root(current_output_path, "ocr.html"),
+                settings_href=relative_to_site_root(current_output_path, "settings.html"),
+                documentation_href=relative_to_site_root(current_output_path, documentation_index_path),
+                architecture_href=relative_to_site_root(current_output_path, "architecture.html"),
+            ),
+            current_output_path,
         )
 
     documentation_index.write_text(
-        render_documentation_index(
-            documents,
-            static_site=True,
-            current_output_path=documentation_index_path,
-            asset_prefix="../",
-            home_href="../index.html",
-            drawing_href="../drawing.html",
-            ocr_href="../ocr.html",
-            settings_href="../settings.html",
-            documentation_href="index.html",
-            architecture_href="../architecture.html",
+        add_preview_script(
+            render_documentation_index(
+                documents,
+                static_site=True,
+                current_output_path=documentation_index_path,
+                asset_prefix="../",
+                home_href="../index.html",
+                drawing_href="../drawing.html",
+                ocr_href="../ocr.html",
+                settings_href="../settings.html",
+                documentation_href="index.html",
+                architecture_href="../architecture.html",
+            ),
+            documentation_index_path,
         ),
         encoding="utf-8",
     )
@@ -204,15 +222,18 @@ def build_preview(output_dir: Path) -> Path:
         raise RuntimeError("Required architecture document is missing: docs/PLANLINE_ARCHITECTURE.md")
 
     (output_dir / "architecture.html").write_text(
-        render_architecture_page(
-            architecture_source.read_text(encoding="utf-8"),
-            asset_prefix="",
-            home_href="index.html",
-            drawing_href="drawing.html",
-            ocr_href="ocr.html",
-            settings_href="settings.html",
-            architecture_href="architecture.html",
-            documentation_href=documentation_index_path,
+        add_preview_script(
+            render_architecture_page(
+                architecture_source.read_text(encoding="utf-8"),
+                asset_prefix="",
+                home_href="index.html",
+                drawing_href="drawing.html",
+                ocr_href="ocr.html",
+                settings_href="settings.html",
+                architecture_href="architecture.html",
+                documentation_href=documentation_index_path,
+            ),
+            "architecture.html",
         ),
         encoding="utf-8",
     )
