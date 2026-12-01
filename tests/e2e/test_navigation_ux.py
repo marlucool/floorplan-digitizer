@@ -521,8 +521,20 @@ def test_drawing_pipeline_marks_source_import_only_after_a_file_is_selected() ->
             expect(source_step).not_to_have_class("complete")
             expect(source_step.locator("i")).to_have_text("○")
 
-            fixture = Path(__file__).resolve().parents[2] / "web" / "demo-floorplan.svg"
-            page.locator("#fileInput").set_input_files(str(fixture))
+            # Use a supported upload type in the real Drawing page. SVG is only
+            # accepted by the static preview shim, not by the installed app UI.
+            minimal_pdf = (
+                b"%PDF-1.4\\n"
+                b"1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\\n"
+                b"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\\n"
+                b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 10 10]>>endobj\\n"
+                b"trailer<</Root 1 0 R>>\\n%%EOF"
+            )
+            page.locator("#fileInput").set_input_files({
+                "name": "sample-plan.pdf",
+                "mime_type": "application/pdf",
+                "buffer": minimal_pdf,
+            })
             expect(source_step).to_have_class("complete")
             expect(source_step.locator("i")).to_have_text("●")
             expect(page.locator("#sourceState")).to_have_text("Selected")
