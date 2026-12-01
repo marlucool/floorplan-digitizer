@@ -446,6 +446,24 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
                     assert metrics["mainTop"] >= metrics["headerBottom"] - 1, metrics
 
                     page.goto(
+                        f"{base_url}/documentation/index.html?catalogue={width}",
+                        wait_until="networkidle",
+                    )
+                    expect(page.locator("main.documentation-hub")).to_be_visible()
+                    hub_metrics = page.locator("main.documentation-hub").evaluate("""node => {
+                        const rect = node.getBoundingClientRect();
+                        return {
+                            left: rect.left,
+                            right: rect.right,
+                            width: rect.width,
+                            viewport: innerWidth,
+                            documentWidth: document.documentElement.scrollWidth
+                        };
+                    }""")
+                    assert hub_metrics["documentWidth"] <= hub_metrics["viewport"], hub_metrics
+                    assert abs(hub_metrics["left"] - (hub_metrics["viewport"] - hub_metrics["width"]) / 2) <= 2, hub_metrics
+
+                    page.goto(
                         f"{base_url}/documentation/PLANLINE_ARCHITECTURE.md.html?reader={width}",
                         wait_until="networkidle",
                     )
@@ -483,7 +501,7 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
                     assert docs_metrics["stylesheetCount"] == 1, docs_metrics
                     assert docs_metrics["sidebarHeadingDisplay"] == "flex", docs_metrics
                     assert docs_metrics["sidebarHeadingMargin"] == "0px", docs_metrics
-                    assert docs_metrics["main"]["left"] >= -1, docs_metrics
+                    assert docs_metrics["main"]["left"] <= 1, docs_metrics
                     assert docs_metrics["main"]["right"] <= docs_metrics["viewport"] + 1, docs_metrics
                     if width > 760:
                         assert 200 <= docs_metrics["sidebar"]["width"] <= 360, docs_metrics
