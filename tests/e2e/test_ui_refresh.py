@@ -170,9 +170,12 @@ def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
 
                 page.goto(url.rstrip("/") + "/drawing.html", wait_until="networkidle")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Drawing workspace has horizontal overflow."
-                expect(page.locator("#dropzone")).to_be_hidden()
-                expect(page.locator("#previewImage")).to_be_visible()
-                expect(page.locator("#resultStatus")).to_have_text("DETECTION COMPLETE", timeout=15000)
+                expect(page.locator("#dropzone")).to_be_visible()
+                expect(page.locator("#dropzone")).to_have_attribute("aria-disabled", "true")
+                expect(page.locator("#fileInput")).to_be_disabled()
+                expect(page.locator("#previewImage")).to_be_hidden()
+                expect(page.locator("#emptyState")).to_be_visible()
+                expect(page.locator("#resultStatus")).to_have_text("NOT ANALYSED")
                 _capture_ui_review(page, "drawing-mobile.png")
                 advanced = page.locator("#advancedGeometryTools")
                 expect(advanced).not_to_have_attribute("open", "")
@@ -536,10 +539,16 @@ def test_drawing_toolbar_keeps_save_visible_and_canvas_is_primary() -> None:
                 geometry = canvas.evaluate("""node => {
                     const box = node.getBoundingClientRect();
                     const image = document.querySelector('#previewImage').getBoundingClientRect();
-                    return {height: box.height, imageVisible: image.width > 0 && image.height > 0};
+                    const empty = document.querySelector('#emptyState').getBoundingClientRect();
+                    return {
+                        height: box.height,
+                        imageVisible: image.width > 0 && image.height > 0,
+                        emptyStateVisible: empty.width > 0 && empty.height > 0
+                    };
                 }""")
                 assert geometry["height"] >= 430
-                assert geometry["imageVisible"] is True
+                assert geometry["imageVisible"] is False
+                assert geometry["emptyStateVisible"] is True
                 assert page.locator("#saveProject").evaluate("node => node.closest('.review-toolbar') === null")
                 browser.close()
         finally:
@@ -558,12 +567,12 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 page = browser.new_page(viewport={"width": 1440, "height": 960})
-                for route, content_selector in [
-                    ("/documentation/index.html", ".documentation-hub"),
-                    ("/architecture.html", ".architecture-shell"),
+                for route, content_selector, screenshot_name in [
+                    ("/documentation/index.html", ".documentation-hub", "documentation-desktop.png"),
+                    ("/documentation/ARCHITECTURE.md.html", ".documentation-article", "architecture-desktop.png"),
                 ]:
                     page.goto(url.rstrip("/") + route, wait_until="networkidle")
-                    _capture_ui_review(page, "documentation-desktop.png" if route == "/documentation/index.html" else "architecture-desktop.png")
+                    _capture_ui_review(page, screenshot_name)
                     header = page.locator(".topbar")
                     expect(header).to_be_visible()
                     geometry = header.evaluate("""node => {
@@ -591,7 +600,7 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
                         assert hub_search.input_value() == ""
                     assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
 
-                article_url = url.rstrip("/") + "/documentation/PLANLINE_ARCHITECTURE.md.html"
+                article_url = url.rstrip("/") + "/documentation/ENGINEERING_ROADMAP.md.html"
                 page.goto(article_url, wait_until="networkidle")
                 expect(page.locator(".topbar")).to_be_visible()
                 expect(page.locator(".documentation-sidebar")).to_be_visible()

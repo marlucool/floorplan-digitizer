@@ -423,7 +423,7 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
                     assert abs(hub_metrics["left"] - (hub_metrics["viewport"] - hub_metrics["width"]) / 2) <= 2, hub_metrics
 
                     page.goto(
-                        f"{base_url}/documentation/PLANLINE_ARCHITECTURE.md.html?reader={width}",
+                        f"{base_url}/documentation/ARCHITECTURE.md.html?reader={width}",
                         wait_until="networkidle",
                     )
                     expect(page.locator("body.documentation-page")).to_be_visible()
@@ -532,7 +532,7 @@ def test_drawing_pipeline_marks_source_import_only_after_a_file_is_selected() ->
             )
             page.locator("#fileInput").set_input_files({
                 "name": "sample-plan.pdf",
-                "mime_type": "application/pdf",
+                "mimeType": "application/pdf",
                 "buffer": minimal_pdf,
             })
             expect(source_step).to_have_class("complete")
