@@ -54,7 +54,7 @@ The OCR Studio page and Drawing workspace intentionally share the same dataset a
 
 ## UI state and error handling
 
-- Every frontend caller checks HTTP success before treating a response as data. JSON endpoints return a `detail` string on FastAPI errors; the UI uses that string where appropriate.
+- The OCR Studio shared `api()` helper checks `response.ok` and surfaces the FastAPI `detail` text. Drawing and Settings handlers also check status on their state-changing or data-critical requests before applying results; health/status indicators are lightweight capability probes, not a substitute for checking action responses.
 - Binary exports use response blobs and the server's content-disposition filenames, rather than attempting to parse them as JSON.
 - Optional PaddleOCR and ODA capabilities are discovered through status/capability routes. A missing optional component should disable only the dependent action, not the complete Drawing or Settings page.
 - `/api/health` returns `status: "ok"` when the API process is answering. The frontend must also inspect `detector_weights_present` and `ocr_available`; API health alone is not proof that detection/OCR can run.
