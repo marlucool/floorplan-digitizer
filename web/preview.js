@@ -25,9 +25,9 @@ document.documentElement.dataset.planlinePreview = "true";
     // Older cached/generated documentation shells may still contain the old
     // Architecture workspace link. Architecture is a document, not a workspace.
     document.querySelectorAll(".top-links a").forEach((link) => {
-      const label = (link.textContent || "").trim().replace(/\\s+/g, " ").toLowerCase();
+      const label = (link.textContent || "").trim().replace(/\s+/g, " ").toLowerCase();
       const href = link.getAttribute("href") || "";
-      if (label === "architecture" || /(?:^|\\/)architecture(?:\\.html|\\/?(?:[?#]|$))/.test(href)) {
+      if (label === "architecture" || /(?:^|\/)architecture(?:\.html|\/?(?:[?#]|$))/.test(href)) {
         link.remove();
       }
     });
