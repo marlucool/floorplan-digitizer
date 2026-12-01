@@ -633,3 +633,66 @@ def test_settings_is_a_simple_single_column_page_without_section_navigation() ->
         finally:
             server.shutdown()
             server.server_close()
+
+
+
+def test_settings_renders_narrative_release_notes_from_update_api() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    server, base_url = _start_server(web_dir)
+    release_notes = (
+        "The Projects workspace now provides a clearer starting point for local drawings. "
+        "Recent project metadata stays in the browser and the source file remains on the user's device."
+        "\n\n"
+        "Drawing review can use local OCR suggestions, but readings and geometric associations still require "
+        "human confirmation before they can inform a dimension-driven wall draft."
+    )
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.route(
+                "**/api/health",
+                lambda route: route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body=json.dumps({
+                        "status": "ok",
+                        "version": "0.1.2",
+                        "detector_weights_present": True,
+                        "ocr_available": True,
+                    }),
+                ),
+            )
+            page.route(
+                "**/api/updates/check",
+                lambda route: route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body=json.dumps({
+                        "status": "update_available",
+                        "current_version": "0.1.2",
+                        "latest_version": "0.1.3",
+                        "update_available": True,
+                        "install_available": True,
+                        "release_url": "https://github.com/marlucool/floorplan-digitizer/releases/tag/planline-v0.1.3",
+                        "release_notes": release_notes,
+                        "installer_size": 12_000_000,
+                        "message": "A verified installer is available.",
+                    }),
+                ),
+            )
+            page.goto(f"{base_url}/settings.html", wait_until="networkidle")
+            expect(page.locator("#updateTitle")).to_contain_text("Update available")
+            notes = page.locator("#releaseNotes")
+            expect(notes).to_be_visible()
+            expect(notes).to_contain_text("Projects workspace")
+            expect(notes).to_contain_text("human confirmation")
+            assert notes.evaluate("(node) => getComputedStyle(node).whiteSpace") == "pre-wrap"
+            assert "\n\n" in notes.text_content()
+            expect(page.locator("#viewRelease")).to_have_attribute(
+                "href", "https://github.com/marlucool/floorplan-digitizer/releases/tag/planline-v0.1.3"
+            )
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
