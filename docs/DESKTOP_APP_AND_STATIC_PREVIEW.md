@@ -51,4 +51,4 @@ The Windows release workflow attaches `Planline-Setup.exe` and `checksums.txt`. 
 
 The updater returns the release body through `GET /api/updates/check`, and `web/settings.js` displays those notes under “What's in this release”. This makes the published narrative the same source of truth for GitHub Releases and the in-app updater.
 
-The already-published `planline-v0.1.2` release retains its original generated PR-title notes. The curated changelog workflow applies to the next release tag; it does not rewrite a published release retroactively.
+The already-published `planline-v0.1.2` release retains its original generated PR-title notes. The curated changelog entry is prepared for `planline-v0.1.3`; it does not rewrite a published release retroactively.
