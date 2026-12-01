@@ -123,8 +123,8 @@ def test_preview_navigation_uses_projects_as_the_home_and_keeps_tools_separate(t
     assert 'href="ocr.html">OCR Studio</a>' in dashboard
     assert 'href="settings.html">Settings</a>' in dashboard
     assert 'id="dashboardOpenProject"' in dashboard
-    assert "Recent files" in dashboard
-    assert "Your drawings." in dashboard
+    assert "Recently opened" in dashboard
+    assert "Your drawings, ready to pick up." in dashboard
     assert 'href="documentation/index.html">Documentation</a>' in dashboard
     assert 'href="architecture.html">Architecture</a>' not in dashboard
 
