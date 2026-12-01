@@ -82,7 +82,7 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
     assert "More guides" in hub
     assert "Examples and supporting files" in hub
     assert "Architecture overview" not in hub
-    assert 'src="../preview.js" defer' in hub
+    assert 'src="../preview.js?v=20261201-architecture-nav-fix" defer' in hub
     assert 'href="../planline-ui.css"' in hub
     assert 'href="../styles.css"' not in hub
 
@@ -94,6 +94,11 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
             page_html,
         )
         assert documentation_link, f"{page.relative_to(output)} has no Documentation navigation link"
+        primary_navigation = re.search(r'<nav class="top-links"[^>]*>(.*?)</nav>', page_html, re.DOTALL)
+        assert primary_navigation, f"{page.relative_to(output)} has no primary navigation"
+        assert not re.search(r'>\\s*Architecture\\s*</a>', primary_navigation.group(1), re.IGNORECASE), (
+            f"{page.relative_to(output)} still exposes Architecture as a workspace navigation item"
+        )
         assert (page.parent / documentation_link.group(1)).resolve().is_file(), (
             f"{page.relative_to(output)} has a broken Documentation link"
         )
