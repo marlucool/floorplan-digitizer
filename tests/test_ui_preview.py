@@ -74,7 +74,11 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
     assert "Archived references" in hub
     assert 'href="ARCHITECTURE.md.html"' in hub
     assert 'href="rysunek.png.html"' in hub
-    assert 'href="ARCHITECTURE.md.html">Architecture overview' in hub
+    assert 'class="docs-featured-card" href="ARCHITECTURE.md.html"' in hub
+    assert "Start here" in hub
+    assert "More guides" in hub
+    assert "Examples and supporting files" in hub
+    assert "Architecture overview" not in hub
     assert 'src="../preview.js" defer' in hub
     assert 'href="../planline-ui.css"' in hub
     assert 'href="../styles.css"' not in hub
@@ -98,10 +102,11 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
         assert (page.parent / stylesheet_link.group(1)).resolve().is_file(), (
             f"{page.relative_to(output)} has a broken stylesheet path"
         )
-        if "documentation-layout" in page_html:
-            assert 'id="documentationSidebarSearch"' in page_html
-            assert 'id="documentationFileList"' in page_html
+        if "documentation-reading-grid" in page_html:
+            assert 'class="documentation-outline"' in page_html
             assert 'class="documentation-article"' in page_html
+            assert 'class="documentation-sidebar"' not in page_html
+            assert 'id="documentationSidebarSearch"' not in page_html
         assert not re.search(r'<a class="repo-link[^"]*" href="[^"]+">Architecture</a>', page_html)
 
 

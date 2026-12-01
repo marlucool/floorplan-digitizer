@@ -603,11 +603,13 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
                 article_url = url.rstrip("/") + "/documentation/ENGINEERING_ROADMAP.md.html"
                 page.goto(article_url, wait_until="networkidle")
                 expect(page.locator(".topbar")).to_be_visible()
-                expect(page.locator(".documentation-sidebar")).to_be_visible()
+                expect(page.locator(".documentation-outline")).to_be_visible()
                 expect(page.locator(".documentation-article")).to_be_visible()
                 expect(page.locator(".documentation-article-heading h1")).to_have_count(1)
                 expect(page.locator(".documentation-prose > h1")).to_have_count(0)
-                expect(page.locator("#documentationSidebarSearch")).to_be_visible()
+                expect(page.locator(".documentation-sidebar")).to_have_count(0)
+                expect(page.locator("#documentationSidebarSearch")).to_have_count(0)
+                expect(page.locator(".documentation-prose")).to_contain_text("Future work")
                 reader_styles = page.locator(".documentation-article").evaluate("""node => {
                     const style = getComputedStyle(node);
                     const prose = getComputedStyle(document.querySelector(".documentation-prose"));
@@ -635,24 +637,22 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
                 assert first_section_style == {"marginTop": "0px", "paddingTop": "0px", "borderTopWidth": "0px"}
                 _capture_ui_review(page, "documentation-article-desktop.png")
 
-                search = page.locator("#documentationSidebarSearch")
-                search.fill("desktop application")
-                expect(page.locator("#documentationFileList .documentation-file:visible")).to_have_count(1)
-                search.fill("no-such-document")
-                expect(page.locator("#documentationSidebarEmpty")).to_be_visible()
-                search.fill("")
-                expect(page.locator("#documentationSidebarEmpty")).to_be_hidden()
-                search.evaluate("node => node.blur()")
-                page.keyboard.press("/")
-                assert search.evaluate("node => document.activeElement === node")
-                page.keyboard.press("Escape")
-                assert search.input_value() == ""
+                outline = page.locator(".documentation-outline")
+                expect(outline.locator("summary")).to_have_text("On this page")
+                assert outline.locator("a").count() > 0
+                assert page.locator(".documentation-file").count() == 0
+                first_anchor = outline.locator("a").first
+                target = first_anchor.get_attribute("href")
+                assert target and target.startswith("#")
+                first_anchor.click()
+                expect(page).to_have_url(re.compile(r"#.+$"))
 
                 page.set_viewport_size({"width": 390, "height": 844})
                 page.goto(article_url, wait_until="networkidle")
                 expect(page.locator(".topbar")).to_be_visible()
                 expect(page.locator(".documentation-article")).to_be_visible()
-                expect(page.locator(".documentation-sidebar")).to_be_visible()
+                expect(page.locator(".documentation-outline")).to_be_visible()
+                expect(page.locator(".documentation-sidebar")).to_have_count(0)
                 expect(page.locator(".nav-menu-toggle")).to_be_visible()
                 expect(page.locator("#primaryNavigation")).to_be_hidden()
                 page.locator(".nav-menu-toggle").click()
