@@ -184,44 +184,6 @@ def test_ocr_mobile_layout_keeps_heading_left_and_empty_canvas_compact() -> None
             server.server_close()
 
 
-def test_settings_mobile_section_navigation_displays_every_destination() -> None:
-    with TemporaryDirectory(prefix="planline-settings-mobile-ux-") as temporary:
-        site = build_preview(Path(temporary) / "site")
-        server, base_url = _start_server(site)
-        try:
-            with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(headless=True)
-                page = browser.new_page(viewport={"width": 390, "height": 844})
-                page.goto(f"{base_url}/settings.html", wait_until="networkidle")
-                nav = page.locator(".settings-nav")
-                links = nav.locator("a")
-                expect(links).to_have_count(4)
-                expect(nav.get_by_role("link", name="Workspaces")).to_be_visible()
-                metrics = nav.evaluate("""node => {
-                    const bounds = node.getBoundingClientRect();
-                    const links = [...node.querySelectorAll('a')].map(link => {
-                        const rect = link.getBoundingClientRect();
-                        return {left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom};
-                    });
-                    return {
-                        clientWidth: node.clientWidth,
-                        scrollWidth: node.scrollWidth,
-                        bounds: {left: bounds.left, right: bounds.right},
-                        links
-                    };
-                }""")
-                assert metrics["scrollWidth"] <= metrics["clientWidth"], metrics
-                assert all(
-                    item["left"] >= metrics["bounds"]["left"] - 1
-                    and item["right"] <= metrics["bounds"]["right"] + 1
-                    for item in metrics["links"]
-                ), metrics
-                browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
-
-
 def test_drawing_source_heading_separates_state_from_label_on_mobile() -> None:
     with TemporaryDirectory(prefix="planline-source-heading-mobile-ux-") as temporary:
         site = build_preview(Path(temporary) / "site")
@@ -245,30 +207,6 @@ def test_drawing_source_heading_separates_state_from_label_on_mobile() -> None:
                 }""")
                 assert geometry["display"] == "flex", geometry
                 assert geometry["gap"] >= 8, geometry
-                browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
-
-
-def test_settings_mobile_section_links_scroll_below_sticky_index() -> None:
-    with TemporaryDirectory(prefix="planline-settings-anchor-mobile-ux-") as temporary:
-        site = build_preview(Path(temporary) / "site")
-        server, base_url = _start_server(site)
-        try:
-            with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(headless=True)
-                page = browser.new_page(viewport={"width": 390, "height": 844})
-                page.goto(f"{base_url}/settings.html", wait_until="networkidle")
-                page.locator('.settings-nav a[href="#workspaceSettings"]').click()
-                page.wait_for_timeout(100)
-                geometry = page.evaluate("""() => {
-                    const nav = document.querySelector('.settings-nav').getBoundingClientRect();
-                    const section = document.querySelector('#workspaceSettings').getBoundingClientRect();
-                    return {navBottom: nav.bottom, sectionTop: section.top, hash: location.hash};
-                }""")
-                assert geometry["hash"] == "#workspaceSettings", geometry
-                assert geometry["sectionTop"] >= geometry["navBottom"] + 8, geometry
                 browser.close()
         finally:
             server.shutdown()
@@ -640,6 +578,57 @@ def test_dashboard_empty_state_keeps_copy_readable_and_action_compact() -> None:
                 })""")
                 assert mobile["right"] <= mobile["parentRight"] + 1, mobile
                 assert mobile["width"] < 220, mobile
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+
+def test_settings_is_a_simple_single_column_page_without_section_navigation() -> None:
+    with TemporaryDirectory(prefix="planline-settings-single-column-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                for width in (1440, 1024, 390):
+                    page.set_viewport_size({"width": width, "height": 900})
+                    page.goto(f"{base_url}/settings.html?layout={width}", wait_until="networkidle")
+                    expect(page.locator(".settings-nav")).to_have_count(0)
+                    expect(page.locator(".settings-layout")).to_have_count(0)
+                    sections = [
+                        page.locator("#applicationSettings"),
+                        page.locator("#appearanceSettings"),
+                        page.locator("#updateSettings"),
+                        page.locator("#workspaceSettings"),
+                    ]
+                    for section in sections:
+                        expect(section).to_be_visible()
+                    geometry = page.evaluate("""() => {
+                        const main = document.querySelector('main.settings-main').getBoundingClientRect();
+                        const content = document.querySelector('.settings-content').getBoundingClientRect();
+                        const sections = [...document.querySelectorAll('.settings-content > .settings-card')].map(node => {
+                            const rect = node.getBoundingClientRect();
+                            return {left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom};
+                        });
+                        return {
+                            viewport: innerWidth,
+                            documentWidth: document.documentElement.scrollWidth,
+                            main: {left: main.left, right: main.right, width: main.width},
+                            content: {left: content.left, right: content.right, width: content.width},
+                            sections,
+                            stickyElements: [...document.querySelectorAll('*')].filter(node =>
+                                getComputedStyle(node).position === 'sticky' && node.closest('main.settings-main')
+                            ).length
+                        };
+                    }""")
+                    assert geometry["documentWidth"] <= geometry["viewport"], geometry
+                    assert abs(geometry["main"]["left"] - geometry["content"]["left"]) <= 1, geometry
+                    assert abs(geometry["main"]["right"] - geometry["content"]["right"]) <= 1, geometry
+                    assert [item["top"] for item in geometry["sections"]] == sorted(item["top"] for item in geometry["sections"]), geometry
+                    assert geometry["stickyElements"] == 0, geometry
                 browser.close()
         finally:
             server.shutdown()
