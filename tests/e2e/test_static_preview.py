@@ -96,7 +96,6 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     page.on("response", lambda response: asset_errors.append(f"{response.status} {response.url}")
                         if response.status >= 400 and response.url.startswith(url) else None)
                     page.on("request", lambda request: api_requests.append(request.url) if "/api/" in request.url else None)
-                    page.add_init_script("localStorage.setItem('planline-theme-v2', 'light');")
                     page.goto(url, wait_until="networkidle")
                     _assert_canonical_stylesheet(page)
                     expect(page.locator("h1").first).to_have_text("Projects")
