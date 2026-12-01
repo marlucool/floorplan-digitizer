@@ -96,7 +96,7 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
         assert documentation_link, f"{page.relative_to(output)} has no Documentation navigation link"
         primary_navigation = re.search(r'<nav class="top-links"[^>]*>(.*?)</nav>', page_html, re.DOTALL)
         assert primary_navigation, f"{page.relative_to(output)} has no primary navigation"
-        assert not re.search(r'>\\s*Architecture\\s*</a>', primary_navigation.group(1), re.IGNORECASE), (
+        assert not re.search(r'>\s*Architecture\s*</a>', primary_navigation.group(1), re.IGNORECASE), (
             f"{page.relative_to(output)} still exposes Architecture as a workspace navigation item"
         )
         assert (page.parent / documentation_link.group(1)).resolve().is_file(), (
