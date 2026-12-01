@@ -357,6 +357,59 @@ def test_desktop_app_shell_uses_compact_gallery_navigation_on_every_page() -> No
             server.shutdown()
             server.server_close()
 
+
+def test_projects_header_and_actions_never_overlap_or_overflow() -> None:
+    with TemporaryDirectory(prefix="planline-projects-layout-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page()
+                for width in (1440, 1024, 768, 390, 320):
+                    page.set_viewport_size({"width": width, "height": 844})
+                    page.goto(f"{base_url}/dashboard.html?layout={width}", wait_until="networkidle")
+                    metrics = page.evaluate("""() => {
+                        const header = document.querySelector('header.topbar');
+                        const main = document.querySelector('main#mainContent');
+                        const actions = document.querySelector('.projects-actions');
+                        const headerRect = header.getBoundingClientRect();
+                        const mainRect = main.getBoundingClientRect();
+                        const actionRect = actions.getBoundingClientRect();
+                        const buttons = [...actions.querySelectorAll('a, button')]
+                            .filter(button => getComputedStyle(button).display !== 'none')
+                            .map(button => {
+                                const rect = button.getBoundingClientRect();
+                                return {left: rect.left, right: rect.right, width: rect.width};
+                            });
+                        return {
+                            viewport: window.innerWidth,
+                            documentWidth: document.documentElement.scrollWidth,
+                            headerPosition: getComputedStyle(header).position,
+                            header: {left: headerRect.left, right: headerRect.right, bottom: headerRect.bottom},
+                            main: {left: mainRect.left, right: mainRect.right, top: mainRect.top},
+                            actions: {left: actionRect.left, right: actionRect.right, width: actionRect.width},
+                            buttons
+                        };
+                    }""")
+                    assert metrics["documentWidth"] <= metrics["viewport"], metrics
+                    assert metrics["headerPosition"] == "sticky", metrics
+                    assert metrics["header"]["left"] >= -1, metrics
+                    assert metrics["header"]["right"] <= metrics["viewport"] + 1, metrics
+                    assert metrics["main"]["top"] >= metrics["header"]["bottom"] - 1, metrics
+                    assert metrics["actions"]["left"] >= metrics["main"]["left"] - 1, metrics
+                    assert metrics["actions"]["right"] <= metrics["main"]["right"] + 1, metrics
+                    assert all(
+                        button["left"] >= metrics["actions"]["left"] - 1
+                        and button["right"] <= metrics["actions"]["right"] + 1
+                        for button in metrics["buttons"]
+                    ), metrics
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 def test_drawing_pipeline_marks_source_import_only_after_a_file_is_selected() -> None:
     with TemporaryDirectory(prefix="planline-source-pipeline-ux-") as temporary:
         site = build_preview(Path(temporary) / "site")
