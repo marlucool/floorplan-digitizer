@@ -767,7 +767,7 @@ html[data-theme="dark"] .documentation-page,html[data-theme="dark"] .architectur
 .documentation-layout{display:grid;grid-template-columns:minmax(320px,350px) minmax(0,920px);gap:clamp(28px,3.5vw,52px);align-items:start}
 .documentation-sidebar{position:sticky;top:calc(var(--docs-anchor-offset, 100px));max-height:calc(100vh - var(--docs-anchor-offset, 100px) - 20px);overflow:auto;padding:18px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface,#202620);box-shadow:0 8px 24px #0000000a}
 .documentation-back{display:inline-flex;align-items:center;gap:7px;margin:0 0 20px;color:var(--green);font:600 13px 'DM Sans',sans-serif;text-decoration:none}
-.documentation-sidebar-heading > .eyebrow{margin:0 0 12px;font-size:11px;letter-spacing:.09em}
+.documentation-sidebar > .eyebrow, .documentation-sidebar-heading > .eyebrow{margin:0 0 12px;font-size:11px;letter-spacing:.09em}
 .documentation-file-list{display:grid;gap:5px}
 .documentation-file-list .documentation-group{padding:0;border:0;background:transparent}
 .documentation-file-list .documentation-group-heading{padding:12px 4px 6px;margin:8px 0 4px}
@@ -3426,13 +3426,13 @@ body[data-page="settings"] .workspace-links a strong { color: var(--app-text); }
 body[data-page="settings"] .workspace-links a span { color: var(--app-muted); }
 
 /* Generated documentation gets the same type and surface language */
-body.documentation-page[data-page],
+body.documentation-page,
 body.architecture-page[data-page] { background: var(--app-bg); color: var(--app-text); }
-body.documentation-page[data-page] > main,
+body.documentation-page > main,
 body.architecture-page[data-page] > main { max-width: 1100px; }
-body.documentation-page[data-page] .topbar,
+body.documentation-page .topbar,
 body.architecture-page[data-page] .topbar { min-height: 0; }
-body.documentation-page[data-page] .documentation-layout,
+body.documentation-page .documentation-layout,
 body.architecture-page[data-page] .documentation-layout { color: var(--app-text); }
 
 /* Responsive layout */
@@ -3616,7 +3616,7 @@ html[data-planline-preview="true"] body[data-page] .topbar {
 }
 
 /* Documentation hub and in-document navigation share the app shell. */
-body.documentation-page[data-page] > main.documentation-hub {
+body.documentation-page > main.documentation-hub {
   max-width: 1320px;
   padding-top: 38px;
 }
@@ -3684,7 +3684,7 @@ body.documentation-page[data-page] > main.documentation-hub {
 .documentation-footer { margin-top: 28px; }
 
 /* Single-document reader: file index and current article stay visible together. */
-body.documentation-page[data-page] > main.documentation-layout {
+body.documentation-page > main.documentation-layout {
   display: grid;
   grid-template-columns: minmax(220px,270px) minmax(0,1fr);
   align-items: start;
@@ -3703,7 +3703,7 @@ body.documentation-page[data-page] > main.documentation-layout {
   background: var(--app-panel);
 }
 .documentation-back { display: inline-flex; margin-bottom: 14px; color: var(--app-accent); font-size: 12px; text-decoration: none; }
-.documentation-sidebar-heading > .eyebrow { margin: 0 0 8px; }
+.documentation-sidebar > .eyebrow, .documentation-sidebar-heading > .eyebrow { margin: 0 0 8px; }
 .documentation-file-list { display: grid; gap: 2px; }
 .documentation-file-list .documentation-group { padding: 0; border: 0; background: transparent; }
 .documentation-file-list .documentation-group-heading { margin: 9px 0 4px; padding: 0 5px; }
@@ -3753,7 +3753,7 @@ body.documentation-page[data-page] > main.documentation-layout {
 .documentation-code { max-width: 100%; overflow: auto; padding: 14px; border: 1px solid var(--app-border); border-radius: 7px; background: var(--app-panel-soft); color: var(--app-text); }
 
 /* Engineering reference is intentionally a docs destination, not a workspace nav item. */
-body[data-page="architecture"] .architecture-shell {
+body.architecture-page .architecture-shell {
   display: grid;
   grid-template-columns: minmax(210px,245px) minmax(0,1fr);
   align-items: start;
@@ -3764,7 +3764,7 @@ body[data-page="architecture"] .architecture-shell {
   margin: 0 auto;
   padding: 34px clamp(16px, 3vw, 42px) 56px;
 }
-body[data-page="architecture"] .architecture-sidebar {
+body.architecture-page .architecture-sidebar {
   position: sticky;
   top: 24px;
   max-height: calc(100dvh - 48px);
@@ -3773,55 +3773,55 @@ body[data-page="architecture"] .architecture-sidebar {
   border-radius: 8px;
   background: var(--app-panel);
 }
-body[data-page="architecture"] .architecture-sidebar .eyebrow { color: var(--app-teal); }
-body[data-page="architecture"] .architecture-toc { color: var(--app-muted); font-size: 12px; line-height: 1.55; }
-body[data-page="architecture"] .architecture-toc ul { padding-left: 12px; list-style: none; }
-body[data-page="architecture"] .architecture-toc > ul { padding-left: 0; }
-body[data-page="architecture"] .architecture-toc li { margin: 7px 0; }
-body[data-page="architecture"] .architecture-toc a { color: var(--app-muted); text-decoration: none; }
-body[data-page="architecture"] .architecture-toc a:hover { color: var(--app-accent); }
-body[data-page="architecture"] .architecture-source-link { color: var(--app-accent); }
-body[data-page="architecture"] .architecture-main { min-width: 0; max-width: 100%; margin: 0; padding: 0; }
-body[data-page="architecture"] .architecture-page-heading { padding-bottom: 18px; margin-bottom: 22px; border-bottom: 1px solid var(--app-border); }
-body[data-page="architecture"] .architecture-lede { max-width: 800px; font-size: 13px; line-height: 1.65; }
-body[data-page="architecture"] .architecture-prose { color: var(--app-text); font-size: 13px; line-height: 1.75; }
-body[data-page="architecture"] .architecture-prose h1,
-body[data-page="architecture"] .architecture-prose h2,
-body[data-page="architecture"] .architecture-prose h3,
-body[data-page="architecture"] .architecture-prose h4 { color: var(--app-text); font-family: var(--font-heading); letter-spacing: -.03em; }
-body[data-page="architecture"] .architecture-prose h1 { font-size: 28px; }
-body[data-page="architecture"] .architecture-prose h2 { padding-top: 16px; border-top: 1px solid var(--app-border); font-size: 21px; }
-body[data-page="architecture"] .architecture-prose h3 { font-size: 17px; }
-body[data-page="architecture"] .architecture-prose p,
-body[data-page="architecture"] .architecture-prose li { color: var(--app-muted); }
-body[data-page="architecture"] .architecture-prose strong { color: var(--app-text); }
-body[data-page="architecture"] .architecture-prose a { color: var(--app-accent); }
-body[data-page="architecture"] .architecture-prose code { padding: 2px 4px; background: var(--app-panel-raised); color: var(--app-text); font: 11px var(--font-mono); }
-body[data-page="architecture"] .architecture-prose pre { max-width: 100%; overflow: auto; background: var(--app-panel-soft); border: 1px solid var(--app-border); }
-body[data-page="architecture"] .architecture-prose table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 12px; }
-body[data-page="architecture"] .architecture-prose th,
-body[data-page="architecture"] .architecture-prose td { min-width: 100px; padding: 9px; border: 1px solid var(--app-border); text-align: left; vertical-align: top; }
-body[data-page="architecture"] .architecture-prose th { background: var(--app-panel-raised); color: var(--app-text); }
-body[data-page="architecture"] .architecture-footer { border-color: var(--app-border); }
-body[data-page="architecture"] .architecture-footer a { color: var(--app-muted); }
+body.architecture-page .architecture-sidebar .eyebrow { color: var(--app-teal); }
+body.architecture-page .architecture-toc { color: var(--app-muted); font-size: 12px; line-height: 1.55; }
+body.architecture-page .architecture-toc ul { padding-left: 12px; list-style: none; }
+body.architecture-page .architecture-toc > ul { padding-left: 0; }
+body.architecture-page .architecture-toc li { margin: 7px 0; }
+body.architecture-page .architecture-toc a { color: var(--app-muted); text-decoration: none; }
+body.architecture-page .architecture-toc a:hover { color: var(--app-accent); }
+body.architecture-page .architecture-source-link { color: var(--app-accent); }
+body.architecture-page .architecture-main { min-width: 0; max-width: 100%; margin: 0; padding: 0; }
+body.architecture-page .architecture-page-heading { padding-bottom: 18px; margin-bottom: 22px; border-bottom: 1px solid var(--app-border); }
+body.architecture-page .architecture-lede { max-width: 800px; font-size: 13px; line-height: 1.65; }
+body.architecture-page .architecture-prose { color: var(--app-text); font-size: 13px; line-height: 1.75; }
+body.architecture-page .architecture-prose h1,
+body.architecture-page .architecture-prose h2,
+body.architecture-page .architecture-prose h3,
+body.architecture-page .architecture-prose h4 { color: var(--app-text); font-family: var(--font-heading); letter-spacing: -.03em; }
+body.architecture-page .architecture-prose h1 { font-size: 28px; }
+body.architecture-page .architecture-prose h2 { padding-top: 16px; border-top: 1px solid var(--app-border); font-size: 21px; }
+body.architecture-page .architecture-prose h3 { font-size: 17px; }
+body.architecture-page .architecture-prose p,
+body.architecture-page .architecture-prose li { color: var(--app-muted); }
+body.architecture-page .architecture-prose strong { color: var(--app-text); }
+body.architecture-page .architecture-prose a { color: var(--app-accent); }
+body.architecture-page .architecture-prose code { padding: 2px 4px; background: var(--app-panel-raised); color: var(--app-text); font: 11px var(--font-mono); }
+body.architecture-page .architecture-prose pre { max-width: 100%; overflow: auto; background: var(--app-panel-soft); border: 1px solid var(--app-border); }
+body.architecture-page .architecture-prose table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 12px; }
+body.architecture-page .architecture-prose th,
+body.architecture-page .architecture-prose td { min-width: 100px; padding: 9px; border: 1px solid var(--app-border); text-align: left; vertical-align: top; }
+body.architecture-page .architecture-prose th { background: var(--app-panel-raised); color: var(--app-text); }
+body.architecture-page .architecture-footer { border-color: var(--app-border); }
+body.architecture-page .architecture-footer a { color: var(--app-muted); }
 
 @media (max-width: 1000px) {
   .documentation-list { grid-template-columns: 1fr; }
-  body.documentation-page[data-page] > main.documentation-layout { grid-template-columns: minmax(190px,230px) minmax(0,1fr); gap: 18px; }
-  body[data-page="architecture"] .architecture-shell { grid-template-columns: minmax(185px,220px) minmax(0,1fr); gap: 18px; }
+  body.documentation-page > main.documentation-layout { grid-template-columns: minmax(190px,230px) minmax(0,1fr); gap: 18px; }
+  body.architecture-page .architecture-shell { grid-template-columns: minmax(185px,220px) minmax(0,1fr); gap: 18px; }
 }
 @media (max-width: 760px) {
   .planline-preview-banner { position: relative; }
-  body.documentation-page[data-page] > main.documentation-hub { padding-top: 24px; }
-  body.documentation-page[data-page] > main.documentation-layout { grid-template-columns: minmax(0,1fr); padding-top: 20px; }
+  body.documentation-page > main.documentation-hub { padding-top: 24px; }
+  body.documentation-page > main.documentation-layout { grid-template-columns: minmax(0,1fr); padding-top: 20px; }
   .documentation-sidebar { position: static; max-height: 280px; }
-  body[data-page="architecture"] .architecture-shell {
+  body.architecture-page .architecture-shell {
     width: 100%;
     margin: 0;
     padding: 18px 18px 36px;
     grid-template-columns: minmax(0,1fr);
   }
-  body[data-page="architecture"] .architecture-sidebar { position: static; max-height: 280px; }
+  body.architecture-page .architecture-sidebar { position: static; max-height: 280px; }
 }
 @media (max-width: 520px) {
   .documentation-search { flex-wrap: wrap; }
@@ -4011,44 +4011,44 @@ body[data-page="ocr"] .dataset-stats span { font-size: 10px; }
 
 /* Narrow documentation reader: contain the article and let long tables wrap. */
 @media (max-width: 760px) {
-  body.documentation-page[data-page] > main.documentation-layout {
+  body.documentation-page > main.documentation-layout {
     display: block;
     width: 100%;
     max-width: 100%;
     margin: 0;
     padding: 20px 13px 34px;
   }
-  body.documentation-page[data-page] .documentation-sidebar {
+  body.documentation-page .documentation-sidebar {
     width: 100%;
     max-width: 100%;
     margin: 0 0 16px;
   }
-  body.documentation-page[data-page] .documentation-article,
-  body.documentation-page[data-page] .documentation-prose {
+  body.documentation-page .documentation-article,
+  body.documentation-page .documentation-prose {
     width: 100%;
     max-width: 100%;
     min-width: 0;
   }
-  body.documentation-page[data-page] .documentation-prose table {
+  body.documentation-page .documentation-prose table {
     display: table;
     width: 100%;
     max-width: 100%;
     table-layout: fixed;
     overflow-wrap: anywhere;
   }
-  body.documentation-page[data-page] .documentation-prose th,
-  body.documentation-page[data-page] .documentation-prose td {
+  body.documentation-page .documentation-prose th,
+  body.documentation-page .documentation-prose td {
     min-width: 0;
     overflow-wrap: anywhere;
     word-break: break-word;
   }
-  body.documentation-page[data-page] .topbar {
+  body.documentation-page .topbar {
     width: 100%;
     max-width: 100%;
     margin: 0;
     border-radius: 0;
   }
-  body.documentation-page[data-page] .top-links {
+  body.documentation-page .top-links {
     left: 0;
     right: 0;
     width: 100%;
@@ -4059,44 +4059,44 @@ body[data-page="ocr"] .dataset-stats span { font-size: 10px; }
 
 /* Engineering architecture reader follows the same narrow-screen constraints. */
 @media (max-width: 760px) {
-  body[data-page="architecture"] .architecture-shell {
+  body.architecture-page .architecture-shell {
     display: block;
     width: 100%;
     max-width: 100%;
     margin: 0;
     padding: 18px 13px 34px;
   }
-  body[data-page="architecture"] .architecture-sidebar {
+  body.architecture-page .architecture-sidebar {
     width: 100%;
     max-width: 100%;
     margin: 0 0 16px;
   }
-  body[data-page="architecture"] .architecture-main,
-  body[data-page="architecture"] .architecture-prose {
+  body.architecture-page .architecture-main,
+  body.architecture-page .architecture-prose {
     width: 100%;
     max-width: 100%;
     min-width: 0;
   }
-  body[data-page="architecture"] .architecture-prose table {
+  body.architecture-page .architecture-prose table {
     display: table;
     width: 100%;
     max-width: 100%;
     table-layout: fixed;
     overflow-wrap: anywhere;
   }
-  body[data-page="architecture"] .architecture-prose th,
-  body[data-page="architecture"] .architecture-prose td {
+  body.architecture-page .architecture-prose th,
+  body.architecture-page .architecture-prose td {
     min-width: 0;
     overflow-wrap: anywhere;
     word-break: break-word;
   }
-  body[data-page="architecture"] .topbar {
+  body.architecture-page .topbar {
     width: 100%;
     max-width: 100%;
     margin: 0;
     border-radius: 0;
   }
-  body[data-page="architecture"] .top-links {
+  body.architecture-page .top-links {
     left: 0;
     right: 0;
     width: 100%;
@@ -4363,12 +4363,12 @@ body[data-page="settings"] .settings-card:last-child { margin-bottom: 0; }
 
 
 /* Documentation reader polish: the catalogue and the open article read as one workspace. */
-body.documentation-page[data-page] > main.documentation-layout {
+body.documentation-page > main.documentation-layout {
   gap: clamp(20px, 2.5vw, 34px);
   padding-top: 28px;
   padding-bottom: 52px;
 }
-body.documentation-page[data-page] .documentation-sidebar {
+body.documentation-page .documentation-sidebar {
   top: 18px;
   max-height: calc(100dvh - 36px);
   padding: 16px;
@@ -4382,7 +4382,7 @@ body.documentation-page[data-page] .documentation-sidebar {
   gap: 8px;
   margin: 0 0 10px;
 }
-.documentation-sidebar-heading .eyebrow { margin: 0; }
+.documentation-sidebar-heading .eyebrow, .documentation-sidebar > .eyebrow { margin: 0; }
 .documentation-sidebar-count {
   color: var(--app-muted);
   font: 10px var(--font-mono);
@@ -4417,7 +4417,7 @@ body.documentation-page[data-page] .documentation-sidebar {
 }
 .documentation-sidebar-empty[hidden],
 .documentation-empty-state[hidden] { display: none !important; }
-body.documentation-page[data-page] .documentation-article {
+body.documentation-page .documentation-article {
   padding: clamp(20px, 2.6vw, 34px);
   border: 1px solid var(--app-border);
   border-radius: 10px;
@@ -4527,17 +4527,17 @@ body.documentation-page[data-page] .documentation-article {
 .documentation-search > span:last-child { white-space: nowrap; }
 
 @media (max-width: 760px) {
-  body.documentation-page[data-page] > main.documentation-layout {
+  body.documentation-page > main.documentation-layout {
     gap: 14px;
     padding-top: 20px;
     padding-bottom: 30px;
   }
-  body.documentation-page[data-page] .documentation-sidebar {
+  body.documentation-page .documentation-sidebar {
     max-height: 340px;
     padding: 13px;
     border-radius: 8px;
   }
-  body.documentation-page[data-page] .documentation-article {
+  body.documentation-page .documentation-article {
     padding: 18px 16px;
     border-radius: 8px;
   }
@@ -4775,7 +4775,7 @@ body[data-page="ocr"] > main {
   max-width: none;
 }
 body[data-page="documentation"] > main,
-body[data-page="architecture"] > main {
+body.architecture-page > main {
   max-width: 1680px;
 }
 .skip-link:focus {
@@ -5039,7 +5039,7 @@ body[data-page] > main {
 body[data-page="drawing"] > main,
 body[data-page="ocr"] > main { width: 100%; max-width: none; }
 body[data-page="documentation"] > main,
-body[data-page="architecture"] > main { max-width: var(--gallery-content-max); }
+body.architecture-page > main { max-width: var(--gallery-content-max); }
 .skip-link:focus { left: 12px; }
 
 body[data-page="dashboard"] > main { max-width: var(--gallery-content-max); }
@@ -5319,8 +5319,8 @@ body[data-page="drawing"] .results {
 }
 body[data-page="ocr"] .studio-card,
 body[data-page="settings"] .settings-card,
-body.documentation-page[data-page] .documentation-sidebar,
-body.documentation-page[data-page] .documentation-article {
+body.documentation-page .documentation-sidebar,
+body.documentation-page .documentation-article {
   border-radius: 9px;
   box-shadow: none;
 }
@@ -5436,7 +5436,7 @@ body[data-page] > main {
 body[data-page="drawing"] > main,
 body[data-page="ocr"] > main { max-width: none; }
 body[data-page="documentation"] > main,
-body[data-page="architecture"] > main { max-width: 1720px; }
+body.architecture-page > main { max-width: 1720px; }
 
 /* Prevent grid/flex children and long labels from forcing page-wide overflow. */
 body[data-page],
