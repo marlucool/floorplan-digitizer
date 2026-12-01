@@ -84,7 +84,7 @@ def test_preview_contains_every_workspace_and_uses_one_stylesheet(tmp_path: Path
 
     for page in (output / "documentation").rglob("*.html"):
         page_html = page.read_text(encoding="utf-8")
-        preview_script = re.search(r'<script src="([^"]*preview\\.js)" defer></script>', page_html)
+        preview_script = re.search(r'<script src="([^"]*preview\.js)" defer></script>', page_html)
         assert preview_script, f"{page.relative_to(output)} is missing the static-preview banner script"
         assert (page.parent / preview_script.group(1)).resolve().is_file(), f"{page.relative_to(output)} has a broken preview-script path"
         architecture_link = re.search(r'<a class="repo-link" href="([^"]+)">Architecture</a>', page_html)
