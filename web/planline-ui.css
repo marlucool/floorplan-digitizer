@@ -3839,53 +3839,14 @@ body.architecture-page .architecture-footer a { color: var(--app-muted); }
   html[data-planline-preview="true"] body[data-page="drawing"] > main { padding-top: 18px; }
 }
 
-/* Settings: persistent section index keeps the long maintenance panel scannable. */
-body[data-page="settings"] > main.settings-main { max-width: 1180px; }
-body[data-page="settings"] .settings-layout {
-  display: grid;
-  grid-template-columns: 176px minmax(0,1fr);
-  align-items: start;
-  gap: 22px;
+/* Settings stays a straightforward single-column page: no sticky section index. */
+body[data-page="settings"] > main.settings-main { max-width: 1000px; }
+body[data-page="settings"] .settings-layout,
+body[data-page="settings"] .settings-content {
+  display: block;
+  width: 100%;
+  min-width: 0;
 }
-body[data-page="settings"] .settings-nav {
-  position: sticky;
-  top: 24px;
-  display: grid;
-  gap: 4px;
-  padding: 9px;
-  border: 1px solid var(--app-border);
-  border-radius: 8px;
-  background: var(--app-panel);
-}
-body[data-page="settings"] .settings-nav-label {
-  padding: 6px 8px 8px;
-  color: var(--app-muted);
-  font: 700 9px var(--font-mono);
-  letter-spacing: .12em;
-}
-body[data-page="settings"] .settings-nav a {
-  min-height: 38px;
-  display: flex;
-  align-items: center;
-  padding: 0 9px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  color: var(--app-muted);
-  font-size: 12px;
-  font-weight: 600;
-  text-decoration: none;
-}
-body[data-page="settings"] .settings-nav a:hover {
-  background: var(--app-panel-soft);
-  color: var(--app-text);
-}
-body[data-page="settings"] .settings-nav a[aria-current="location"] {
-  border-color: color-mix(in srgb, var(--app-accent) 36%, transparent);
-  background: var(--app-accent-soft);
-  color: var(--app-text);
-  box-shadow: inset 2px 0 var(--app-accent);
-}
-body[data-page="settings"] .settings-content { min-width: 0; }
 body[data-page="settings"] .settings-content .settings-card { scroll-margin-top: 22px; }
 body[data-page="settings"] .settings-content .settings-card:last-child { margin-bottom: 0; }
 body[data-page="settings"] .settings-card { padding: 18px 20px; }
@@ -3896,33 +3857,19 @@ body[data-page="settings"] .workspace-links a { min-height: 84px; padding: 13px;
 body[data-page="settings"] .workspace-links a:hover { border-color: var(--app-accent); background: var(--app-panel); }
 body[data-page="settings"] .workspace-links a strong { font-size: 12px; }
 body[data-page="settings"] .workspace-links a span { font-size: 11px; line-height: 1.45; }
-body[data-page="settings"] .auto-check-row { display: flex; align-items: flex-start; gap: 9px; margin: 12px 0; font-size: 12px; line-height: 1.45; }
-body[data-page="settings"] .auto-check-row input { flex: none; margin-top: 2px; }
-@media (max-width: 900px) {
-  body[data-page="settings"] .settings-layout { grid-template-columns: 1fr; gap: 12px; }
-  body[data-page="settings"] .settings-nav {
-    position: sticky;
-    z-index: 20;
-    top: 12px;
-    display: flex;
-    align-items: center;
-    overflow-x: auto;
-    gap: 3px;
-    padding: 6px;
-  }
-  body[data-page="settings"] .settings-nav-label { display: none; }
-  body[data-page="settings"] .settings-nav a { flex: none; min-height: 35px; padding: 0 11px; }
+body[data-page="settings"] .auto-check-row { display: flex; align-items: center; gap: 9px; margin: 12px 0; font-size: 12px; line-height: 1.45; }
+body[data-page="settings"] .auto-check-row input { flex: none; margin: 0; }
+body[data-page="settings"] .release-notes-wrap pre {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 @media (max-width: 520px) {
   body[data-page="settings"] .workspace-links { grid-template-columns: 1fr; }
-  body[data-page="settings"] .settings-card { padding: 15px; }
+  body[data-page="settings"] .settings-card { padding: 15px 0; }
   body[data-page="settings"] .settings-card-heading { gap: 8px; }
   body[data-page="settings"] .settings-meta-grid { grid-template-columns: 1fr; }
   body[data-page="settings"] .settings-preference { align-items: flex-start; flex-direction: column; }
-}
-
-@media (max-width: 760px) {
-  body[data-page="settings"] .settings-nav { top: 72px; }
 }
 
 /* Preserve native hidden-state semantics after custom control display rules. */
@@ -4582,16 +4529,6 @@ body[data-page="drawing"] .panel-heading .step-state { flex: none; }
   body[data-page="ocr"] .studio-hero { align-items: flex-start; }
   body[data-page="ocr"] .crop-canvas-wrap:has(> .crop-canvas-empty:not(.hidden)) {
     min-height: 136px;
-  }
-  body[data-page="settings"] .settings-nav {
-    flex-wrap: wrap;
-    overflow: visible;
-  }
-  body[data-page="settings"] .settings-nav a {
-    flex: 1 1 calc(50% - 4px);
-    justify-content: center;
-    min-width: 0;
-    white-space: nowrap;
   }
 }
 
@@ -5339,12 +5276,10 @@ body[data-page="settings"] .settings-card {
   border-color: var(--app-border);
 }
 body[data-page="ocr"] .studio-workflow a,
-body[data-page="settings"] .settings-nav a,
 .documentation-file-list .documentation-file {
   border-radius: 6px;
 }
 body[data-page="ocr"] .studio-workflow a[aria-current="step"],
-body[data-page="settings"] .settings-nav a[aria-current="location"],
 .documentation-file-list .documentation-file[aria-current="page"] {
   background: var(--app-panel-raised);
 }
