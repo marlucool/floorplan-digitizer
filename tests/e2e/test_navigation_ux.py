@@ -515,6 +515,7 @@ def test_drawing_pipeline_marks_source_import_only_after_a_file_is_selected() ->
                 ),
             )
             page.goto(f"{base_url}/index.html", wait_until="domcontentloaded")
+            page.locator(".pipeline-details > summary").click()
             source_step = page.locator("#sourceStep")
             expect(source_step).to_be_visible()
             expect(source_step).not_to_have_class("complete")
