@@ -2,7 +2,7 @@
 
 This file is the source for the narrative in published GitHub Releases and in-app Settings update notes. Keep entries focused on user-visible behaviour, explain why a change matters, and use ordinary paragraphs rather than a list of pull request titles.
 
-## [0.1.2] - 2026-12-01
+## [0.1.2] - 2026-11-29
 
 Planline now opens into a Projects dashboard and provides a clearer route into the Drawing workspace, OCR Studio, Settings and its documentation library. The interface uses a shared dark-first application shell and a more consistent responsive layout. Projects history stores file metadata only; opening a saved project still requires the user to select their local project file.
 
