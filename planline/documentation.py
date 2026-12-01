@@ -202,9 +202,8 @@ def _navigation(
     ocr_href: str,
     settings_href: str,
     documentation_href: str,
-    architecture_href: str,
-) -> str:
-    """Render one shared workspace navigation; Architecture belongs in Documentation."""
+ -> str:
+    """Render the shared workspace navigation without a separate Architecture tab."""
     return f"""
   <a class="skip-link" href="#mainContent">Skip to content</a>
   <header class="topbar">
@@ -236,7 +235,7 @@ def _page_shell(
     body: str,
     description: str = "Planline documentation, technical references and supporting files.",
 ) -> str:
-    preview_script = f'<script src="{asset_prefix}preview.js" defer></script>' if asset_prefix != "/" else ""
+    preview_script = f'<script src="{asset_prefix}preview.js?v=20261201-docs-navbar-v2" defer></script>' if asset_prefix != "/" else ""
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -278,7 +277,7 @@ def _page_shell(
   </script>
 </head>
 <body class="documentation-page" data-page="documentation">
-{_navigation(asset_prefix=asset_prefix, home_href=home_href, drawing_href=drawing_href, ocr_href=ocr_href, settings_href=settings_href, documentation_href=documentation_href, architecture_href=architecture_href)}
+{_navigation(asset_prefix=asset_prefix, home_href=home_href, drawing_href=drawing_href, ocr_href=ocr_href, settings_href=settings_href, documentation_href=documentation_href)}
 {body}
 </body>
 </html>
