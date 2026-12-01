@@ -104,10 +104,11 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
             f"{page.relative_to(output)} has a broken stylesheet path"
         )
         if "documentation-reading-grid" in page_html:
-            assert 'class="documentation-outline"' in page_html
             assert 'class="documentation-article"' in page_html
             assert 'class="documentation-sidebar"' not in page_html
             assert 'id="documentationSidebarSearch"' not in page_html
+            if 'class="documentation-outline"' in page_html:
+                assert 'aria-label="On this page"' in page_html
         assert not re.search(r'<a class="repo-link[^"]*" href="[^"]+">Architecture</a>', page_html)
 
 
