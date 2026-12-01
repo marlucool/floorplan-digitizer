@@ -585,3 +585,62 @@ def test_drawing_pipeline_marks_source_import_only_after_a_file_is_selected() ->
         finally:
             server.shutdown()
             server.server_close()
+
+def test_dashboard_empty_state_keeps_copy_readable_and_action_compact() -> None:
+    with TemporaryDirectory(prefix="planline-dashboard-empty-state-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                page.goto(f"{base_url}/dashboard.html?empty-state=desktop", wait_until="networkidle")
+                empty = page.locator("#recentProjectsList .recent-projects-empty")
+                action = empty.locator(".primary-button")
+                copy = empty.locator(".recent-empty-copy")
+                expect(empty).to_be_visible()
+                expect(copy.locator("strong")).to_have_text("No drawings yet")
+                expect(copy.locator("span")).to_contain_text("Start a drawing")
+                metrics = empty.evaluate("""node => {
+                    const copy = node.querySelector('.recent-empty-copy').getBoundingClientRect();
+                    const action = node.querySelector('.primary-button').getBoundingClientRect();
+                    const actionStyle = getComputedStyle(node.querySelector('.primary-button'));
+                    const empty = node.getBoundingClientRect();
+                    return {
+                        emptyWidth: empty.width,
+                        copyWidth: copy.width,
+                        actionWidth: action.width,
+                        actionLeft: action.left,
+                        actionRight: action.right,
+                        copyRight: copy.right,
+                        actionCssWidth: actionStyle.width,
+                        actionMarginTop: actionStyle.marginTop,
+                        actionMarginLeft: actionStyle.marginLeft,
+                        documentWidth: document.documentElement.scrollWidth,
+                        viewportWidth: innerWidth
+                    };
+                }""")
+                assert metrics["documentWidth"] <= metrics["viewportWidth"], metrics
+                assert metrics["copyWidth"] >= 300, metrics
+                assert metrics["actionWidth"] <= 180, metrics
+                assert metrics["actionCssWidth"] != "100%", metrics
+                assert metrics["actionMarginTop"] == "0px", metrics
+                assert metrics["actionLeft"] >= metrics["copyRight"], metrics
+                assert metrics["actionRight"] <= metrics["emptyWidth"] + empty.evaluate("(node) => node.getBoundingClientRect().left") + 1, metrics
+
+                page.set_viewport_size({"width": 390, "height": 844})
+                page.reload(wait_until="networkidle")
+                empty = page.locator("#recentProjectsList .recent-projects-empty")
+                action = empty.locator(".primary-button")
+                mobile = action.evaluate("""node => ({
+                    width: node.getBoundingClientRect().width,
+                    right: node.getBoundingClientRect().right,
+                    parentRight: node.parentElement.getBoundingClientRect().right,
+                    cssWidth: getComputedStyle(node).width
+                })""")
+                assert mobile["right"] <= mobile["parentRight"] + 1, mobile
+                assert mobile["width"] < 220, mobile
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
