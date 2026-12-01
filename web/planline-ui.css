@@ -3841,7 +3841,6 @@ body.architecture-page .architecture-footer a { color: var(--app-muted); }
 
 /* Settings stays a straightforward single-column page: no sticky section index. */
 body[data-page="settings"] > main.settings-main { max-width: 1000px; }
-body[data-page="settings"] .settings-layout,
 body[data-page="settings"] .settings-content {
   display: block;
   width: 100%;
