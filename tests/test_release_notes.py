@@ -7,7 +7,7 @@ from scripts.build_release_notes import ReleaseNotesError, extract_release_notes
 
 VALID = """# Changelog
 
-## [0.1.2] - 2026-12-01
+## [0.1.3] - 2026-12-01
 
 First substantive paragraph about the Projects dashboard and its simple entry points. It describes the visible change and its purpose.
 
@@ -20,7 +20,7 @@ Older release notes that must not be included.
 
 
 def test_extract_release_notes_selects_only_the_exact_version_section() -> None:
-    notes = extract_release_notes(VALID, "planline-v0.1.2")
+    notes = extract_release_notes(VALID, "planline-v0.1.3")
     assert "Projects dashboard" in notes
     assert "human verification" in notes
     assert "Older release notes" not in notes
