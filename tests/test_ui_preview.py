@@ -82,7 +82,7 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
     assert "More guides" in hub
     assert "Examples and supporting files" in hub
     assert "Architecture overview" not in hub
-    assert 'src="../preview.js?v=20261201-architecture-nav-fix" defer' in hub
+    assert 'src="../preview.js?v=20261201-docs-navbar-v2" defer' in hub
     assert 'href="../planline-ui.css"' in hub
     assert 'href="../styles.css"' not in hub
 
