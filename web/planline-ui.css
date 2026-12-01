@@ -5298,3 +5298,239 @@ body[data-page="settings"] .settings-nav a[aria-current="location"],
   body[data-page="drawing"] .sidebar { border-right: 0; border-bottom: 1px solid var(--app-border); }
   body[data-page="drawing"] .canvas-wrap { min-height: 48vh; }
 }
+
+
+/* -------------------------------------------------------------------------
+   Layout regression fix: the legacy shell used body[data-page] selectors,
+   which outranked the gallery overrides above. Reset the shell at the same
+   specificity so the old fixed rail cannot sit over the page content.
+   ------------------------------------------------------------------------- */
+body[data-page] .topbar {
+  position: sticky;
+  inset: 0 0 auto;
+  z-index: 100;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: clamp(12px, 2vw, 28px);
+  width: 100%;
+  min-width: 0;
+  height: 68px;
+  min-height: 68px;
+  padding: 0 clamp(16px, 3vw, 40px);
+  overflow: visible;
+  border: 0;
+  border-bottom: 1px solid var(--app-border);
+  border-radius: 0;
+  background: var(--app-panel);
+  box-shadow: 0 2px 14px rgb(0 0 0 / .08);
+}
+body[data-page] .brand {
+  order: 0;
+  flex: none;
+  min-width: 0;
+  margin: 0;
+}
+body[data-page] .top-meta {
+  order: 2;
+  flex: none;
+  width: auto;
+  min-width: 0;
+  margin: 0 0 0 auto;
+  padding: 6px 9px;
+  border: 0;
+  background: var(--app-panel-soft);
+}
+body[data-page] .top-links {
+  order: 1;
+  position: static;
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 5px;
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+body[data-page] .top-links::before { display: none; content: none; }
+body[data-page] .top-links .repo-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+body[data-page] .top-links .theme-toggle {
+  flex: none;
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  margin: 0 0 0 4px;
+}
+body[data-page] .nav-menu-toggle { display: none; }
+body[data-page] > main {
+  position: relative;
+  width: 100%;
+  max-width: var(--gallery-content-max, 1720px);
+  min-width: 0;
+  margin: 0 auto;
+  padding: clamp(24px, 3vw, 42px) clamp(16px, 3vw, 42px) 40px;
+}
+body[data-page="drawing"] > main,
+body[data-page="ocr"] > main { max-width: none; }
+body[data-page="documentation"] > main,
+body[data-page="architecture"] > main { max-width: 1720px; }
+
+/* Prevent grid/flex children and long labels from forcing page-wide overflow. */
+body[data-page],
+body[data-page] main,
+body[data-page] section,
+body[data-page] .workspace,
+body[data-page] .drawing-panel,
+body[data-page] .studio-workspace,
+body[data-page] .documentation-layout { min-width: 0; }
+body[data-page] img,
+body[data-page] svg,
+body[data-page] canvas { max-width: 100%; }
+body[data-page] pre,
+body[data-page] code { overflow-wrap: anywhere; }
+body[data-page] table { max-width: 100%; }
+body[data-page] .projects-status-row {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr);
+}
+body[data-page="dashboard"] .recent-projects-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+}
+body[data-page="dashboard"] .recent-projects-empty {
+  min-width: 0;
+}
+body[data-page="dashboard"] .recent-empty-copy { overflow-wrap: anywhere; }
+
+@media (max-width: 1040px) and (min-width: 761px) {
+  body[data-page] .topbar { gap: 10px; padding-right: 14px; padding-left: 14px; }
+  body[data-page] .top-links { gap: 1px; }
+  body[data-page] .top-links .repo-link { padding-right: 7px; padding-left: 7px; font-size: 11px; }
+  body[data-page] .top-meta { display: none; }
+  body[data-page="drawing"] .workspace {
+    grid-template-columns: minmax(220px, 260px) minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  body[data-page] .topbar {
+    position: sticky;
+    inset: 0 0 auto;
+    height: 62px;
+    min-height: 62px;
+    padding: 0 14px;
+    gap: 10px;
+  }
+  body[data-page] .brand { margin-right: auto; }
+  body[data-page] .top-meta { display: none; }
+  body[data-page] .nav-menu-toggle {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    margin: 0;
+    padding: 0;
+  }
+  body[data-page] .top-links {
+    display: none;
+    position: absolute;
+    z-index: 110;
+    top: calc(100% + 1px);
+    right: 10px;
+    left: 10px;
+    width: auto;
+    max-width: none;
+    max-height: min(70dvh, 520px);
+    margin: 0;
+    padding: 10px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+    border: 1px solid var(--app-border);
+    border-radius: 9px;
+    background: var(--app-panel);
+    box-shadow: var(--app-shadow);
+  }
+  body[data-page] .topbar.menu-open .top-links { display: flex; }
+  body[data-page] .top-links::before {
+    display: block;
+    content: "WORKSPACE";
+    padding: 4px 10px 7px;
+    color: var(--app-muted);
+    font: 10px/1.2 var(--font-body);
+  }
+  body[data-page] .top-links .repo-link {
+    display: flex;
+    width: 100%;
+    min-height: 42px;
+    justify-content: flex-start;
+    padding: 0 10px;
+  }
+  body[data-page] .top-links .theme-toggle {
+    align-self: flex-start;
+    margin: 7px 0 0;
+  }
+  body[data-page] > main {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 24px 16px 36px;
+  }
+  body[data-page="drawing"] .workspace { grid-template-columns: minmax(0, 1fr); }
+  body[data-page="drawing"] .sidebar {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+  body[data-page="drawing"] .drawing-panel { width: 100%; }
+  body[data-page="drawing"] .drawing-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+    height: auto;
+  }
+  body[data-page="drawing"] .toolbar-actions { width: 100%; flex-wrap: wrap; }
+  body[data-page="drawing"] .canvas-wrap { min-width: 0; max-width: 100%; }
+  body[data-page="ocr"] .studio-workspace { grid-template-columns: minmax(0, 1fr); }
+  body[data-page="documentation"] .documentation-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body[data-page] .projects-status-row { grid-template-columns: minmax(0, 1fr); }
+  body[data-page="dashboard"] .projects-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 14px;
+  }
+  body[data-page="dashboard"] .projects-actions { width: 100%; }
+  body[data-page="dashboard"] .projects-actions > * { flex: 1 1 auto; }
+}
+@media (max-width: 480px) {
+  body[data-page] > main { padding-right: 13px; padding-left: 13px; }
+  body[data-page="dashboard"] .projects-actions { flex-direction: column; align-items: stretch; }
+  body[data-page="dashboard"] .projects-actions > * { width: 100%; }
+  body[data-page="dashboard"] .recent-projects-list { grid-template-columns: minmax(0, 1fr); }
+  body[data-page="dashboard"] .recent-project-footer { align-items: center; flex-direction: row; }
+  body[data-page="dashboard"] .recent-project-open { width: auto; }
+  body[data-page="drawing"] .toolbar-actions { gap: 6px; }
+  body[data-page="drawing"] .toolbar-actions > * { max-width: 100%; }
+  body[data-page="drawing"] .workflow-steps { grid-template-columns: minmax(0, 1fr); }
+}
