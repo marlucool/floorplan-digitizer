@@ -69,9 +69,10 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
     assert not (output / "docs" / "PLANLINE_ARCHITECTURE.md").exists()
 
     hub = (output / "documentation" / "index.html").read_text(encoding="utf-8")
-    assert "Guides and technical references" in hub
-    assert "Images and examples" in hub
-    assert "Archived references" in hub
+    assert "Start here" in hub
+    assert "More guides" in hub
+    assert "Examples and supporting files" in hub
+    assert "Archived material" in hub
     assert 'href="ARCHITECTURE.md.html"' in hub
     assert 'href="rysunek.png.html"' in hub
     assert 'class="docs-featured-card" href="ARCHITECTURE.md.html"' in hub
