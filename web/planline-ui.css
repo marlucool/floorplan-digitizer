@@ -5578,3 +5578,23 @@ body[data-page="dashboard"] .recent-empty-copy { overflow-wrap: anywhere; }
   body[data-page="drawing"] .toolbar-actions > * { max-width: 100%; }
   body[data-page="drawing"] .workflow-steps { grid-template-columns: minmax(0, 1fr); }
 }
+
+
+/* Generated documentation and architecture pages are class-scoped by the
+   trusted Pages renderer (they may not carry body[data-page]). Keep their
+   sticky navigation below the static-preview banner as well. */
+html[data-planline-preview="true"] body.documentation-page .topbar,
+html[data-planline-preview="true"] body.architecture-page .topbar {
+  position: sticky;
+  top: var(--preview-banner-height, 46px);
+  height: 68px;
+  min-height: 68px;
+}
+@media (max-width: 760px) {
+  html[data-planline-preview="true"] body.documentation-page .topbar,
+  html[data-planline-preview="true"] body.architecture-page .topbar {
+    top: 0;
+    height: 62px;
+    min-height: 62px;
+  }
+}
