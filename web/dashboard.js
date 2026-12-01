@@ -71,7 +71,7 @@ function renderRecentProjects() {
     copy.append(title, hint);
     const action = document.createElement("a");
     action.className = "primary-button";
-    action.href = "/drawing";
+    action.href = window.PLANLINE_PREVIEW === true ? "drawing.html" : "/drawing";
     action.textContent = "New drawing";
     empty.append(icon, copy, action);
     list.append(empty);
