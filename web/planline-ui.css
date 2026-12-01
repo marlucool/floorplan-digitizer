@@ -4382,7 +4382,7 @@ body.documentation-page .documentation-sidebar {
   gap: 8px;
   margin: 0 0 10px;
 }
-.documentation-sidebar-heading .eyebrow, .documentation-sidebar > .eyebrow { margin: 0; }
+.documentation-sidebar-heading .eyebrow { margin: 0; }
 .documentation-sidebar-count {
   color: var(--app-muted);
   font: 10px var(--font-mono);
