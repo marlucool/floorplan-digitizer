@@ -498,35 +498,42 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
 
 
 
+
 def test_drawing_pipeline_marks_source_import_only_after_a_file_is_selected() -> None:
-    with TemporaryDirectory(prefix="planline-source-pipeline-ux-") as temporary:
-        site = build_preview(Path(temporary) / "site")
-        server, base_url = _start_server(site)
-        try:
-            with sync_playwright() as playwright:
-                browser = playwright.chromium.launch(headless=True)
-                page = browser.new_page(viewport={"width": 1280, "height": 900})
-                page.goto(f"{base_url}/drawing.html", wait_until="networkidle")
-                source_step = page.locator("#sourceStep")
-                expect(source_step).to_be_visible()
-                expect(source_step).not_to_have_class("complete")
-                expect(source_step.locator("i")).to_have_text("○")
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    server, base_url = _start_server(web_dir)
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.route(
+                "**/api/**",
+                lambda route: route.fulfill(
+                    status=503,
+                    content_type="application/json",
+                    body=json.dumps({"detail": "API unavailable in this UI-state test"}),
+                ),
+            )
+            page.goto(f"{base_url}/index.html", wait_until="domcontentloaded")
+            source_step = page.locator("#sourceStep")
+            expect(source_step).to_be_visible()
+            expect(source_step).not_to_have_class("complete")
+            expect(source_step.locator("i")).to_have_text("○")
 
-                fixture = Path(__file__).resolve().parents[2] / "web" / "demo-floorplan.svg"
-                page.locator("#fileInput").set_input_files(str(fixture))
-                expect(source_step).to_have_class("complete")
-                expect(source_step.locator("i")).to_have_text("●")
-                expect(page.locator("#sourceState")).to_have_text("Selected")
+            fixture = Path(__file__).resolve().parents[2] / "web" / "demo-floorplan.svg"
+            page.locator("#fileInput").set_input_files(str(fixture))
+            expect(source_step).to_have_class("complete")
+            expect(source_step.locator("i")).to_have_text("●")
+            expect(page.locator("#sourceState")).to_have_text("Selected")
 
-                page.locator("#removeFile").click()
-                expect(source_step).not_to_have_class("complete")
-                expect(source_step.locator("i")).to_have_text("○")
-                expect(page.locator("#sourceState")).to_have_text("Waiting")
-                browser.close()
-        finally:
-            server.shutdown()
-            server.server_close()
-
+            page.locator("#removeFile").click()
+            expect(source_step).not_to_have_class("complete")
+            expect(source_step.locator("i")).to_have_text("○")
+            expect(page.locator("#sourceState")).to_have_text("Waiting")
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
 
 def test_dashboard_empty_state_keeps_copy_readable_and_action_compact() -> None:
     with TemporaryDirectory(prefix="planline-dashboard-empty-state-") as temporary:
