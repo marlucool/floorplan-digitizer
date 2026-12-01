@@ -5699,9 +5699,18 @@ body.architecture-page > main {
   body.documentation-page .top-meta,
   body.architecture-page .top-meta { display: none; }
   body.documentation-page .top-links,
-  body.architecture-page .top-links { flex: 1 1 auto; gap: 0; }
+  body.architecture-page .top-links {
+    flex: 1 1 auto;
+    gap: 0;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  body.documentation-page .top-links::-webkit-scrollbar,
+  body.architecture-page .top-links::-webkit-scrollbar { display: none; }
   body.documentation-page .top-links .repo-link,
-  body.architecture-page .top-links .repo-link { padding-right: 7px; padding-left: 7px; font-size: 10px; }
+  body.architecture-page .top-links .repo-link { flex: 0 0 auto; padding-right: 7px; padding-left: 7px; font-size: 10px; }
 }
 @media (max-width: 760px) {
   body.documentation-page .topbar,
