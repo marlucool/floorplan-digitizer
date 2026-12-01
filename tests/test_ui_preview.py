@@ -75,7 +75,9 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
     assert "Archived material" in hub
     assert 'href="ARCHITECTURE.md.html"' in hub
     assert 'href="rysunek.png.html"' in hub
-    assert 'class="docs-featured-card" href="ARCHITECTURE.md.html"' in hub
+    assert 'class="docs-featured-card" href="ARCHITECTURE.md.html"' not in hub
+    assert 'class="documentation-file" href="ARCHITECTURE.md.html"' in hub
+    assert "Planline architecture" not in hub.split("id=\"documentationStartTitle\"")[1].split("</section>")[0]
     assert "Start here" in hub
     assert "More guides" in hub
     assert "Examples and supporting files" in hub

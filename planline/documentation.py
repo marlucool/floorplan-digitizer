@@ -301,7 +301,6 @@ def render_documentation_index(
     """Render a guide-first documentation library with supporting files collapsed."""
     featured_descriptions = {
         "DRAWING_WORKSPACE_GUIDE.md": "Import a plan, review candidates and work through dimension checks.",
-        "ARCHITECTURE.md": "Understand the desktop app, local services and drawing data flow.",
         "DESKTOP_APP_AND_STATIC_PREVIEW.md": "What runs in the installed app and what the Pages preview cannot do.",
         "OCR_DATASET_QUALITY.md": "Crop labels, dataset splits and quality checks for OCR work.",
     }
