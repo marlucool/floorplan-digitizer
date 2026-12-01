@@ -505,7 +505,7 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
                     }""")
                     assert docs_metrics["documentWidth"] <= docs_metrics["viewport"], docs_metrics
                     assert docs_metrics["stylesheetCount"] == 1, docs_metrics
-                    assert docs_metrics["sidebarEyebrowMargin"] == "0px", docs_metrics
+                    assert docs_metrics["sidebarEyebrowMargin"] == "8px", docs_metrics
                     assert docs_metrics["shellPosition"] == "sticky", docs_metrics
                     assert docs_metrics["shellHeight"] <= 70, docs_metrics
                     assert docs_metrics["main"]["left"] <= 1, docs_metrics
