@@ -3830,17 +3830,7 @@ body[data-page="architecture"] .architecture-footer a { color: var(--app-muted);
   .documentation-file-meta { display: none; }
 }
 
-html[data-planline-preview="true"] body[data-page] .topbar {
-  top: var(--preview-banner-height, 46px);
-  height: calc(100dvh - var(--preview-banner-height, 46px));
-}
 @media (max-width: 760px) {
-  html[data-planline-preview="true"] body[data-page] .topbar {
-    position: sticky;
-    inset: auto;
-    top: 0;
-    height: 62px;
-  }
   html[data-planline-preview="true"] body[data-page] > main,
   html[data-planline-preview="true"] body[data-page="drawing"] > main,
   html[data-planline-preview="true"] body[data-page="settings"] > main {
