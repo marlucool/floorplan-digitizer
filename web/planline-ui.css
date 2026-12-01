@@ -5781,3 +5781,31 @@ body.architecture-page > main {
   body.documentation-page > main,
   body.architecture-page > main { padding-top: 24px; }
 }
+
+
+/* Final navigation sizing reset: legacy workspace-rail rules assign every
+   navigation link width:100%. On desktop/tablet that makes each link occupy
+   its own row even when the shell is horizontal. */
+@media (min-width: 761px) {
+  body[data-page] .top-links {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    width: auto;
+    margin-left: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  body[data-page] .top-links::-webkit-scrollbar { display: none; }
+  body[data-page] .top-links .repo-link {
+    width: auto;
+    max-width: none;
+    flex: 0 0 auto;
+    min-height: 38px;
+    white-space: nowrap;
+  }
+  body[data-page] .top-links .theme-toggle {
+    flex: 0 0 38px;
+  }
+}
