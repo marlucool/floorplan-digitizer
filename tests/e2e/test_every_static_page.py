@@ -95,6 +95,11 @@ def test_every_generated_page_loads_all_stylesheets_and_renders_styled_content()
                         if response is None or not response.ok:
                             page_failures.append(f"page did not return HTTP 2xx: {relative_path}")
 
+                        if relative_path.startswith("documentation/"):
+                            nav_labels = page.locator(".top-links a").all_text_contents()
+                            if any(label.strip().casefold() == "architecture" for label in nav_labels):
+                                page_failures.append("Documentation page still shows Architecture in the workspace navbar")
+
                         # Wait for stylesheets to finish loading before checking computed styles.
                         page.wait_for_function(
                             """() => [...document.querySelectorAll('link[rel="stylesheet"]')]
