@@ -50,7 +50,7 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
         assert "product-shell.css" not in html
         assert "planline-studio.css" not in html
         assert "fonts.googleapis.com" not in html
-        assert 'src="preview.js" defer></script>' in html
+        assert re.search(r'<script src="preview\\.js(?:\\?[^"]*)?" defer></script>', html), (\n            f"{page_name} must load the static-preview safety shim"\n        )
 
     legacy_architecture = (output / "architecture.html").read_text(encoding="utf-8")
     assert 'url=documentation/ARCHITECTURE.md.html' in legacy_architecture
