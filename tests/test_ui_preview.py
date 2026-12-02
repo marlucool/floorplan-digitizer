@@ -221,7 +221,7 @@ def test_every_generated_documentation_page_loads_the_canonical_stylesheet(tmp_p
     for page in pages:
         html = page.read_text(encoding="utf-8")
         stylesheet = re.search(
-            r'<link rel="stylesheet" href="([^"]*planline-ui[.]css)">',
+            r'<link rel="stylesheet" href="([^"]*planline-ui[.]css(?:\\?[^"]*)?)">',
             html,
         )
         assert stylesheet, f"{page.relative_to(output)} does not reference planline-ui.css"
