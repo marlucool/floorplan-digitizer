@@ -85,7 +85,7 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
     assert "Examples and supporting files" in hub
     assert "Architecture overview" not in hub
     assert 'src="../preview.js?v=20261201-docs-navbar-v2" defer' in hub
-    assert 'href="../planline-ui.css"' in hub
+    assert 'href="../planline-ui.css?v=20261202-docs-shell-v1"' in hub
     assert 'href="../styles.css"' not in hub
 
     for page in (output / "documentation").rglob("*.html"):
@@ -111,7 +111,7 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
             f"{page.relative_to(output)} has a broken Documentation link"
         )
         stylesheet_link = re.search(
-            r'<link rel="stylesheet" href="([^"]*planline-ui[.]css)">',
+            r'<link rel="stylesheet" href="([^"]*planline-ui[.]css(?:\?[^"]*)?)">',
             page_html,
         )
         assert stylesheet_link, f"{page.relative_to(output)} does not load the canonical UI stylesheet"
@@ -224,7 +224,7 @@ def test_every_generated_documentation_page_loads_the_canonical_stylesheet(tmp_p
             html,
         )
         assert stylesheet, f"{page.relative_to(output)} does not reference planline-ui.css"
-        target = (page.parent / stylesheet.group(1)).resolve()
+        target = (page.parent / stylesheet.group(1).split("?", 1)[0]).resolve()
         assert target.is_relative_to(output.resolve()), f"{page.relative_to(output)} escapes the preview root"
         assert target.is_file(), f"{page.relative_to(output)} references missing stylesheet {stylesheet.group(1)}"
         assert target.stat().st_size > 100_000, "The canonical UI stylesheet should not be an empty placeholder."
