@@ -219,6 +219,7 @@ def _navigation(
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8 8.7 8.7 0 1 0 20.2 15.1Z"/></svg>
       </button>
     </nav>
+    <div class="top-meta"><span class="local-dot" aria-hidden="true"></span><span>Local desktop app</span><span class="divider" aria-hidden="true">/</span> Documentation</div>
   </header>
 """
 
@@ -245,6 +246,7 @@ def _page_shell(
   <meta name="theme-color" content="#10171e">
   <meta name="description" content="{html.escape(description, quote=True)}">
   <title>{html.escape(title)} — Planline</title>
+  <link rel="icon" type="image/svg+xml" href="{asset_prefix}icon.svg">
   <link rel="stylesheet" href="{asset_prefix}planline-ui.css">
   <script>
     (() => {{
