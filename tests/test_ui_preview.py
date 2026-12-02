@@ -96,6 +96,12 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
             page_html,
         )
         assert documentation_link, f"{page.relative_to(output)} has no Documentation navigation link"
+        assert '<div class="top-meta"><span class="local-dot"' in page_html, (
+            f"{page.relative_to(output)} is missing the shared workspace context label"
+        )
+        assert 'rel="icon" type="image/svg+xml"' in page_html, (
+            f"{page.relative_to(output)} is missing the shared Planline app icon"
+        )
         primary_navigation = re.search(r'<nav class="top-links"[^>]*>(.*?)</nav>', page_html, re.DOTALL)
         assert primary_navigation, f"{page.relative_to(output)} has no primary navigation"
         assert not re.search(r'>\s*Architecture\s*</a>', primary_navigation.group(1), re.IGNORECASE), (
