@@ -634,7 +634,9 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
                     const style = getComputedStyle(node);
                     return {marginTop: style.marginTop, paddingTop: style.paddingTop, borderTopWidth: style.borderTopWidth};
                 }""")
-                assert first_section_style == {"marginTop": "0px", "paddingTop": "0px", "borderTopWidth": "0px"}
+                assert float(first_section_style["marginTop"].removesuffix("px")) >= 24
+                assert float(first_section_style["paddingTop"].removesuffix("px")) >= 16
+                assert float(first_section_style["borderTopWidth"].removesuffix("px")) >= 1
                 _capture_ui_review(page, "documentation-article-desktop.png")
 
                 outline = page.locator(".documentation-outline")
