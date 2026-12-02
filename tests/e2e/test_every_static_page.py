@@ -76,12 +76,18 @@ def test_every_generated_page_loads_all_stylesheets_and_renders_styled_content()
                                 f"JavaScript error: {error}"
                             ),
                         )
-                        page.on(
-                            "requestfailed",
-                            lambda request, errors=page_failures: errors.append(
-                                f"request failed: {request.url} ({request.failure})"
-                            ),
-                        )
+                        def record_request_failure(request, errors=page_failures, page_path=relative_path):
+                            # The legacy Architecture URL intentionally redirects to the
+                            # generated article; Chromium reports the replaced document as aborted.
+                            expected_legacy_redirect = (
+                                page_path == "architecture.html"
+                                and request.url == base_url + "architecture.html"
+                                and request.failure == "net::ERR_ABORTED"
+                            )
+                            if not expected_legacy_redirect:
+                                errors.append(f"request failed: {request.url} ({request.failure})")
+
+                        page.on("requestfailed", record_request_failure)
                         page.on(
                             "response",
                             lambda response, errors=page_failures: errors.append(
@@ -94,6 +100,10 @@ def test_every_generated_page_loads_all_stylesheets_and_renders_styled_content()
                         response = page.goto(base_url + relative_path, wait_until="networkidle")
                         if response is None or not response.ok:
                             page_failures.append(f"page did not return HTTP 2xx: {relative_path}")
+                        if relative_path == "architecture.html" and not page.url.endswith(
+                            "/documentation/ARCHITECTURE.md.html"
+                        ):
+                            page_failures.append("legacy Architecture URL did not redirect to its documentation article")
 
                         if relative_path.startswith("documentation/"):
                             nav_labels = page.locator(".top-links a").all_text_contents()
