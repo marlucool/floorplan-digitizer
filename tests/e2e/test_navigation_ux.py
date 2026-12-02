@@ -486,12 +486,8 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
                         assert docs_metrics["navDisplay"] == "none", docs_metrics
                         assert docs_metrics["navToggleDisplay"] == "grid", docs_metrics
                     assert docs_metrics["main"]["right"] <= docs_metrics["viewport"] + 1, docs_metrics
-                    if width > 760:
-                        assert 200 <= docs_metrics["sidebar"]["width"] <= 360, docs_metrics
-                        assert docs_metrics["article"]["left"] >= docs_metrics["sidebar"]["right"], docs_metrics
-                    else:
-                        assert docs_metrics["sidebar"]["width"] <= docs_metrics["main"]["width"], docs_metrics
-                        assert docs_metrics["article"]["top"] >= docs_metrics["sidebar"]["bottom"], docs_metrics
+                    # The current reader has an on-page outline, not a second sidebar.
+                    assert docs_metrics["outline"]["width"] > 0, docs_metrics
 
                 browser.close()
         finally:
