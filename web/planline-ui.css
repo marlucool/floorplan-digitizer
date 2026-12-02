@@ -6228,3 +6228,96 @@ body.architecture-page > main {
   .documentation-search { grid-template-columns: minmax(0, 1fr); }
   .documentation-search > #documentationResultCount { justify-self: end; }
 }
+
+/* Documentation uses the same shell metrics, typography and surfaces as the
+   Projects, Drawing, OCR and Settings workspaces. Keep these overrides here
+   rather than maintaining a second set of page-specific design tokens. */
+body.documentation-page {
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+body.documentation-page .documentation-hub,
+body.documentation-page .documentation-reading-shell {
+  width: min(calc(100% - 2 * var(--shell-gutter)), 1240px);
+  max-width: 1240px;
+}
+body.documentation-page .documentation-hub {
+  padding-top: 34px;
+  padding-bottom: 44px;
+}
+body.documentation-page .documentation-reading-shell {
+  padding-top: 28px;
+  padding-bottom: 48px;
+}
+body.documentation-page .documentation-hero h1,
+body.documentation-page .documentation-article-heading h1 {
+  font-family: var(--font-heading);
+  letter-spacing: -.045em;
+}
+body.documentation-page .documentation-hero h1 {
+  font-size: clamp(32px, 3.4vw, 42px);
+  line-height: 1.08;
+}
+body.documentation-page .documentation-hero > p:not(.eyebrow) {
+  font-size: 14px;
+  line-height: 1.65;
+}
+body.documentation-page .documentation-search-control {
+  min-height: var(--control-height);
+  border-radius: var(--app-radius);
+  border-color: var(--app-border);
+  background: var(--app-panel-soft);
+}
+body.documentation-page .docs-featured-card {
+  border-radius: var(--app-radius);
+  background: var(--app-panel);
+  transition: border-color .16s, background .16s;
+}
+body.documentation-page .docs-featured-card:hover {
+  transform: none;
+  border-color: var(--app-border-strong);
+  background: var(--app-panel-soft);
+}
+body.documentation-page .documentation-article,
+body.documentation-page .documentation-details,
+body.documentation-page .documentation-outline details {
+  border-radius: var(--app-radius);
+  box-shadow: none;
+}
+body.documentation-page .documentation-article {
+  background: var(--app-panel);
+}
+body.documentation-page .documentation-article-heading h1 {
+  font-size: clamp(27px, 3vw, 36px);
+  line-height: 1.12;
+}
+body.documentation-page .documentation-prose {
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.75;
+}
+body.documentation-page .documentation-prose h2,
+body.documentation-page .documentation-prose h3,
+body.documentation-page .documentation-section-heading h2 {
+  font-family: var(--font-heading);
+  letter-spacing: -.025em;
+}
+body.documentation-page .documentation-prose h2 {
+  font-size: 21px;
+}
+body.documentation-page .documentation-prose h3 {
+  font-size: 16px;
+}
+body.documentation-page .documentation-file:hover {
+  background: var(--app-panel-soft);
+}
+@media (max-width: 760px) {
+  body.documentation-page .documentation-hub,
+  body.documentation-page .documentation-reading-shell {
+    width: min(calc(100% - 30px), 100%);
+    padding-top: 24px;
+  }
+  body.documentation-page .documentation-article {
+    padding: 20px 17px;
+  }
+}
