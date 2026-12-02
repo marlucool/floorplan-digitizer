@@ -115,7 +115,8 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
             page_html,
         )
         assert stylesheet_link, f"{page.relative_to(output)} does not load the canonical UI stylesheet"
-        assert (page.parent / stylesheet_link.group(1)).resolve().is_file(), (
+        stylesheet_path = stylesheet_link.group(1).split("?", 1)[0]
+        assert (page.parent / stylesheet_path).resolve().is_file(), (
             f"{page.relative_to(output)} has a broken stylesheet path"
         )
         if "documentation-reading-grid" in page_html:
