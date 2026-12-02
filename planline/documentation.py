@@ -237,6 +237,7 @@ def _page_shell(
     description: str = "Planline documentation, technical references and supporting files.",
 ) -> str:
     preview_script = f'<script src="{asset_prefix}preview.js?v=20261201-docs-navbar-v2" defer></script>' if asset_prefix != "/" else ""
+    stylesheet_href = f"{asset_prefix}planline-ui.css?v=20261202-docs-shell-v1" if asset_prefix != "/" else f"{asset_prefix}planline-ui.css"
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -247,7 +248,7 @@ def _page_shell(
   <meta name="description" content="{html.escape(description, quote=True)}">
   <title>{html.escape(title)} — Planline</title>
   <link rel="icon" type="image/svg+xml" href="{asset_prefix}icon.svg">
-  <link rel="stylesheet" href="{asset_prefix}planline-ui.css">
+  <link rel="stylesheet" href="{stylesheet_href}">
   <script>
     (() => {{
       try {{
