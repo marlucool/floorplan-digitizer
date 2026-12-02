@@ -609,7 +609,7 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
                 expect(page.locator(".documentation-prose > h1")).to_have_count(0)
                 expect(page.locator(".documentation-sidebar")).to_have_count(0)
                 expect(page.locator("#documentationSidebarSearch")).to_have_count(0)
-                expect(page.locator(".documentation-prose")).to_contain_text("Future work")
+                expect(page.locator(".documentation-prose")).to_contain_text("Explicitly not implemented")
                 reader_styles = page.locator(".documentation-article").evaluate("""node => {
                     const style = getComputedStyle(node);
                     const prose = getComputedStyle(document.querySelector(".documentation-prose"));
