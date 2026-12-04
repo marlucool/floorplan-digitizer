@@ -84,8 +84,8 @@ def test_architecture_and_documentation_have_mobile_navigation_controls() -> Non
         assert 'id="primaryNavigation"' in response.text
         assert 'href="#mainContent"' in response.text
         assert 'href="/documentation"' in response.text
-    assert 'href="/architecture">Architecture</a>' in architecture.text
-    assert 'href="/architecture">Architecture</a>' not in documentation.text
+    assert 'href="/architecture"' in architecture.text
+    assert 'href="/architecture"' not in documentation.text
     assert "--docs-anchor-offset" in architecture.text
     assert "ResizeObserver" in architecture.text
 
