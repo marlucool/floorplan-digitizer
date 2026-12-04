@@ -396,7 +396,7 @@ def test_web_ui_assets_and_architecture_notes_are_served() -> None:
     documentation = client.get("/documentation")
     assert documentation.status_code == 200
     assert 'aria-current="page">Documentation</a>' in documentation.text
-    assert not re.search(r'<a class="repo-link" href="[^"]+">Architecture</a>', documentation.text)
+    assert 'href="/architecture">Architecture</a>' not in documentation.text
     page = client.get("/drawing")
     assert page.status_code == 200
     assert 'id="classFilter"' in page.text
