@@ -393,6 +393,10 @@ def test_web_ui_assets_and_architecture_notes_are_served() -> None:
     home = client.get("/")
     assert home.status_code == 200
     assert "Planline — Dashboard" in home.text
+    documentation = client.get("/documentation")
+    assert documentation.status_code == 200
+    assert 'aria-current="page">Documentation</a>' in documentation.text
+    assert 'href="/architecture">Architecture</a>' not in documentation.text
     page = client.get("/drawing")
     assert page.status_code == 200
     assert 'id="classFilter"' in page.text

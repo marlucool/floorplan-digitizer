@@ -55,7 +55,7 @@ def test_local_documentation_hub_and_markdown_routes_work() -> None:
     assert index.headers["content-type"].startswith("text/html")
     assert "Documentation" in index.text
     assert "PLANLINE_ARCHITECTURE.md" in index.text
-    assert 'href="/architecture"' in index.text
+    assert 'href="/architecture">Architecture</a>' not in index.text
 
     article = client.get("/documentation/PLANLINE_ARCHITECTURE.md")
     assert article.status_code == 200
@@ -83,8 +83,9 @@ def test_architecture_and_documentation_have_mobile_navigation_controls() -> Non
         assert 'class="nav-menu-toggle"' in response.text
         assert 'id="primaryNavigation"' in response.text
         assert 'href="#mainContent"' in response.text
-        assert 'href="/architecture"' in response.text
         assert 'href="/documentation"' in response.text
+    assert 'href="/architecture"' in architecture.text
+    assert 'href="/architecture"' not in documentation.text
     assert "--docs-anchor-offset" in architecture.text
     assert "ResizeObserver" in architecture.text
 
