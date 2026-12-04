@@ -33,6 +33,18 @@ jobs:
           if [[ "$existing" == "0" ]]; then
             gh label create preview --repo "$GITHUB_REPOSITORY" --color "0E8A16" --description "Publish a static Planline UI preview for this pull request"
           fi
+  preview-not-requested:
+    name: Preview not requested
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      !contains(github.event.pull_request.labels.*.name, 'preview') &&
+      !(github.event.action == 'unlabeled' && github.event.label.name == 'preview')
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Explain why no preview was published
+        run: echo "No preview label is present; the Pages build is intentionally skipped."
+
   build:
     if: >-
       github.event_name != 'pull_request_target' ||
