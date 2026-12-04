@@ -152,3 +152,6 @@ def test_trusted_pages_workflow_adapts_legacy_renderer_stylesheet_for_new_ui() -
     assert 'python scripts/audit_preview_stylesheets.py "$destination"' in workflow
     assert "Verified stylesheet links on" in audit
     assert 'root.rglob("*.html")' in audit
+    assert "name: Preview not requested" in workflow
+    assert "github.event_name == 'pull_request_target'" in workflow
+    assert "!contains(github.event.pull_request.labels.*.name, 'preview')" in workflow
