@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-AU
+enable_free_tier: true
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_instructions:
+    - path: "**"
+      instructions: |
+        Review only issues introduced by the pull request. Prioritise correctness,
+        regressions, security, data loss, and missing tests over stylistic preferences.
+        Planline is local-first: do not introduce cloud processing, telemetry, or
+        external services without an explicit product requirement.
+        Keep all OCR, dimension readings, wall associations, and generated geometry
+        unverified until a person explicitly confirms them. Never describe inferred
+        geometry or scale as certified or survey-accurate output.
+    - path: "planline/**"
+      instructions: |
+        Check image-coordinate transforms, PDF page offsets, crop provenance,
+        OCR label provenance, dataset split isolation, model/runtime compatibility,
+        and any background-job cancellation or state transitions. Suggestions must
+        preserve the explicit human-review boundary.
+    - path: "web/**"
+      instructions: |
+        Check responsive layout, shared design tokens and stylesheet ownership,
+        keyboard accessibility, clear empty/error/loading states, and consistency
+        between the desktop workspace and the static GitHub Pages preview.
+    - path: "tests/**"
+      instructions: |
+        Prefer regression tests for incorrect dimension-to-wall associations,
+        ambiguous OCR, unit changes, coordinate transforms, DXF output, and
+        human-confirmation boundaries. Avoid brittle tests tied to implementation
+        details when a behavioral assertion is possible.
+    - path: "main.py"
+      instructions: |
+        Review API validation, file upload limits, temporary-file cleanup,
+        PDF/image handling, local runtime behavior, and safe error reporting.
+    - path: "dxf_export.py"
+      instructions: |
+        Check DXF units, coordinate orientation, entity layers, precision, and
+        backward compatibility. Do not silently convert review-only suggestions
+        into confirmed geometry.
