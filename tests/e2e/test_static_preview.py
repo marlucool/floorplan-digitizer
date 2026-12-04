@@ -158,7 +158,10 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     page.locator(".nav-menu-toggle").click()
                     expect(page.locator("#primaryNavigation")).to_be_visible()
                     expect(page.locator('#primaryNavigation a[aria-current="page"]')).to_have_text("Documentation")
-                    expect(page.locator('#primaryNavigation a[href="../architecture.html"]')).to_be_visible()
+                    # The documentation viewer intentionally has no separate
+                    # Architecture workspace entry; architecture references live
+                    # in the generated documentation catalogue instead.
+                    expect(page.locator('#primaryNavigation a[href="../architecture.html"]')).to_have_count(0)
                     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Documentation overflows at 390px"
                     page.locator(".nav-menu-toggle").click()
                     expect(page.locator("#primaryNavigation")).to_be_hidden()
@@ -202,10 +205,9 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     )
 
 
-                    # Follow the relative Architecture link from a nested documentation page.
-                    page.locator(".nav-menu-toggle").click()
-                    expect(page.locator("#primaryNavigation")).to_be_visible()
-                    page.locator('#primaryNavigation a[href="../architecture.html"]').click()
+                    # The Architecture workspace remains directly addressable,
+                    # but it is deliberately not duplicated in the Documentation navbar.
+                    page.goto(url + "architecture.html", wait_until="domcontentloaded")
                     expect(page).to_have_url(url + "architecture.html")
                     expect(page.locator(".architecture-prose")).to_be_visible()
 
