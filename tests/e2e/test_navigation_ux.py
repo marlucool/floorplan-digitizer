@@ -282,7 +282,11 @@ def test_desktop_app_shell_uses_compact_gallery_navigation_on_every_page() -> No
                             navRadius: parseFloat(getComputedStyle(nav).borderTopLeftRadius),
                             navBorderWidth: parseFloat(getComputedStyle(nav).borderTopWidth),
                             navBackdrop: getComputedStyle(nav).backdropFilter || getComputedStyle(nav).webkitBackdropFilter,
-                            headerBackdrop: getComputedStyle(header).backdropFilter || getComputedStyle(header).webkitBackdropFilter
+                            headerBackdrop: getComputedStyle(header).backdropFilter || getComputedStyle(header).webkitBackdropFilter,
+                            navBackground: getComputedStyle(nav).backgroundColor,
+                            headerBackground: getComputedStyle(header).backgroundColor,
+                            supportsBackdrop: CSS.supports("backdrop-filter", "blur(1px)"),
+                            reducedTransparency: matchMedia("(prefers-reduced-transparency: reduce)").matches
                         };
                     }""")
                     assert 64 <= metrics["headerHeight"] <= 72, (path, metrics)
@@ -291,8 +295,11 @@ def test_desktop_app_shell_uses_compact_gallery_navigation_on_every_page() -> No
                     assert metrics["navDirection"] == "row", (path, metrics)
                     assert metrics["navRadius"] >= 100, (path, metrics)
                     assert metrics["navBorderWidth"] >= 1, (path, metrics)
-                    assert "blur(" in metrics["navBackdrop"], (path, metrics)
-                    assert "blur(" in metrics["headerBackdrop"], (path, metrics)
+                    assert metrics["navBackground"] not in {"transparent", "rgba(0, 0, 0, 0)"}, (path, metrics)
+                    assert metrics["headerBackground"] not in {"transparent", "rgba(0, 0, 0, 0)"}, (path, metrics)
+                    if metrics["supportsBackdrop"] and not metrics["reducedTransparency"]:
+                        assert "blur(" in metrics["navBackdrop"], (path, metrics)
+                        assert "blur(" in metrics["headerBackdrop"], (path, metrics)
                     assert metrics["mainTop"] >= metrics["headerBottom"] - 1, (path, metrics)
                     assert metrics["pageWidth"] <= metrics["viewportWidth"], (path, metrics)
                     output = Path("artifacts/ui-review")
