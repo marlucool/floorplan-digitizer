@@ -3,9 +3,9 @@ name: Desktop UI preview
 on:
   push:
     branches: [main, 'ui/**']
-  pull_request:
-    # Preview label changes and PR closure update the static preview index.
-    # Same-repository checks below guard the privileged deploy/comment jobs.
+  pull_request_target:
+    # Trusted metadata events still run when a PR has merge conflicts.
+    # The build checks out main; privileged jobs below require same-repo heads.
     types: [opened, reopened, labeled, unlabeled, closed]
   workflow_dispatch:
 
@@ -37,7 +37,7 @@ jobs:
           fi
   build:
     if: >-
-      github.event_name != 'pull_request' ||
+      github.event_name != 'pull_request_target' ||
       contains(github.event.pull_request.labels.*.name, 'preview') ||
       (github.event.action == 'unlabeled' && github.event.label.name == 'preview')
     runs-on: ubuntu-latest
@@ -216,7 +216,7 @@ jobs:
     if: >-
       needs.build.result == 'success' &&
       (
-        github.event_name != 'pull_request' ||
+        github.event_name != 'pull_request_target' ||
         github.event.pull_request.head.repo.full_name == github.repository
       )
     needs: build
@@ -235,7 +235,7 @@ jobs:
 
   update-pr-preview-comment:
     if: >-
-      github.event_name == 'pull_request' &&
+      github.event_name == 'pull_request_target' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       (
         contains(github.event.pull_request.labels.*.name, 'preview') ||
