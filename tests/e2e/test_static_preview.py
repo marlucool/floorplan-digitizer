@@ -14,6 +14,19 @@ from playwright.sync_api import expect, sync_playwright
 from scripts.build_ui_preview import build_preview
 
 
+def _capture_argos(page, name: str) -> None:
+    """Save deterministic UI snapshots for the Argos CLI upload."""
+    screenshot_dir = Path(__file__).resolve().parents[2] / "screenshots" / "argos"
+    screenshot_dir.mkdir(parents=True, exist_ok=True)
+    page.evaluate("() => document.fonts.ready.then(() => true)")
+    page.screenshot(
+        path=str(screenshot_dir / f"{name}.png"),
+        full_page=True,
+        animations="disabled",
+        caret="hide",
+    )
+
+
 def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> None:
     api_requests: list[str] = []
     with TemporaryDirectory(prefix="planline-preview-") as temporary:
@@ -92,6 +105,19 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator('.utility-link[href="documentation/index.html"]')).to_be_visible()
                     expect(page.locator('.top-links a[href="drawing.html"]')).to_be_visible()
 
+                    _capture_argos(page, "dashboard-dark-desktop")
+                    page.set_viewport_size({"width": 390, "height": 844})
+                    _capture_argos(page, "dashboard-dark-mobile")
+                    page.set_viewport_size({"width": 1440, "height": 1000})
+                    theme_toggle.click()
+                    expect(page.locator("html")).to_have_attribute("data-theme", "light")
+                    _capture_argos(page, "dashboard-light-desktop")
+                    page.set_viewport_size({"width": 390, "height": 844})
+                    _capture_argos(page, "dashboard-light-mobile")
+                    page.set_viewport_size({"width": 1440, "height": 1000})
+                    theme_toggle.click()
+                    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
+
                     page.goto(url + "drawing.html", wait_until="domcontentloaded")
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
                     expect(page.locator("#resultStatus")).to_have_text("DETECTION COMPLETE", timeout=15000)
@@ -108,6 +134,21 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                         "() => { const image = document.querySelector('#previewImage'); return image && image.complete && image.naturalWidth === 1200; }",
                         timeout=10000,
                     )
+
+                    _capture_argos(page, "drawing-dark-desktop")
+                    page.set_viewport_size({"width": 390, "height": 844})
+                    _capture_argos(page, "drawing-dark-mobile")
+                    page.set_viewport_size({"width": 1440, "height": 1000})
+                    drawing_theme_toggle = page.locator("#themeToggle")
+                    expect(drawing_theme_toggle).to_be_visible()
+                    drawing_theme_toggle.click()
+                    expect(page.locator("html")).to_have_attribute("data-theme", "light")
+                    _capture_argos(page, "drawing-light-desktop")
+                    page.set_viewport_size({"width": 390, "height": 844})
+                    _capture_argos(page, "drawing-light-mobile")
+                    page.set_viewport_size({"width": 1440, "height": 1000})
+                    drawing_theme_toggle.click()
+                    expect(page.locator("html")).to_have_attribute("data-theme", "dark")
 
                     page.goto(url + "ocr.html", wait_until="domcontentloaded")
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")

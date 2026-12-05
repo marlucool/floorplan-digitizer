@@ -53,6 +53,39 @@ jobs:
       - name: Run browser UI tests
         # The dedicated quality-gates workflow installs axe-core and runs the accessibility test.
         run: python -m pytest -q tests/e2e --ignore=tests/e2e/test_accessibility.py
+      # Keep optional visual tooling out of the browser-test job. Only
+      # transfer screenshots when the separate Argos upload job is enabled.
+      - name: Upload Argos snapshots as a short-lived workflow artifact
+        if: ${{ success() && vars.ARGOS_ENABLED == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: argos-snapshots
+          path: screenshots/argos/
+          if-no-files-found: error
+          retention-days: 1
+
+  argos-upload:
+    name: Upload visual snapshots to Argos
+    needs: browser-ui
+    if: ${{ needs.browser-ui.result == 'success' && vars.ARGOS_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    # OIDC is restricted to this isolated job; browser tests and their
+    # dependencies cannot request an Argos identity token.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Set up Node.js for the Argos CLI
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Download browser snapshots
+        uses: actions/download-artifact@v4
+        with:
+          name: argos-snapshots
+          path: screenshots/argos/
+      - name: Upload snapshots using GitHub OIDC
+        run: npx --yes @argos-ci/cli@6.15.0 upload ./screenshots/argos
 
   dependency-audit:
     name: Audit runtime and development dependencies
