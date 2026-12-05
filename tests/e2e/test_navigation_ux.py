@@ -841,3 +841,49 @@ def test_selected_detection_can_be_hidden_and_emphasised_individually() -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_individual_detection_box_controls_change_only_the_visual_overlay() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    server, base_url = _start_server(web_dir)
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.goto(f"{base_url}/index.html", wait_until="domcontentloaded")
+            page.wait_for_function("typeof renderDetectionRows === 'function'")
+            page.evaluate("""() => {
+                const detection = {
+                    id: "wall-test-1",
+                    class_name: "wall",
+                    confidence: 0.91,
+                    bbox: { x1: 20, y1: 30, width: 140, height: 90 }
+                };
+                state.detections = [detection];
+                state.selectedId = detection.id;
+                const row = document.createElement("button");
+                row.type = "button";
+                row.className = "detection-row";
+                row.dataset.detectionId = detection.id;
+                row.dataset.className = detection.class_name;
+                document.querySelector("#detectionList").append(row);
+                renderDetectionRows(state.detections);
+            }""")
+            expect(page.locator("#selectedDetection")).to_be_visible()
+            expect(page.locator("#selectedBoxScale")).to_have_value("1")
+            expect(page.locator("#selectedBoxWeight")).to_have_value("1")
+            page.locator("#selectedBoxVisible").uncheck()
+            page.locator("#selectedBoxScale").evaluate(
+                "(node) => { node.value = '1.5'; node.dispatchEvent(new Event('input', { bubbles: true })); }"
+            )
+            page.locator("#selectedBoxWeight").evaluate(
+                "(node) => { node.value = '2'; node.dispatchEvent(new Event('input', { bubbles: true })); }"
+            )
+            overrides = page.evaluate("state.detectionOverrides['wall-test-1']")
+            assert overrides == {"visible": False, "boxScale": 1.5, "lineScale": 2}, overrides
+            expect(page.locator("#selectedBoxScaleValue")).to_have_text("1.5×")
+            expect(page.locator("#selectedBoxWeightValue")).to_have_text("2×")
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
