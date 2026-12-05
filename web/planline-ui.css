@@ -6640,3 +6640,124 @@ body[data-planline-stage="upload"] #candidateReview,
 body[data-planline-stage="selected"] #candidateReview {
   display: none;
 }
+
+
+/* -------------------------------------------------------------------------
+   Refined Liquid Glass layer — selective, functional surfaces only.
+   Keep the drawing sheet and content opaque; glass is reserved for controls.
+   ------------------------------------------------------------------------- */
+.topbar {
+  position: sticky;
+  isolation: isolate;
+  overflow: visible;
+  background:
+    linear-gradient(115deg,
+      color-mix(in srgb, var(--glass-highlight) 72%, transparent),
+      transparent 42%,
+      color-mix(in srgb, var(--app-accent-soft) 36%, transparent)),
+    color-mix(in srgb, var(--glass-bg) 88%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--glass-border) 78%, transparent);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / .035),
+    0 10px 34px rgb(0 0 0 / .10);
+  -webkit-backdrop-filter: blur(26px) saturate(1.42);
+  backdrop-filter: blur(26px) saturate(1.42);
+}
+.topbar::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 4%, rgb(255 255 255 / .24) 32%, rgb(255 255 255 / .08) 72%, transparent 96%);
+}
+.top-links .repo-link {
+  border: 1px solid transparent;
+  transition:
+    color .18s ease,
+    background .18s ease,
+    border-color .18s ease,
+    box-shadow .18s ease,
+    transform .18s ease;
+}
+.top-links .repo-link:hover {
+  border-color: var(--glass-border);
+  background: color-mix(in srgb, var(--app-panel-raised) 68%, transparent);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 4px 14px rgb(0 0 0 / .07);
+}
+.top-links .repo-link.active {
+  border-color: color-mix(in srgb, var(--app-accent) 24%, var(--glass-border));
+  background: color-mix(in srgb, var(--app-accent-soft) 76%, transparent);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+.drawing-toolbar,
+.review-toolbar {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  background:
+    linear-gradient(135deg, var(--glass-highlight), transparent 58%),
+    color-mix(in srgb, var(--glass-bg) 82%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    0 8px 24px rgb(0 0 0 / .08);
+  -webkit-backdrop-filter: blur(22px) saturate(1.32);
+  backdrop-filter: blur(22px) saturate(1.32);
+}
+.drawing-toolbar { margin: 10px 12px 0; }
+.review-toolbar { padding: 10px 12px; }
+.toolbar-button {
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+.toolbar-button:hover:not(:disabled) {
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 5px 14px rgb(0 0 0 / .08);
+}
+.workflow-step {
+  background:
+    linear-gradient(145deg, var(--glass-highlight), transparent 68%),
+    color-mix(in srgb, var(--app-panel) 84%, transparent);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+.workflow-step.is-active {
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 5px 18px color-mix(in srgb, var(--app-accent) 10%, transparent);
+}
+.selected-detection,
+.settings-card,
+.studio-card,
+.documentation-article {
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 8px 26px rgb(0 0 0 / .055);
+}
+.dropzone {
+  background:
+    linear-gradient(135deg, var(--glass-highlight), transparent 60%),
+    color-mix(in srgb, var(--app-panel-soft) 76%, transparent);
+}
+.dropzone:hover,
+.dropzone.dragover {
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 8px 22px color-mix(in srgb, var(--app-accent) 12%, transparent);
+}
+@media (max-width: 760px) {
+  .topbar {
+    background: color-mix(in srgb, var(--glass-bg) 92%, transparent);
+    -webkit-backdrop-filter: blur(22px) saturate(1.28);
+    backdrop-filter: blur(22px) saturate(1.28);
+  }
+  .top-links {
+    background: color-mix(in srgb, var(--glass-bg) 88%, transparent);
+    border: 1px solid var(--glass-border);
+    border-radius: 15px;
+    box-shadow: 0 8px 22px rgb(0 0 0 / .09), inset 0 1px 0 var(--glass-highlight);
+    -webkit-backdrop-filter: blur(20px) saturate(1.3);
+    backdrop-filter: blur(20px) saturate(1.3);
+  }
+  .drawing-toolbar { margin: 8px 8px 0; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .topbar,
+  .drawing-toolbar,
+  .review-toolbar,
+  .top-links {
+    background: var(--app-panel-raised);
+  }
+}
