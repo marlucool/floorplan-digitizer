@@ -278,13 +278,21 @@ def test_desktop_app_shell_uses_compact_gallery_navigation_on_every_page() -> No
                             mainTop: main.top,
                             headerBottom: headerRect.bottom,
                             pageWidth: document.documentElement.scrollWidth,
-                            viewportWidth: window.innerWidth
+                            viewportWidth: window.innerWidth,
+                            navRadius: parseFloat(getComputedStyle(nav).borderTopLeftRadius),
+                            navBorderWidth: parseFloat(getComputedStyle(nav).borderTopWidth),
+                            navBackdrop: getComputedStyle(nav).backdropFilter || getComputedStyle(nav).webkitBackdropFilter,
+                            headerBackdrop: getComputedStyle(header).backdropFilter || getComputedStyle(header).webkitBackdropFilter
                         };
                     }""")
                     assert 64 <= metrics["headerHeight"] <= 72, (path, metrics)
                     assert metrics["headerWidth"] >= metrics["viewportWidth"] - 1, (path, metrics)
                     assert metrics["headerPosition"] == "sticky", (path, metrics)
                     assert metrics["navDirection"] == "row", (path, metrics)
+                    assert metrics["navRadius"] >= 100, (path, metrics)
+                    assert metrics["navBorderWidth"] >= 1, (path, metrics)
+                    assert "blur(" in metrics["navBackdrop"], (path, metrics)
+                    assert "blur(" in metrics["headerBackdrop"], (path, metrics)
                     assert metrics["mainTop"] >= metrics["headerBottom"] - 1, (path, metrics)
                     assert metrics["pageWidth"] <= metrics["viewportWidth"], (path, metrics)
                     output = Path("artifacts/ui-review")
