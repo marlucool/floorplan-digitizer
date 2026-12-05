@@ -7252,3 +7252,74 @@ body[data-page="dashboard"] .recent-projects-empty {
     background: var(--app-panel);
   }
 }
+
+
+/* Final navigation geometry contract.
+   Keep the icon control inside the glass rail at every responsive breakpoint. */
+body[data-page] .topbar,
+body[data-page] .top-links {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+body[data-page] .topbar > * {
+  min-width: 0;
+}
+body[data-page] .top-links {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 5px;
+}
+body[data-page] .top-links .repo-link {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  flex: 0 0 auto;
+}
+body[data-page] .top-links .theme-toggle {
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 36px;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  margin: 0 2px 0 4px;
+  padding: 0;
+  align-self: center;
+  overflow: hidden;
+}
+body[data-page] .top-links .theme-toggle svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+@media (max-width: 1120px) {
+  body[data-page] .top-links {
+    order: 3;
+    width: 100%;
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 760px) {
+  body[data-page] .topbar.menu-open .top-links {
+    width: 100%;
+    max-width: 100%;
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 5px;
+    padding: 7px;
+  }
+  body[data-page] .topbar.menu-open .top-links .theme-toggle {
+    margin-left: auto;
+    margin-right: 2px;
+  }
+}
