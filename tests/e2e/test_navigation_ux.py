@@ -910,3 +910,48 @@ def test_individual_detection_box_controls_change_only_the_visual_overlay() -> N
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_theme_toggle_stays_inside_glass_navigation_at_all_viewports() -> None:
+    with TemporaryDirectory(prefix="planline-theme-toggle-layout-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page()
+                for path in ("/index.html", "/drawing.html", "/ocr.html", "/settings.html", "/documentation/index.html"):
+                    for width in (1440, 1024, 768, 390, 320):
+                        page.set_viewport_size({"width": width, "height": 844})
+                        page.goto(f"{base_url}{path}?theme-layout={width}", wait_until="networkidle")
+                        nav = page.locator("#primaryNavigation")
+                        menu = page.locator(".nav-menu-toggle")
+                        if menu.is_visible():
+                            menu.click()
+                            expect(nav).to_be_visible()
+                        toggle = page.locator("#themeToggle")
+                        expect(toggle).to_be_visible()
+                        metrics = page.evaluate("""() => {
+                            const nav = document.querySelector('#primaryNavigation');
+                            const toggle = document.querySelector('#themeToggle');
+                            const navRect = nav.getBoundingClientRect();
+                            const toggleRect = toggle.getBoundingClientRect();
+                            return {
+                                width: innerWidth,
+                                documentWidth: document.documentElement.scrollWidth,
+                                nav: {left: navRect.left, right: navRect.right, top: navRect.top, bottom: navRect.bottom},
+                                toggle: {left: toggleRect.left, right: toggleRect.right, top: toggleRect.top, bottom: toggleRect.bottom},
+                                navClientWidth: nav.clientWidth,
+                                navScrollWidth: nav.scrollWidth
+                            };
+                        }""")
+                        assert metrics["documentWidth"] <= metrics["width"], (path, metrics)
+                        assert metrics["toggle"]["left"] >= metrics["nav"]["left"] - 1, (path, metrics)
+                        assert metrics["toggle"]["right"] <= metrics["nav"]["right"] + 1, (path, metrics)
+                        assert metrics["toggle"]["top"] >= metrics["nav"]["top"] - 1, (path, metrics)
+                        assert metrics["toggle"]["bottom"] <= metrics["nav"]["bottom"] + 1, (path, metrics)
+                        assert metrics["navScrollWidth"] <= metrics["navClientWidth"] + 1, (path, metrics)
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
