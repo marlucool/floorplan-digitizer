@@ -7405,3 +7405,17 @@ body[data-page="drawing"] .project-controls .toolbar-button {
     align-self: stretch;
   }
 }
+
+
+/* Keep the empty-canvas prompt readable on both dark and light canvas grids.
+   The older fixed blue-gray text colours disappear against the dark canvas. */
+body[data-page="drawing"] .empty-state {
+  color: var(--app-muted) !important;
+}
+body[data-page="drawing"] .empty-state strong {
+  color: var(--app-text) !important;
+}
+body[data-page="drawing"] .empty-state .paper-icon {
+  color: var(--app-accent-strong) !important;
+  border-color: var(--app-border-strong) !important;
+}
