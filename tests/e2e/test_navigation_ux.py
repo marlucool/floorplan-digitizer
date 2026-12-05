@@ -1073,7 +1073,7 @@ def test_empty_canvas_prompts_have_accessible_theme_contrast() -> None:
                             if (!text || !surface) return {missing: true};
                             const foreground = getComputedStyle(text).color;
                             const background = getComputedStyle(surface).backgroundColor;
-                            const channels = value => value.match(/[\\d.]+/g).slice(0, 3).map(Number);
+                            const channels = value => value.slice(value.indexOf('(') + 1, value.lastIndexOf(')')).split(',').map(part => Number(part.trim())).slice(0, 3);
                             const luminance = value => {
                                 const [r, g, b] = channels(value).map(channel => {
                                     const s = channel / 255;
