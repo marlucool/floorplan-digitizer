@@ -134,13 +134,17 @@ def test_ocr_runner_accepts_exported_model_directory(tmp_path, monkeypatch) -> N
                          "text_style": "handwritten", "verified": "true"})
     dataset = tmp_path / "dataset"
     import_crop_csv(annotations, dataset)
-    model_dir = tmp_path / "trained-model"
-    model_dir.mkdir()
+    model_dir = tmp_path / "training_runs" / "012345abcdef" / "inference"
+    model_dir.mkdir(parents=True)
     (model_dir / "inference.pdiparams").write_bytes(b"weights")
+    (model_dir.parent / "job.json").write_text(
+        json.dumps({"model_variant": "server"}), encoding="utf-8"
+    )
     selected: dict[str, str] = {}
 
     class FakeTextRecognition(FakeRecognizer):
-        def __init__(self, *, model_dir: str, device: str) -> None:
+        def __init__(self, *, model_name: str, model_dir: str, device: str) -> None:
+            selected["model_name"] = model_name
             selected["model_dir"] = model_dir
             selected["device"] = device
             super().__init__()
@@ -166,9 +170,14 @@ def test_ocr_runner_accepts_exported_model_directory(tmp_path, monkeypatch) -> N
 
     assert result == 0
     assert imported[:2] == ["torch", "paddleocr"]
-    assert selected == {"model_dir": str(model_dir.resolve()), "device": "cpu"}
+    assert selected == {
+        "model_name": "PP-OCRv5_server_rec",
+        "model_dir": str(model_dir.resolve()),
+        "device": "cpu",
+    }
     output = json.loads(output_path.read_text(encoding="utf-8"))
     assert output["model"] == str(model_dir.resolve())
+    assert output["model_name"] == "PP-OCRv5_server_rec"
     assert len(output["predictions"]) == 1
 
 
