@@ -363,8 +363,10 @@ def test_detection_review_stays_inside_the_drawing_workbench() -> None:
                 page.goto(url.rstrip("/") + "/drawing.html", wait_until="networkidle")
                 review = page.locator("#candidateReview")
                 canvas = page.locator("#canvasWrap")
-                expect(review).to_be_visible()
+                expect(review).to_be_hidden()
                 expect(canvas).to_be_visible()
+                page.locator("body").evaluate("(node) => node.dataset.planlineStage = 'analysed'")
+                expect(review).to_be_visible()
                 assert review.locator("xpath=..").get_attribute("class") == "drawing-panel"
                 assert canvas.evaluate("(node) => node.compareDocumentPosition(document.querySelector('#candidateReview')) & Node.DOCUMENT_POSITION_FOLLOWING")
                 sidebar = page.locator(".workspace > .sidebar")
@@ -485,6 +487,7 @@ def test_mobile_drawing_places_canvas_before_advanced_tools() -> None:
                 browser = playwright.chromium.launch()
                 page = browser.new_page(viewport={"width": 390, "height": 844})
                 page.goto(url.rstrip("/") + "/drawing.html", wait_until="networkidle")
+                page.locator("body").evaluate("(node) => node.dataset.planlineStage = 'analysed'")
                 positions = page.evaluate("""() => {
                     const top = selector => {
                         const node = document.querySelector(selector);
