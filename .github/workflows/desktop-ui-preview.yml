@@ -190,7 +190,7 @@ jobs:
     steps:
       - name: Deploy main site and all active PR previews
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
   update-pr-preview-comment:
     if: >-
