@@ -21,7 +21,7 @@ def test_windows_installer_provisions_a_verified_paddleocr_runtime() -> None:
     assert 'new[] { "-m", "pip", "check" }' in installer
     assert "paddle.utils.run_check()" in installer
     assert "PADDLE_OCR_READY=" in installer
-    assert "paddleocr==3.3.1" in requirements
+    assert "paddleocr==3.7.0" in requirements
 
 
 def test_installer_reports_the_separate_ocr_accelerator() -> None:
