@@ -1,0 +1,39 @@
+# OSV-Scanner: scheduled full scans plus PR checks for newly introduced vulnerabilities.
+# Keep this workflow enabled on main and on the base branch used by PR #89.
+name: OSV-Scanner
+
+on:
+  pull_request:
+    branches: ["main", "ui/planline-visual-rethink"]
+  merge_group:
+    branches: ["main", "ui/planline-visual-rethink"]
+  schedule:
+    - cron: "35 20 * * 3"
+  push:
+    branches: ["main", "ui/planline-visual-rethink"]
+
+permissions:
+  actions: read
+  contents: read
+  security-events: write
+
+jobs:
+  scan-scheduled:
+    if: ${{ github.event_name == 'push' || github.event_name == 'schedule' }}
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+    with:
+      scan-args: |-
+        --recursive
+        --data-source native
+        --x-exclude=g:**/docs/archive/**
+        ./
+
+  scan-pr:
+    if: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+    with:
+      scan-args: |-
+        --recursive
+        --data-source native
+        --x-exclude=g:**/docs/archive/**
+        ./
