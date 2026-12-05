@@ -7379,12 +7379,16 @@ body[data-page] .top-links .theme-toggle svg {
    Keep the action itself, not a second bordered card around that button. */
 body[data-page="drawing"] .project-controls {
   display: block;
+  width: 100%;
+  min-width: 0;
+  align-self: stretch;
   margin: 10px 0;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+  box-sizing: border-box;
 }
 body[data-page="drawing"] .project-controls .toolbar-button {
   display: inline-flex;
