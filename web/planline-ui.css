@@ -7301,6 +7301,13 @@ body[data-page] .top-links .theme-toggle svg {
   flex: none;
 }
 @media (max-width: 1120px) {
+  body[data-page] .topbar {
+    flex-wrap: wrap;
+    align-content: center;
+    row-gap: 8px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
   body[data-page] .top-links {
     order: 3;
     width: 100%;
