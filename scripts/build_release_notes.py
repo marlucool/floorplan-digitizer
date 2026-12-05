@@ -52,6 +52,7 @@ def extract_release_notes(changelog: str, tag: str) -> str:
     paragraphs: list[str] = []
     current: list[str] = []
     fenced = False
+    list_indent: int | None = None
 
     def flush() -> None:
         if current:
@@ -62,14 +63,28 @@ def extract_release_notes(changelog: str, tag: str) -> str:
 
     for line in section:
         stripped = line.strip()
+        indent = len(line) - len(line.lstrip())
         if stripped.startswith("```") or stripped.startswith("~~~"):
             flush()
             fenced = not fenced
             continue
-        if fenced or not stripped:
+        if fenced:
             flush()
             continue
-        if stripped.startswith("#") or re.match(r"^(?:[-*+]\s|\d+[.)]\s)", stripped):
+        if not stripped:
+            flush()
+            continue
+        if re.match(r"^(?:[-*+]\s|\d+[.)]\s)", stripped):
+            flush()
+            list_indent = indent
+            continue
+        if list_indent is not None:
+            if indent > list_indent:
+                # Wrapped and nested list content is still part of the list,
+                # not explanatory release-note prose.
+                continue
+            list_indent = None
+        if stripped.startswith("#"):
             flush()
             continue
         current.append(stripped)
