@@ -6321,3 +6321,236 @@ body.documentation-page .documentation-file:hover {
     padding: 20px 17px;
   }
 }
+
+
+/* -------------------------------------------------------------------------
+   Product finish: restrained glass, stronger hierarchy and task-aware layout.
+   The effect is progressive-enhancement only; solid surfaces remain the fallback.
+   ------------------------------------------------------------------------- */
+:root {
+  --app-radius: 14px;
+  --app-shadow: 0 18px 48px rgb(0 0 0 / .22);
+  --glass-bg: rgb(24 35 44 / .82);
+  --glass-border: rgb(190 211 218 / .13);
+  --glass-highlight: rgb(255 255 255 / .055);
+}
+html[data-theme="light"] {
+  --glass-bg: rgb(255 255 255 / .86);
+  --glass-border: rgb(44 62 56 / .12);
+  --glass-highlight: rgb(255 255 255 / .7);
+}
+body {
+  background:
+    radial-gradient(ellipse at 12% -18%, rgb(102 200 187 / .075), transparent 38rem),
+    radial-gradient(ellipse at 92% 0%, rgb(239 173 120 / .055), transparent 34rem),
+    var(--app-bg);
+  font-family: var(--font-body);
+}
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  min-height: 68px;
+  height: auto;
+  padding: 0 var(--shell-gutter);
+  background: var(--glass-bg);
+  border-bottom: 1px solid var(--glass-border);
+  box-shadow: 0 8px 26px rgb(0 0 0 / .08);
+  -webkit-backdrop-filter: blur(18px) saturate(1.18);
+  backdrop-filter: blur(18px) saturate(1.18);
+}
+.brand { letter-spacing: -.055em; }
+.top-links { gap: clamp(8px, 1.2vw, 18px); }
+.repo-link {
+  border-radius: 9px;
+  padding: 9px 11px;
+  transition: color .16s ease, background .16s ease;
+}
+.repo-link:hover,
+.repo-link.active {
+  color: var(--app-text);
+  background: var(--app-accent-soft);
+}
+.toolbar-button,
+.primary-button,
+.dropzone,
+.file-card,
+.workflow-step,
+.notice,
+.summary-card,
+.detection-row,
+.chain-checker,
+.advanced-workflow-tools,
+.calibration-panel,
+.geometry-panel,
+.text-review,
+.dataset-capture-details,
+.documentation-article,
+.documentation-outline details,
+.recent-project-row,
+.dashboard-health {
+  border-radius: var(--app-radius);
+}
+.toolbar-button {
+  border-color: var(--app-border);
+  background: var(--app-panel);
+  color: var(--app-text);
+  transition: border-color .16s ease, background .16s ease, transform .16s ease;
+}
+.toolbar-button:hover:not(:disabled) {
+  border-color: var(--app-border-strong);
+  background: var(--app-panel-raised);
+}
+.toolbar-button:active:not(:disabled) { transform: translateY(1px); }
+.primary-button {
+  border-radius: 11px;
+  background: linear-gradient(135deg, var(--app-accent-strong), var(--app-accent));
+  color: #1c2427;
+  box-shadow: 0 5px 16px rgb(0 0 0 / .12);
+}
+.dropzone {
+  border-color: color-mix(in srgb, var(--app-accent) 48%, var(--app-border));
+  background: color-mix(in srgb, var(--app-panel-soft) 78%, transparent);
+  transition: border-color .18s ease, background .18s ease, transform .18s ease;
+}
+.dropzone:hover,
+.dropzone.dragover {
+  border-color: var(--app-accent-strong);
+  background: var(--app-accent-soft);
+}
+.workflow-guide {
+  margin: 0 0 18px;
+}
+.workflow-steps {
+  gap: 8px;
+}
+.workflow-step {
+  min-height: 52px;
+  border: 1px solid var(--app-border);
+  background: color-mix(in srgb, var(--app-panel) 82%, transparent);
+  transition: border-color .18s ease, background .18s ease;
+}
+.workflow-step.is-active {
+  border-color: color-mix(in srgb, var(--app-accent) 62%, var(--app-border));
+  background: var(--app-accent-soft);
+}
+.workspace {
+  border-color: var(--app-border);
+  border-radius: 18px;
+  background: var(--app-panel);
+  box-shadow: var(--app-shadow);
+  overflow: clip;
+}
+.sidebar {
+  background: color-mix(in srgb, var(--app-panel) 92%, var(--app-bg));
+}
+.drawing-toolbar {
+  min-height: 66px;
+  background: color-mix(in srgb, var(--app-panel) 88%, transparent);
+}
+.canvas-wrap {
+  background-color: var(--canvas);
+  border-radius: 0;
+}
+.results {
+  scroll-margin-top: 88px;
+}
+.results-head h2 { letter-spacing: -.035em; }
+.notice,
+.summary-card,
+.detection-row,
+.selected-detection,
+.chain-result {
+  background: var(--app-panel);
+  border-color: var(--app-border);
+}
+.detection-row:hover,
+.detection-row.selected {
+  background: var(--app-accent-soft);
+}
+.detection-row.selected { box-shadow: inset 3px 0 var(--app-accent-strong); }
+:where(button, a, input, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--app-teal);
+  outline-offset: 3px;
+}
+body[data-planline-stage="upload"] .review-toolbar,
+body[data-planline-stage="upload"] #summary,
+body[data-planline-stage="upload"] #detectionList,
+body[data-planline-stage="upload"] #selectedDetection {
+  display: none;
+}
+body[data-planline-stage="selected"] .privacy-note,
+body[data-planline-stage="selected"] .pipeline-details,
+body[data-planline-stage="analysed"] .privacy-note,
+body[data-planline-stage="analysed"] .pipeline-details {
+  display: none;
+}
+body[data-planline-stage="selected"] .workspace {
+  grid-template-columns: minmax(220px, 260px) minmax(0, 1fr);
+}
+body[data-planline-stage="analysed"] .workspace {
+  grid-template-columns: minmax(205px, 235px) minmax(0, 1fr);
+}
+body[data-planline-stage="analysed"] .results {
+  padding-top: 30px;
+}
+body[data-planline-stage="analysed"] .review-toolbar {
+  display: flex;
+}
+body[data-planline-stage="analysed"] .results-head {
+  align-items: center;
+}
+@media (max-width: 900px) {
+  .topbar { gap: 14px; }
+  .top-links { gap: 4px; }
+  .repo-link { padding-inline: 8px; }
+}
+@media (max-width: 760px) {
+  .topbar {
+    min-height: 62px;
+    padding: 0 16px;
+  }
+  .workspace,
+  body[data-planline-stage="selected"] .workspace,
+  body[data-planline-stage="analysed"] .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    border-radius: 15px;
+  }
+  .sidebar {
+    padding: 16px;
+    border-bottom: 1px solid var(--app-border);
+  }
+  .drawing-toolbar {
+    height: auto;
+    min-height: 58px;
+    padding: 10px 13px;
+    flex-wrap: wrap;
+  }
+  .toolbar-actions { flex-wrap: wrap; justify-content: flex-end; }
+  .workflow-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workflow-step { min-width: 0; }
+  .results { padding-top: 22px; }
+}
+@media (max-width: 480px) {
+  .workflow-steps { gap: 6px; }
+  .workflow-step { padding: 8px; }
+  .workflow-step-copy strong { font-size: 11px; }
+  .drawing-toolbar > div:first-child { min-width: 0; }
+  .toolbar-actions { width: 100%; justify-content: space-between; }
+  .review-toolbar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+  }
+  .review-toolbar > * { min-width: 0; }
+  .review-toolbar .review-hint { grid-column: 1 / -1; margin: 0; }
+  .review-toolbar #exportReview { grid-column: 1 / -1; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
