@@ -1457,7 +1457,7 @@ textarea:focus-visible,summary:focus-visible {
   box-shadow:none;transition:background-color .14s,border-color .14s;
 }
 .primary-button:hover:not(:disabled) { background:#426e49;border-color:#426e49; }
-.theme-toggle { border-radius:5px !important; }
+.theme-toggle { border-radius:50% !important; }
 .topbar {
   position:sticky;top:0;z-index:50;width:100%;min-height:64px;height:auto;
   margin:0;padding:0 max(4vw,20px);gap:26px;
@@ -1733,15 +1733,8 @@ textarea:focus-visible,summary:focus-visible {
 /* Override legacy theme-specific surfaces with the current drafting tokens. */
 body::before { content:none !important;display:none !important;background:none !important; }
 html[data-theme="dark"] body::before,html[data-theme="light"] body::before { display:none !important; }
-html[data-theme="dark"] .topbar,html[data-theme="light"] .topbar {
-  background:var(--app-panel) !important;border-color:var(--app-border) !important;
-  border-radius:0 !important;box-shadow:none !important;backdrop-filter:none !important;
-}
-html[data-theme="dark"] .top-links .repo-link.active,
-html[data-theme="light"] .top-links .repo-link.active {
-  background:transparent !important;border-color:transparent !important;
-  color:var(--app-accent) !important;
-}
+/* Removed: the final Liquid Glass shell rules own this surface. */
+/* Removed: the final Liquid Glass shell rules own this surface. */
 html[data-theme="dark"] .canvas-wrap,html[data-theme="light"] .canvas-wrap {
   background-color:var(--canvas) !important;
   background-image:linear-gradient(var(--app-grid-line) 1px,transparent 1px),linear-gradient(90deg,var(--app-grid-line) 1px,transparent 1px) !important;
@@ -1779,9 +1772,7 @@ html[data-theme="dark"] .dropzone,html[data-theme="light"] .dropzone {
 html[data-theme="dark"] .studio-upload,html[data-theme="light"] .studio-upload {
   background:var(--app-panel-soft) !important;border-color:var(--app-border-strong) !important;
 }
-html[data-theme="dark"] .top-links,html[data-theme="light"] .top-links {
-  backdrop-filter:none !important;-webkit-backdrop-filter:none !important;box-shadow:none !important;
-}
+/* Removed: the final Liquid Glass shell rules own this surface. */
 
 
 /* -------------------------------------------------------------------------
