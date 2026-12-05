@@ -482,7 +482,7 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
                         assert docs_metrics["navToggleDisplay"] == "none", docs_metrics
                     else:
                         assert docs_metrics["outlinePosition"] == "static", docs_metrics
-                        assert docs_metrics["outline"]["top"] < docs_metrics["article"]["top"], docs_metrics
+                        assert docs_metrics["outline"]["top"] >= docs_metrics["article"]["bottom"] - 1, docs_metrics
                         assert docs_metrics["navDisplay"] == "none", docs_metrics
                         assert docs_metrics["navToggleDisplay"] == "grid", docs_metrics
                     assert docs_metrics["main"]["right"] <= docs_metrics["viewport"] + 1, docs_metrics
