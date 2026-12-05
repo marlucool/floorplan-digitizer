@@ -50,3 +50,6 @@ runtime/
 
 # Local source-derived OCR datasets; do not commit drawings or crops
 /datasets/
+
+# Argos visual-test screenshots (generated locally and in CI)
+/screenshots/
