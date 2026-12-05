@@ -481,6 +481,37 @@ def test_settings_remains_a_single_column_page_without_secondary_navigation() ->
                     assert len(geometry["cards"]) == 4
                     assert geometry["cards"] == sorted(geometry["cards"]), geometry
                     assert geometry["sticky"] == 0, geometry
+
+                    header_geometry = page.evaluate("""() => {
+                        const header = document.querySelector(".topbar").getBoundingClientRect();
+                        const brand = document.querySelector(".brand").getBoundingClientRect();
+                        const navigation = document.querySelector("#primaryNavigation").getBoundingClientRect();
+                        const main = document.querySelector("main.settings-main").getBoundingClientRect();
+                        return {
+                            header: {top: header.top, bottom: header.bottom, height: header.height},
+                            brand: {top: brand.top, bottom: brand.bottom},
+                            navigation: {top: navigation.top, bottom: navigation.bottom},
+                            mainTop: main.top
+                        };
+                    }""")
+                    assert header_geometry["mainTop"] >= header_geometry["header"]["bottom"] - 1, header_geometry
+                    if 760 < width <= 1120:
+                        assert header_geometry["header"]["height"] > 90, header_geometry
+                        assert header_geometry["navigation"]["top"] >= header_geometry["brand"]["bottom"] - 1, header_geometry
+                        assert header_geometry["navigation"]["bottom"] <= header_geometry["header"]["bottom"] + 1, header_geometry
+                        theme_geometry = page.locator(".theme-toggle").evaluate("""button => {
+                            const buttonBox = button.getBoundingClientRect();
+                            const navBox = document.querySelector("#primaryNavigation").getBoundingClientRect();
+                            return {
+                                button: {left: buttonBox.left, right: buttonBox.right, top: buttonBox.top, bottom: buttonBox.bottom, width: buttonBox.width, height: buttonBox.height},
+                                nav: {left: navBox.left, right: navBox.right, top: navBox.top, bottom: navBox.bottom}
+                            };
+                        }""")
+                        assert theme_geometry["button"]["left"] >= theme_geometry["nav"]["left"], theme_geometry
+                        assert theme_geometry["button"]["right"] <= theme_geometry["nav"]["right"], theme_geometry
+                        assert theme_geometry["button"]["top"] >= theme_geometry["nav"]["top"], theme_geometry
+                        assert theme_geometry["button"]["bottom"] <= theme_geometry["nav"]["bottom"], theme_geometry
+                        assert abs(theme_geometry["button"]["width"] - theme_geometry["button"]["height"]) <= 1, theme_geometry
                 browser.close()
         finally:
             server.terminate()
