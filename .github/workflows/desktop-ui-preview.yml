@@ -4,7 +4,8 @@ on:
   push:
     branches: [main]
   pull_request_target:
-    types: [opened, reopened, synchronize, labeled, unlabeled, closed]
+    # Push events rebuild PR previews; synchronize would run a duplicate privileged workflow.
+    types: [opened, reopened, labeled, unlabeled, closed]
   workflow_dispatch:
 
 # The build job only reads repository/PR data. Publishing and commenting use
