@@ -53,6 +53,20 @@ jobs:
       - name: Run browser UI tests
         # The dedicated quality-gates workflow installs axe-core and runs the accessibility test.
         run: python -m pytest -q tests/e2e --ignore=tests/e2e/test_accessibility.py
+      - name: Set up Node.js for the Argos CLI
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - name: Upload visual snapshots to Argos
+        if: success()
+        env:
+          ARGOS_TOKEN: ${{ secrets.ARGOS_TOKEN }}
+        run: |
+          if [[ -z "$ARGOS_TOKEN" ]]; then
+            echo "ARGOS_TOKEN is not configured; skipping the Argos upload."
+            exit 0
+          fi
+          npx --yes @argos-ci/cli@6.15.0 upload ./screenshots/argos
 
   dependency-audit:
     name: Audit runtime and development dependencies
