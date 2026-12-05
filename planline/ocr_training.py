@@ -52,10 +52,9 @@ def exported_recognition_model_name(model_dir: Path) -> str:
         except OSError:
             continue
         match = re.search(
-            r"(?m)^\\s*model_name\\s*:\\s*['\\\"]?([A-Za-z0-9_.-]+)",
+            r"""(?m)^\s*model_name\s*:\s*['"]?([A-Za-z0-9_.-]+)""",
             config_text,
-        )
-        if match:
+        )        if match:
             return match.group(1)
 
     raise ValueError(
