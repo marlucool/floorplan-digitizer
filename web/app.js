@@ -4844,7 +4844,7 @@ document.addEventListener("keydown", (event) => {
   const command = (event.ctrlKey || event.metaKey) && !event.altKey;
   const target = event.target;
   const active = document.activeElement;
-  const isTextEntry = (element) => Boolean(element && (
+  const isTextEntry = (element) => Boolean(element instanceof Element && (
     element.matches("input, textarea, select, [role='textbox'], [contenteditable='true']") ||
     element.isContentEditable ||
     element.closest("[contenteditable='true'], [role='textbox']")
