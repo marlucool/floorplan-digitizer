@@ -138,6 +138,7 @@ function resetWorkspace() {
   if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
   if (state.resizeObserver) state.resizeObserver.disconnect();
   if (state.resizeHandler) window.removeEventListener("resize", state.resizeHandler);
+  document.body.dataset.planlineStage = "upload";
   state.file = null; state.objectUrl = null; state.result = null; state.previewUrl = null;
   updateOcrControls();
   state.reconstruction = null;
@@ -234,6 +235,7 @@ function setFile(file) {
   $("#previewImage").onload = null;
   $("#previewImage").onerror = null;
   state.file = file;
+  document.body.dataset.planlineStage = "selected";
   state.reconstruction = null;
   $("#reconstructionStatus").textContent = "Analyse a drawing, verify horizontal and vertical dimensions, and confirm their wall pairs.";
   $("#reconstructionStatus").dataset.state = "";
@@ -2158,6 +2160,7 @@ window.addEventListener("pointercancel", endWallEndpointDrag, true);
 
 
 function renderResults(payload) {
+  document.body.dataset.planlineStage = "analysed";
   const detections = payload.detections || [];
   if (payload.source?.source_type === "pdf") {
     const pageNumber = Number(payload.source.page_index || 0) + 1;
