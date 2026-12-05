@@ -7349,14 +7349,16 @@ body[data-page] .top-links .theme-toggle svg {
   body[data-page] .topbar.menu-open .top-links .theme-toggle,
   body.documentation-page .topbar.menu-open .top-links .theme-toggle,
   body.architecture-page .topbar.menu-open .top-links .theme-toggle {
-    flex: 0 0 38px;
-    width: 38px;
-    min-width: 38px;
-    height: 38px;
-    min-height: 38px;
-    align-self: flex-start;
-    margin: 7px 0 0;
-    padding: 0;
+    /* Override the legacy full-width mobile toolbar rule. Keep the switch a
+       square icon button and align it with the right edge of the menu. */
+    flex: 0 0 40px !important;
+    width: 40px !important;
+    min-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    align-self: flex-end !important;
+    margin: 7px 2px 0 auto !important;
+    padding: 0 !important;
   }
 }
 
