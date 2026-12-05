@@ -168,7 +168,7 @@ jobs:
         run: python -m pytest -q tests/e2e/test_static_preview.py
 
       - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Upload complete Pages site
         uses: actions/upload-pages-artifact@v3
