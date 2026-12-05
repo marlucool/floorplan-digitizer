@@ -920,13 +920,21 @@ def test_theme_toggle_stays_inside_glass_navigation_at_all_viewports() -> None:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(headless=True)
                 page = browser.new_page()
-                for path in ("/index.html", "/drawing.html", "/ocr.html", "/settings.html", "/documentation/index.html"):
+                for path in (
+                    "/index.html",
+                    "/drawing.html",
+                    "/ocr.html",
+                    "/settings.html",
+                    "/documentation/index.html",
+                    "/architecture.html",
+                ):
                     for width in (1440, 1024, 768, 390, 320):
                         page.set_viewport_size({"width": width, "height": 844})
                         page.goto(f"{base_url}{path}?theme-layout={width}", wait_until="networkidle")
                         nav = page.locator("#primaryNavigation")
                         menu = page.locator(".nav-menu-toggle")
-                        if menu.is_visible():
+                        mobile_menu_open = menu.is_visible()
+                        if mobile_menu_open:
                             menu.click()
                             expect(nav).to_be_visible()
                         toggle = page.locator("#themeToggle")
@@ -940,7 +948,14 @@ def test_theme_toggle_stays_inside_glass_navigation_at_all_viewports() -> None:
                                 width: innerWidth,
                                 documentWidth: document.documentElement.scrollWidth,
                                 nav: {left: navRect.left, right: navRect.right, top: navRect.top, bottom: navRect.bottom},
-                                toggle: {left: toggleRect.left, right: toggleRect.right, top: toggleRect.top, bottom: toggleRect.bottom},
+                                toggle: {
+                                    left: toggleRect.left,
+                                    right: toggleRect.right,
+                                    top: toggleRect.top,
+                                    bottom: toggleRect.bottom,
+                                    width: toggleRect.width,
+                                    height: toggleRect.height
+                                },
                                 navClientWidth: nav.clientWidth,
                                 navScrollWidth: nav.scrollWidth
                             };
@@ -950,7 +965,141 @@ def test_theme_toggle_stays_inside_glass_navigation_at_all_viewports() -> None:
                         assert metrics["toggle"]["right"] <= metrics["nav"]["right"] + 1, (path, metrics)
                         assert metrics["toggle"]["top"] >= metrics["nav"]["top"] - 1, (path, metrics)
                         assert metrics["toggle"]["bottom"] <= metrics["nav"]["bottom"] + 1, (path, metrics)
+                        assert 36 <= metrics["toggle"]["width"] <= 42, (path, metrics)
+                        assert 36 <= metrics["toggle"]["height"] <= 42, (path, metrics)
+                        if mobile_menu_open:
+                            assert metrics["toggle"]["left"] >= metrics["nav"]["right"] - 52, (path, metrics)
                         assert metrics["navScrollWidth"] <= metrics["navClientWidth"] + 1, (path, metrics)
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+
+def test_open_project_action_aligns_with_analyse_without_nested_panel() -> None:
+    with TemporaryDirectory(prefix="planline-open-project-layout-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page()
+                for width in (1440, 390):
+                    page.set_viewport_size({"width": width, "height": 900})
+                    page.goto(f"{base_url}/drawing.html?project-action={width}", wait_until="networkidle")
+                    geometry = page.evaluate("""() => {
+                        const wrapper = document.querySelector('.project-controls');
+                        const open = document.querySelector('#openProject');
+                        const analyse = document.querySelector('#analyzeButton');
+                        const wrapperRect = wrapper.getBoundingClientRect();
+                        const openRect = open.getBoundingClientRect();
+                        const analyseRect = analyse.getBoundingClientRect();
+                        const style = getComputedStyle(wrapper);
+                        return {
+                            wrapper: {left: wrapperRect.left, right: wrapperRect.right},
+                            open: {left: openRect.left, right: openRect.right},
+                            analyse: {left: analyseRect.left, right: analyseRect.right},
+                            padding: style.padding,
+                            borderWidth: style.borderWidth,
+                            background: style.backgroundColor
+                        };
+                    }""")
+                    assert geometry["padding"] == "0px", geometry
+                    assert geometry["borderWidth"] == "0px", geometry
+                    assert geometry["background"] in ("rgba(0, 0, 0, 0)", "transparent"), geometry
+                    assert abs(geometry["open"]["left"] - geometry["wrapper"]["left"]) <= 1, geometry
+                    assert abs(geometry["open"]["right"] - geometry["wrapper"]["right"]) <= 1, geometry
+                    assert abs(geometry["open"]["left"] - geometry["analyse"]["left"]) <= 2, geometry
+                    assert abs(geometry["open"]["right"] - geometry["analyse"]["right"]) <= 2, geometry
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+
+def test_pipeline_status_uses_one_disclosure_icon_that_tracks_open_state() -> None:
+    with TemporaryDirectory(prefix="planline-pipeline-disclosure-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                page.goto(f"{base_url}/drawing.html?pipeline-disclosure=1", wait_until="networkidle")
+                details = page.locator(".pipeline-details")
+                summary = details.locator(":scope > summary")
+                expect(details).to_be_visible()
+                assert summary.locator(".disclosure-mark").count() == 0
+                collapsed_icon = summary.evaluate("(el) => getComputedStyle(el, '::after').content")
+                assert collapsed_icon == '"+"', collapsed_icon
+                summary.click()
+                expect(details).to_have_attribute("open", "")
+                expanded_icon = summary.evaluate("(el) => getComputedStyle(el, '::after').content")
+                assert expanded_icon == '"−"', expanded_icon
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+
+def test_empty_canvas_prompts_have_accessible_theme_contrast() -> None:
+    with TemporaryDirectory(prefix="planline-canvas-empty-contrast-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                checks = (
+                    ("/drawing.html", ".empty-state strong", ".canvas-wrap"),
+                    ("/ocr.html", ".crop-canvas-empty strong", ".crop-canvas-wrap"),
+                    ("/ocr.html", ".crop-canvas-empty span", ".crop-canvas-wrap"),
+                )
+                for theme in ("dark", "light"):
+                    for path, text_selector, surface_selector in checks:
+                        page = browser.new_page(viewport={"width": 1440, "height": 900})
+                        page.add_init_script(
+                            f"localStorage.setItem('planline-theme-v2', '{theme}')"
+                        )
+                        page.goto(
+                            f"{base_url}{path}?empty-contrast={theme}",
+                            wait_until="networkidle",
+                        )
+                        geometry = page.evaluate("""({textSelector, surfaceSelector}) => {
+                            const text = document.querySelector(textSelector);
+                            const surface = document.querySelector(surfaceSelector);
+                            if (!text || !surface) return {missing: true};
+                            const foreground = getComputedStyle(text).color;
+                            const background = getComputedStyle(surface).backgroundColor;
+                            const channels = value => value.slice(value.indexOf('(') + 1, value.lastIndexOf(')')).split(',').map(part => Number(part.trim())).slice(0, 3);
+                            const luminance = value => {
+                                const [r, g, b] = channels(value).map(channel => {
+                                    const s = channel / 255;
+                                    return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4;
+                                });
+                                return .2126 * r + .7152 * g + .0722 * b;
+                            };
+                            const l1 = luminance(foreground);
+                            const l2 = luminance(background);
+                            return {
+                                foreground,
+                                background,
+                                contrast: (Math.max(l1, l2) + .05) / (Math.min(l1, l2) + .05)
+                            };
+                        }""", {
+                            "textSelector": text_selector,
+                            "surfaceSelector": surface_selector,
+                        })
+                        assert not geometry.get("missing"), (theme, path, text_selector)
+                        assert geometry["contrast"] >= 4.5, (
+                            theme, path, text_selector, geometry
+                        )
+                        assert geometry["foreground"] != geometry["background"], (
+                            theme, path, text_selector, geometry
+                        )
+                        page.close()
                 browser.close()
         finally:
             server.shutdown()

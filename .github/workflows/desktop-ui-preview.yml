@@ -4,7 +4,8 @@ on:
   push:
     branches: [main, 'ui/**']
   pull_request_target:
-    # Branch pushes already rebuild previews; avoid duplicate synchronize runs.
+    # Trusted metadata events still run when a PR has merge conflicts.
+    # The build checks out main; privileged jobs below require same-repo heads.
     types: [opened, reopened, labeled, unlabeled, closed]
   workflow_dispatch:
 
@@ -212,7 +213,18 @@ jobs:
           path: _site
 
   deploy:
-    if: needs.build.result == 'success'
+    if: >-
+      needs.build.result == 'success' &&
+      (
+        github.event_name != 'pull_request_target' ||
+        (
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          (
+            github.base_ref == 'main' ||
+            startsWith(github.base_ref, 'ui/')
+          )
+        )
+      )
     needs: build
     permissions:
       pages: write
@@ -230,6 +242,11 @@ jobs:
   update-pr-preview-comment:
     if: >-
       github.event_name == 'pull_request_target' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (
+        github.base_ref == 'main' ||
+        startsWith(github.base_ref, 'ui/')
+      ) &&
       (
         contains(github.event.pull_request.labels.*.name, 'preview') ||
         (github.event.action == 'unlabeled' && github.event.label.name == 'preview')

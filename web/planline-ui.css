@@ -1308,8 +1308,8 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea {
   color:var(--ink);font-size:14px;font-weight:700;
 }
 .advanced-options>summary::-webkit-details-marker,.pipeline-details>summary::-webkit-details-marker { display:none; }
-.advanced-options>summary::after,.pipeline-details>summary .disclosure-mark { content:"+";font-size:18px;color:var(--app-accent); }
-.advanced-options[open]>summary::after,.pipeline-details[open]>summary .disclosure-mark { content:"−"; }
+.advanced-options>summary::after { content:"+";font-size:18px;color:var(--app-accent); }
+.advanced-options[open]>summary::after { content:"−"; }
 .advanced-options>summary span { margin-left:auto;font-size:11px;font-weight:500;color:var(--muted);text-align:right; }
 .advanced-options[open] { padding:0 10px 10px; }
 .advanced-options[open]>summary { margin:0 -10px 8px;border-bottom:1px solid var(--app-border); }
@@ -7322,4 +7322,110 @@ body[data-page] .top-links .theme-toggle svg {
     margin-left: auto;
     margin-right: 2px;
   }
+}
+
+
+/* Mobile navigation sizing guard.
+   The tablet rule above gives .top-links a 100% flex basis. On phones the
+   menu is an absolutely positioned dropdown, so that flex basis must not
+   combine with its left/right insets. Keep the dropdown inside the viewport
+   and prevent the theme control from being squeezed outside its glass rail. */
+@media (max-width: 760px) {
+  body[data-page] .topbar.menu-open .top-links,
+  body.documentation-page .topbar.menu-open .top-links,
+  body.architecture-page .topbar.menu-open .top-links {
+    box-sizing: border-box;
+    order: initial;
+    flex: none;
+    width: auto;
+    min-width: 0;
+    max-width: calc(100vw - 20px);
+    left: 10px;
+    right: 10px;
+    margin: 0;
+    overflow-x: hidden;
+  }
+
+  body[data-page] .topbar.menu-open .top-links .theme-toggle,
+  body.documentation-page .topbar.menu-open .top-links .theme-toggle,
+  body.architecture-page .topbar.menu-open .top-links .theme-toggle {
+    /* Override the legacy full-width mobile toolbar rule. Keep the switch a
+       square icon button and align it with the right edge of the menu. */
+    flex: 0 0 40px !important;
+    width: 40px !important;
+    min-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    align-self: flex-end !important;
+    margin: 7px 2px 0 auto !important;
+    padding: 0 !important;
+  }
+}
+
+@media (min-width: 761px) {
+  body[data-page] .top-links .theme-toggle {
+    flex: 0 0 38px;
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+    min-height: 38px;
+    margin: 0 2px 0 4px;
+    padding: 0;
+  }
+}
+
+
+/* The project-controls wrapper contains only the Open project action.
+   Keep the action itself, not a second bordered card around that button. */
+body[data-page="drawing"] .project-controls {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  align-self: stretch;
+  margin: 10px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  box-sizing: border-box;
+}
+body[data-page="drawing"] .project-controls .toolbar-button {
+  display: inline-flex;
+  width: 100%;
+}
+
+
+/* On the mobile stacked workflow, match the Open project action's outer
+   width and side insets to Analyse drawing. */
+@media (max-width: 760px) {
+  body[data-page="drawing"] .sidebar > .project-controls {
+    width: calc(100% - 26px);
+    margin: 0 13px 9px;
+    align-self: stretch;
+  }
+}
+
+
+/* Keep the empty-canvas prompt readable on both dark and light canvas grids.
+   The older fixed blue-gray text colours disappear against the dark canvas. */
+body[data-page="drawing"] .empty-state {
+  color: var(--app-muted) !important;
+}
+body[data-page="drawing"] .empty-state strong {
+  color: var(--app-text) !important;
+}
+body[data-page="drawing"] .empty-state .paper-icon {
+  color: var(--app-accent-strong) !important;
+  border-color: var(--app-border-strong) !important;
+}
+/* The OCR editor uses the same dark/light canvas surface as Drawing. */
+body[data-page="ocr"] .crop-canvas-empty {
+  color: var(--app-muted) !important;
+}
+body[data-page="ocr"] .crop-canvas-empty strong {
+  color: var(--app-text) !important;
+}
+body[data-page="ocr"] .crop-canvas-empty span {
+  color: var(--app-muted) !important;
 }
