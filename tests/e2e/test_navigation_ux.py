@@ -1064,7 +1064,7 @@ def test_drawing_empty_canvas_message_has_accessible_theme_contrast() -> None:
                     geometry = page.locator(".empty-state strong").evaluate("""node => {
                         const foreground = getComputedStyle(node).color;
                         const background = getComputedStyle(document.querySelector('.canvas-wrap')).backgroundColor;
-                        const channels = value => value.match(/[\\d.]+/g).slice(0, 3).map(Number);
+                        const channels = value => value.match(/[\d.]+/g).slice(0, 3).map(Number);
                         const luminance = value => {
                             const [r, g, b] = channels(value).map(channel => {
                                 const s = channel / 255;
