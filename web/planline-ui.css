@@ -7151,6 +7151,7 @@ body[data-page] .topbar {
     radial-gradient(ellipse at 12% 0%, rgb(255 255 255 / .10), transparent 48%),
     linear-gradient(110deg, rgb(255 255 255 / .045), transparent 42%, rgb(102 200 187 / .045)),
     color-mix(in srgb, var(--glass-bg) 82%, transparent);
+  background-color: var(--glass-bg);
   border-bottom: 1px solid var(--glass-border);
   box-shadow: 0 8px 30px rgb(0 0 0 / .12), inset 0 1px 0 var(--glass-highlight);
   -webkit-backdrop-filter: blur(28px) saturate(1.5);
@@ -7207,7 +7208,6 @@ body[data-page] .top-links .theme-toggle {
 body[data-page] .workspace,
 body[data-page] .studio-card,
 body[data-page] .settings-card,
-body[data-page] .dashboard-recents,
 body[data-page] .dashboard-health,
 body[data-page] .dashboard-info,
 body[data-page] .documentation-article,
@@ -7228,6 +7228,16 @@ body[data-page] .sidebar {
     radial-gradient(ellipse at 12% 0%, rgb(255 255 255 / .08), transparent 52%),
     color-mix(in srgb, var(--glass-panel) 92%, var(--app-bg));
   border-color: var(--glass-border);
+}
+body[data-page] .recent-project-row,
+body[data-page="dashboard"] .recent-projects-empty {
+  background:
+    radial-gradient(ellipse at 12% 0%, rgb(255 255 255 / .075), transparent 48%),
+    var(--glass-reflection),
+    linear-gradient(155deg, color-mix(in srgb, var(--glass-panel-raised) 84%, transparent), var(--glass-panel));
+  background-color: var(--glass-panel);
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-depth), var(--glass-inset);
 }
 @media (max-width: 760px) {
   body[data-page] .top-links {
