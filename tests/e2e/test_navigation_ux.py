@@ -855,6 +855,7 @@ def test_individual_detection_box_controls_change_only_the_visual_overlay() -> N
             page.goto(f"{base_url}/index.html", wait_until="domcontentloaded")
             page.wait_for_function("typeof renderDetectionRows === 'function'")
             page.evaluate("""() => {
+                document.body.dataset.planlineStage = "analysed";
                 const detection = {
                     id: "wall-test-1",
                     class_name: "wall",
