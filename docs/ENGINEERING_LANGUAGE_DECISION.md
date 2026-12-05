@@ -45,7 +45,8 @@ Rust remains a strong option for a future, isolated CPU-bound component if profi
 - [x] Record the language decision and the reasons against a wholesale Rust rewrite.
 - [ ] Split the drawing-workspace JavaScript into cohesive modules before attempting a broad TypeScript conversion.
 - [ ] Define explicit request/response types for the drawing, OCR Studio, project and export APIs.
-- [ ] Add a pinned TypeScript compiler and a CI type-check step; keep the static GitHub Pages preview and desktop packaging outputs reproducible.
+- [x] Add a pinned TypeScript compiler and a CI type-check step; keep the static GitHub Pages preview and desktop packaging outputs reproducible.
+- [x] Migrate the shared theme/navigation controller to TypeScript first; keep its generated `theme.js` as the runtime asset consumed by the desktop app and static preview.
 - [ ] Convert new/refactored UI modules to TypeScript incrementally, with browser regression coverage for each migrated module.
 - [ ] Profile representative scans and real model workloads before considering Rust/native acceleration.
 
