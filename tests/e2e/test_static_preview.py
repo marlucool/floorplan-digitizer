@@ -18,7 +18,7 @@ def _capture_argos(page, name: str) -> None:
     """Save deterministic UI snapshots for the Argos CLI upload."""
     screenshot_dir = Path(__file__).resolve().parents[2] / "screenshots" / "argos"
     screenshot_dir.mkdir(parents=True, exist_ok=True)
-    page.evaluate("() => document.fonts.ready")
+    page.evaluate("() => document.fonts.ready.then(() => true)")
     page.screenshot(
         path=str(screenshot_dir / f"{name}.png"),
         full_page=True,
