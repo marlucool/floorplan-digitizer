@@ -30,12 +30,12 @@
   <main id="mainContent">
 <section id="ocrStudio" class="ocr-studio hidden" aria-label="OCR dataset and model training studio">
       <div class="studio-hero">
-        <div><p class="eyebrow">OPTIONAL TOOL</p><h1>OCR Studio</h1></div>
+        <div><p class="eyebrow">OPTIONAL TOOL</p><h1>OCR Studio</h1><p class="studio-hero-description">Build a verified collection of handwritten dimension crops. This is for improving or evaluating OCR; you do not need to train a model to use the Drawing workspace.</p></div>
       </div>
       <nav class="studio-workflow" aria-label="OCR Studio workflow">
-        <a href="#datasetSetup"><span>01</span><strong>Dataset</strong><small></small></a>
-        <a href="#cropAnnotation"><span>02</span><strong>Label crops</strong><small></small></a>
-        <a href="#modelTraining"><span>03</span><strong>Training</strong><small></small></a>
+        <a href="#datasetSetup"><span>01</span><strong>Dataset</strong><small>Create or choose where verified examples are stored.</small></a>
+        <a href="#cropAnnotation"><span>02</span><strong>Label crops</strong><small>Select a dimension and enter its exact text.</small></a>
+        <a href="#modelTraining"><span>03</span><strong>Training</strong><small>Optional: audit, split, fine-tune and benchmark.</small></a>
       </nav>
 
       <div class="studio-workspace">
@@ -70,7 +70,7 @@
 
           <section class="studio-card annotation-card" id="cropAnnotation">
             <div class="studio-card-heading"><span>01 / ANNOTATE</span><span id="queueStatus">NO IMAGE</span></div>
-            <label class="studio-upload" for="cropFiles"><span class="upload-icon">＋</span><strong>Add plan or crop images</strong><small>PNG, JPG or WEBP images.</small><input id="cropFiles" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" multiple></label>
+            <label class="studio-upload" for="cropFiles"><span class="upload-icon">＋</span><strong>Add floor-plan scans or dimension crops</strong><small>PNG, JPG or WEBP. Select one dimension at a time.</small><input id="cropFiles" type="file" accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp" multiple></label>
             <div class="studio-form-fields">
               <label>Drawing / source ID <input id="sourceId" type="text" maxlength="128" value="plan-01" placeholder="plan-01"></label>
               <label>Handwriting author ID <input id="writerId" type="text" maxlength="128" placeholder="Optional · e.g. writer-a"></label>
