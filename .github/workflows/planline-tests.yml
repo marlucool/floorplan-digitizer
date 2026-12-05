@@ -40,7 +40,7 @@ jobs:
           node --check web/theme.js
       - name: Type-check the TypeScript theme source and verify generated JavaScript
         run: |
-          npx --yes --package=typescript@5.9.3 tsc --target ES2022 --lib ES2022,DOM --strict --skipLibCheck --module none --outDir "$RUNNER_TEMP/planline-ts" web/theme.ts
+          npx --yes --package=typescript@5.9.3 tsc --project tsconfig.json --outDir "$RUNNER_TEMP/planline-ts"
           diff -u web/theme.js "$RUNNER_TEMP/planline-ts/theme.js"
 
   browser-ui:
