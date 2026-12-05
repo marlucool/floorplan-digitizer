@@ -766,7 +766,7 @@ def test_drawing_workspace_progressively_reveals_controls_and_adapts_layout() ->
                         toolbar: getComputedStyle(document.querySelector('.review-toolbar')).display
                     })""")
                     assert metrics["document"] <= metrics["viewport"], metrics
-                    assert metrics["toolbar"] !== "none", metrics
+                    assert metrics["toolbar"] != "none", metrics
                 browser.close()
         finally:
             server.shutdown()
