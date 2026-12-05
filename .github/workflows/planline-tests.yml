@@ -37,6 +37,11 @@ jobs:
           node --check web/ocr-studio.js
           node --check web/settings.js
           node --check web/dashboard.js
+          node --check web/theme.js
+      - name: Type-check the TypeScript theme source and verify generated JavaScript
+        run: |
+          npx --yes --package=typescript@5.9.3 tsc --target ES2022 --lib ES2022,DOM --strict --skipLibCheck --module none --outDir "$RUNNER_TEMP/planline-ts" web/theme.ts
+          diff -u web/theme.js "$RUNNER_TEMP/planline-ts/theme.js"
 
   browser-ui:
     runs-on: ubuntu-latest
