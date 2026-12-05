@@ -2170,6 +2170,7 @@ window.addEventListener("pointercancel", endWallEndpointDrag, true);
 
 function renderResults(payload) {
   document.body.dataset.planlineStage = "analysed";
+  state.detectionOverrides = {};
   const detections = payload.detections || [];
   if (payload.source?.source_type === "pdf") {
     const pageNumber = Number(payload.source.page_index || 0) + 1;
