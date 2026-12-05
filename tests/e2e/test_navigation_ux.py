@@ -1042,3 +1042,47 @@ def test_pipeline_status_uses_one_disclosure_icon_that_tracks_open_state() -> No
         finally:
             server.shutdown()
             server.server_close()
+
+
+
+def test_drawing_empty_canvas_message_has_accessible_theme_contrast() -> None:
+    with TemporaryDirectory(prefix="planline-canvas-empty-contrast-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                for theme in ("dark", "light"):
+                    page = browser.new_page(viewport={"width": 1440, "height": 900})
+                    page.add_init_script(
+                        f"localStorage.setItem('planline-theme-v2', '{theme}')"
+                    )
+                    page.goto(
+                        f"{base_url}/drawing.html?empty-contrast={theme}",
+                        wait_until="networkidle",
+                    )
+                    geometry = page.locator(".empty-state strong").evaluate("""node => {
+                        const foreground = getComputedStyle(node).color;
+                        const background = getComputedStyle(document.querySelector('.canvas-wrap')).backgroundColor;
+                        const channels = value => value.match(/[\\d.]+/g).slice(0, 3).map(Number);
+                        const luminance = value => {
+                            const [r, g, b] = channels(value).map(channel => {
+                                const s = channel / 255;
+                                return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4;
+                            });
+                            return .2126 * r + .7152 * g + .0722 * b;
+                        };
+                        const l1 = luminance(foreground);
+                        const l2 = luminance(background);
+                        return {
+                            foreground,
+                            background,
+                            contrast: (Math.max(l1, l2) + .05) / (Math.min(l1, l2) + .05)
+                        };
+                    }""")
+                    assert geometry["contrast"] >= 4.5, (theme, geometry)
+                    assert geometry["foreground"] != geometry["background"], (theme, geometry)
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
