@@ -7373,3 +7373,20 @@ body[data-page] .top-links .theme-toggle svg {
     padding: 0;
   }
 }
+
+
+/* The project-controls wrapper contains only the Open project action.
+   Keep the action itself, not a second bordered card around that button. */
+body[data-page="drawing"] .project-controls {
+  display: block;
+  margin: 10px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+body[data-page="drawing"] .project-controls .toolbar-button {
+  display: inline-flex;
+  width: 100%;
+}
