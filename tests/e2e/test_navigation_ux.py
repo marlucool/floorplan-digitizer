@@ -809,8 +809,10 @@ def test_selected_detection_can_be_hidden_and_emphasised_individually() -> None:
                 "buffer": b"fake-image-upload",
             })
             expect(page.locator("#analyzeButton")).to_be_enabled()
+            expect(page.locator("#candidateReview")).to_be_hidden()
             page.locator("#analyzeButton").click()
             expect(page.locator(".detection-row")).to_have_count(1)
+            expect(page.locator("#candidateReview")).to_be_visible()
             page.locator(".detection-row").click()
             expect(page.locator("#selectedDetection")).to_be_visible()
             expect(page.locator("#selectedBoxVisible")).to_be_checked()
