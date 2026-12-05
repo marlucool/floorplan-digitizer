@@ -173,7 +173,7 @@ jobs:
       - name: Verify hidden files before publishing the Pages artifact
         shell: bash
         run: |
-          unexpected="$(find _site -mindepth 1 -name '.*' ! -type f -name '.nojekyll' -print -quit)"
+          unexpected="$(find _site -mindepth 1 -name '.*' ! \( -type f -name '.nojekyll' \) -print -quit)"
           if [[ -n "$unexpected" ]]; then
             echo "Refusing to publish unexpected hidden path: $unexpected" >&2
             exit 1
