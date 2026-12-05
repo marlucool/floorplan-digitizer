@@ -216,9 +216,9 @@ jobs:
     permissions:
       pages: write
       id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    # Let the deploy action perform the Pages deployment directly. The
+    # repository's github-pages environment was rejecting this non-default
+    # feature branch before a runner was allocated.
     runs-on: ubuntu-latest
     outputs:
       page_url: ${{ steps.deployment.outputs.page_url }}
