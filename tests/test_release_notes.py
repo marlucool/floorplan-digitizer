@@ -56,9 +56,9 @@ def test_bullet_only_notes_are_rejected() -> None:
  
 def test_emphasis_at_the_start_of_prose_is_preserved() -> None:
     changelog = (
-        "# Changelog\\n\\n## [0.1.6]\\n\\n"
-        "**Projects** now has a clearer dashboard and a simpler way to resume local drawings.\\n\\n"
-        "*Drawing* keeps the source plan visible while people review candidate dimensions and geometry.\\n"
+        "# Changelog\n\n## [0.1.6]\n\n"
+        "**Projects** now has a clearer dashboard and a simpler way to resume local drawings.\n\n"
+        "*Drawing* keeps the source plan visible while people review candidate dimensions and geometry.\n"
     )
     notes = extract_release_notes(changelog, "planline-v0.1.6")
     assert notes.startswith("**Projects**")
@@ -67,13 +67,13 @@ def test_emphasis_at_the_start_of_prose_is_preserved() -> None:
 
 def test_indented_list_continuations_do_not_count_as_release_prose() -> None:
     changelog = (
-        "# Changelog\\n\\n## [0.1.7]\\n\\n"
-        "- Projects now has a clearer dashboard and a simpler way to resume local drawings.\\n"
+        "# Changelog\n\n## [0.1.7]\n\n"
+        "- Projects now has a clearer dashboard and a simpler way to resume local drawings.\n"
         "  This continuation is deliberately long enough to satisfy the prose threshold, "
-        "but it is still part of the list item.\\n"
-        "- Drawing keeps the source plan visible while people review candidate dimensions.\\n"
+        "but it is still part of the list item.\n"
+        "- Drawing keeps the source plan visible while people review candidate dimensions.\n"
         "  This second continuation is also long enough to count as a paragraph by length, "
-        "but must not be accepted as explanatory release prose.\\n"
+        "but must not be accepted as explanatory release prose.\n"
     )
     with pytest.raises(ReleaseNotesError, match="at least 2 explanatory prose paragraphs"):
         extract_release_notes(changelog, "planline-v0.1.7")
