@@ -6774,3 +6774,304 @@ body[data-planline-stage="upload"] #dimensionNetworkDetails,
 body[data-planline-stage="selected"] #dimensionNetworkDetails {
   display: none;
 }
+
+
+/* Planline Liquid Glass system — cohesive surfaces across every workspace. */
+:root {
+  --glass-bg: rgb(24 36 46 / .78);
+  --glass-panel: rgb(29 43 53 / .78);
+  --glass-panel-raised: rgb(39 55 66 / .84);
+  --glass-border: rgb(194 218 225 / .17);
+  --glass-highlight: rgb(255 255 255 / .10);
+  --glass-reflection: linear-gradient(135deg, rgb(255 255 255 / .11), transparent 42%, rgb(102 200 187 / .035));
+  --glass-depth: 0 18px 46px rgb(0 0 0 / .20), 0 2px 8px rgb(0 0 0 / .10);
+  --glass-inset: inset 0 1px 0 rgb(255 255 255 / .10), inset 0 0 0 1px rgb(255 255 255 / .025);
+}
+html[data-theme="light"] {
+  --glass-bg: rgb(249 252 251 / .82);
+  --glass-panel: rgb(255 255 255 / .78);
+  --glass-panel-raised: rgb(255 255 255 / .92);
+  --glass-border: rgb(61 87 83 / .15);
+  --glass-highlight: rgb(255 255 255 / .88);
+  --glass-reflection: linear-gradient(135deg, rgb(255 255 255 / .94), transparent 46%, rgb(102 160 146 / .045));
+  --glass-depth: 0 18px 46px rgb(40 61 57 / .085), 0 2px 8px rgb(40 61 57 / .045);
+  --glass-inset: inset 0 1px 0 rgb(255 255 255 / .92), inset 0 0 0 1px rgb(48 78 69 / .025);
+}
+body {
+  background:
+    radial-gradient(ellipse at 8% 0%, rgb(102 200 187 / .095), transparent 34rem),
+    radial-gradient(ellipse at 94% 9%, rgb(239 173 120 / .065), transparent 32rem),
+    radial-gradient(ellipse at 50% 100%, rgb(91 133 149 / .055), transparent 42rem),
+    var(--app-bg);
+}
+html[data-theme="light"] body {
+  background:
+    radial-gradient(ellipse at 8% 0%, rgb(102 170 151 / .11), transparent 34rem),
+    radial-gradient(ellipse at 94% 9%, rgb(211 145 100 / .07), transparent 32rem),
+    var(--app-bg);
+}
+
+/* Navigation: a translucent material with a crisp reflective edge. */
+.topbar {
+  background:
+    linear-gradient(110deg, rgb(255 255 255 / .045), transparent 38%, rgb(102 200 187 / .035)),
+    var(--glass-bg);
+  border-bottom: 1px solid var(--glass-border);
+  box-shadow: 0 8px 30px rgb(0 0 0 / .09), inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(28px) saturate(1.5);
+  backdrop-filter: blur(28px) saturate(1.5);
+}
+.top-links .repo-link {
+  border: 1px solid transparent;
+  border-radius: 999px;
+  transition: color .18s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.top-links .repo-link:hover {
+  border-color: var(--glass-border);
+  background: var(--glass-panel);
+  box-shadow: var(--glass-inset);
+}
+.top-links .repo-link.active {
+  border-color: color-mix(in srgb, var(--app-accent) 36%, var(--glass-border));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--app-accent-soft) 90%, transparent), var(--glass-panel));
+  box-shadow: var(--glass-inset), 0 4px 14px color-mix(in srgb, var(--app-accent) 9%, transparent);
+}
+.nav-menu-toggle,
+.theme-toggle {
+  border: 1px solid var(--glass-border);
+  background: linear-gradient(145deg, var(--glass-highlight), transparent 75%), var(--glass-panel);
+  box-shadow: var(--glass-inset), 0 5px 16px rgb(0 0 0 / .08);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  backdrop-filter: blur(16px) saturate(1.25);
+}
+
+/* Primary workspace surfaces use layered translucency; drawing canvases stay opaque. */
+.workspace,
+.studio-card,
+.settings-card,
+.dashboard-health,
+.dashboard-info,
+.dashboard-recents,
+.workspace-card,
+.documentation-article,
+.documentation-sidebar,
+.documentation-outline,
+.documentation-group,
+.chain-checker,
+.text-review,
+.quality-panel,
+.job-panel,
+.architecture-sidebar,
+.dashboard-tool-link,
+.recent-project-row {
+  border-color: var(--glass-border);
+  background:
+    var(--glass-reflection),
+    linear-gradient(155deg, color-mix(in srgb, var(--glass-panel-raised) 74%, transparent), var(--glass-panel));
+  box-shadow: var(--glass-depth), var(--glass-inset);
+}
+.workspace {
+  border-radius: 20px;
+  overflow: clip;
+}
+.sidebar,
+.studio-sidebar {
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--glass-highlight) 54%, transparent), transparent 55%),
+    color-mix(in srgb, var(--glass-panel) 92%, var(--app-bg));
+  border-color: var(--glass-border);
+}
+.studio-workspace { background: transparent; }
+.studio-card,
+.settings-card,
+.dashboard-info,
+.dashboard-health,
+.dashboard-recents,
+.workspace-card,
+.documentation-article {
+  border-radius: 16px;
+}
+.workspace-card {
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease, background .2s ease;
+}
+.workspace-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--app-accent) 44%, var(--glass-border));
+  box-shadow: var(--glass-depth), var(--glass-inset), 0 8px 24px color-mix(in srgb, var(--app-accent) 8%, transparent);
+}
+
+/* Small controls receive a glass rim; the source sheet and image remain legible. */
+.drawing-toolbar,
+.review-toolbar,
+.workflow-step,
+.selected-detection,
+.summary-card,
+.notice,
+.file-card,
+.dashboard-tool-link,
+.studio-workflow,
+.view-nav,
+.settings-meta-grid > div,
+.settings-preference,
+.training-readiness,
+.studio-optional-note,
+.privacy-note {
+  border-color: var(--glass-border);
+  background:
+    linear-gradient(135deg, var(--glass-highlight), transparent 62%),
+    var(--glass-panel);
+  box-shadow: var(--glass-inset);
+}
+.drawing-toolbar,
+.review-toolbar {
+  border: 1px solid var(--glass-border);
+  border-radius: 15px;
+  -webkit-backdrop-filter: blur(20px) saturate(1.28);
+  backdrop-filter: blur(20px) saturate(1.28);
+}
+.drawing-toolbar { margin: 10px 12px 0; }
+.review-toolbar { padding: 11px 13px; }
+.workflow-step {
+  border: 1px solid var(--glass-border);
+  border-radius: 13px;
+}
+.workflow-step.is-active {
+  border-color: color-mix(in srgb, var(--app-accent) 55%, var(--glass-border));
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--app-accent-soft) 78%, transparent), transparent 78%),
+    var(--glass-panel-raised);
+  box-shadow: var(--glass-inset), 0 6px 20px color-mix(in srgb, var(--app-accent) 10%, transparent);
+}
+.toolbar-button {
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  background:
+    linear-gradient(145deg, var(--glass-highlight), transparent 72%),
+    var(--glass-panel);
+  color: var(--app-text);
+  box-shadow: var(--glass-inset);
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease, background .18s ease;
+}
+.toolbar-button:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--app-accent) 42%, var(--glass-border));
+  background: linear-gradient(145deg, var(--glass-highlight), var(--glass-panel-raised));
+  box-shadow: var(--glass-inset), 0 6px 18px rgb(0 0 0 / .10);
+  transform: translateY(-1px);
+}
+.toolbar-button:active:not(:disabled) { transform: translateY(0); }
+.toolbar-button:disabled { opacity: .42; box-shadow: none; }
+.primary-button {
+  border: 1px solid color-mix(in srgb, var(--app-accent) 40%, transparent);
+  background:
+    linear-gradient(135deg, rgb(255 255 255 / .24), transparent 56%),
+    linear-gradient(135deg, var(--app-accent-strong), var(--app-accent));
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--app-accent) 16%, transparent), inset 0 1px 0 rgb(255 255 255 / .3);
+}
+.dropzone,
+.studio-upload {
+  border-color: color-mix(in srgb, var(--app-accent) 42%, var(--glass-border));
+  background:
+    linear-gradient(135deg, var(--glass-highlight), transparent 56%),
+    color-mix(in srgb, var(--glass-panel-raised) 70%, transparent);
+  box-shadow: var(--glass-inset);
+  transition: border-color .2s ease, background .2s ease, box-shadow .2s ease, transform .2s ease;
+}
+.dropzone:hover,
+.dropzone.dragover,
+.studio-upload:hover {
+  border-color: var(--app-accent-strong);
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--app-accent-soft) 78%, transparent), transparent 70%),
+    var(--glass-panel-raised);
+  box-shadow: var(--glass-inset), 0 8px 24px color-mix(in srgb, var(--app-accent) 12%, transparent);
+}
+
+/* Inputs and menus need contrast, not transparency that harms readability. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+select,
+textarea {
+  border-color: var(--glass-border);
+  background-color: color-mix(in srgb, var(--glass-panel-raised) 88%, var(--app-bg));
+  color: var(--app-text);
+}
+input::placeholder,
+textarea::placeholder { color: var(--app-muted); opacity: .78; }
+:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--app-accent) 78%, white);
+  outline-offset: 3px;
+}
+.canvas-wrap {
+  background-color: var(--canvas);
+  background-image:
+    linear-gradient(var(--app-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--app-grid-line) 1px, transparent 1px);
+  border-radius: 0;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .025);
+}
+.canvas-wrap img { box-shadow: 0 18px 42px rgb(0 0 0 / .24), 0 2px 7px rgb(0 0 0 / .16); }
+
+/* A little depth on the reading and training pages, without decorative clutter. */
+.documentation-article { padding: clamp(20px, 2.5vw, 34px); }
+.documentation-sidebar,
+.documentation-outline { border-radius: 14px; }
+.studio-workflow { border-radius: 14px; padding: 8px; }
+.studio-workflow a[aria-current="step"],
+.view-nav-button.active {
+  background: linear-gradient(135deg, var(--glass-highlight), transparent 75%), var(--glass-panel-raised);
+  box-shadow: var(--glass-inset);
+}
+.settings-card-heading,
+.studio-card-heading,
+.documentation-article-heading { border-color: var(--glass-border); }
+.dashboard-health .health-mark,
+.workspace-icon,
+.tool-icon {
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 4px 12px rgb(0 0 0 / .08);
+}
+@media (max-width: 760px) {
+  .topbar {
+    background: color-mix(in srgb, var(--glass-bg) 94%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(1.35);
+    backdrop-filter: blur(24px) saturate(1.35);
+  }
+  .top-links {
+    border: 1px solid var(--glass-border);
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--glass-bg) 94%, transparent);
+    box-shadow: var(--glass-depth), var(--glass-inset);
+    -webkit-backdrop-filter: blur(22px) saturate(1.3);
+    backdrop-filter: blur(22px) saturate(1.3);
+  }
+  .drawing-toolbar { margin: 8px 8px 0; }
+  .documentation-article { padding: 20px 16px; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .topbar,
+  .drawing-toolbar,
+  .review-toolbar,
+  .top-links,
+  .nav-menu-toggle,
+  .theme-toggle {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--app-panel);
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .topbar,
+  .drawing-toolbar,
+  .review-toolbar,
+  .top-links,
+  .nav-menu-toggle,
+  .theme-toggle {
+    background: var(--app-panel);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-card,
+  .toolbar-button,
+  .dropzone,
+  .studio-upload {
+    transition: none;
+  }
+}
