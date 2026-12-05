@@ -3,8 +3,9 @@ name: Desktop UI preview
 on:
   push:
     branches: [main, 'ui/**']
-  pull_request_target:
-    # Branch pushes already rebuild previews; avoid duplicate synchronize runs.
+  pull_request:
+    # Preview label changes and PR closure update the static preview index.
+    # Same-repository checks below guard the privileged deploy/comment jobs.
     types: [opened, reopened, labeled, unlabeled, closed]
   workflow_dispatch:
 
@@ -36,7 +37,7 @@ jobs:
           fi
   build:
     if: >-
-      github.event_name != 'pull_request_target' ||
+      github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'preview') ||
       (github.event.action == 'unlabeled' && github.event.label.name == 'preview')
     runs-on: ubuntu-latest
@@ -212,7 +213,12 @@ jobs:
           path: _site
 
   deploy:
-    if: needs.build.result == 'success'
+    if: >-
+      needs.build.result == 'success' &&
+      (
+        github.event_name != 'pull_request' ||
+        github.event.pull_request.head.repo.full_name == github.repository
+      )
     needs: build
     permissions:
       pages: write
@@ -229,7 +235,8 @@ jobs:
 
   update-pr-preview-comment:
     if: >-
-      github.event_name == 'pull_request_target' &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
       (
         contains(github.event.pull_request.labels.*.name, 'preview') ||
         (github.event.action == 'unlabeled' && github.event.label.name == 'preview')
