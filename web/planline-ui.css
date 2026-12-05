@@ -7075,3 +7075,71 @@ textarea::placeholder { color: var(--app-muted); opacity: .78; }
     transition: none;
   }
 }
+
+
+/* Liquid Glass material refinement: make the navigation and panel edges read as glass. */
+:root {
+  --glass-reflection: linear-gradient(135deg, rgb(255 255 255 / .15), transparent 44%, rgb(102 200 187 / .055));
+  --glass-border: rgb(202 225 232 / .22);
+  --glass-inset: inset 0 1px 0 rgb(255 255 255 / .15), inset 0 0 0 1px rgb(255 255 255 / .035);
+}
+html[data-theme="light"] {
+  --glass-reflection: linear-gradient(135deg, rgb(255 255 255 / .98), transparent 48%, rgb(102 160 146 / .075));
+  --glass-border: rgb(61 87 83 / .19);
+  --glass-inset: inset 0 1px 0 rgb(255 255 255 / .98), inset 0 0 0 1px rgb(48 78 69 / .035);
+}
+.top-links {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 5px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background:
+    radial-gradient(ellipse at 18% 0%, rgb(255 255 255 / .13), transparent 54%),
+    linear-gradient(135deg, color-mix(in srgb, var(--app-accent-soft) 30%, transparent), transparent 65%),
+    color-mix(in srgb, var(--glass-bg) 84%, transparent);
+  box-shadow: var(--glass-depth), var(--glass-inset);
+  -webkit-backdrop-filter: blur(24px) saturate(1.45);
+  backdrop-filter: blur(24px) saturate(1.45);
+}
+.top-links .repo-link { margin-left: 0; }
+.top-links .theme-toggle { flex: none; margin-left: 4px; }
+.topbar { border-bottom-color: color-mix(in srgb, var(--glass-border) 80%, transparent); }
+.workspace,
+.studio-card,
+.settings-card,
+.dashboard-health,
+.dashboard-info,
+.dashboard-recents,
+.workspace-card,
+.documentation-article,
+.documentation-sidebar,
+.documentation-outline,
+.documentation-group,
+.chain-checker,
+.text-review,
+.quality-panel,
+.job-panel,
+.architecture-sidebar {
+  background:
+    radial-gradient(ellipse at 14% 0%, rgb(255 255 255 / .055), transparent 48%),
+    var(--glass-reflection),
+    linear-gradient(155deg, color-mix(in srgb, var(--glass-panel-raised) 80%, transparent), var(--glass-panel));
+  border-color: var(--glass-border);
+  box-shadow: var(--glass-depth), var(--glass-inset);
+}
+.workspace {
+  outline: 1px solid color-mix(in srgb, var(--glass-highlight) 45%, transparent);
+  outline-offset: -2px;
+}
+@media (max-width: 760px) {
+  .top-links {
+    border-radius: 17px;
+    padding: 8px;
+    background:
+      radial-gradient(ellipse at 14% 0%, rgb(255 255 255 / .12), transparent 54%),
+      color-mix(in srgb, var(--glass-bg) 94%, transparent);
+  }
+}
