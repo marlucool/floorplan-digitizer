@@ -920,13 +920,21 @@ def test_theme_toggle_stays_inside_glass_navigation_at_all_viewports() -> None:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(headless=True)
                 page = browser.new_page()
-                for path in ("/index.html", "/drawing.html", "/ocr.html", "/settings.html", "/documentation/index.html"):
+                for path in (
+                    "/index.html",
+                    "/drawing.html",
+                    "/ocr.html",
+                    "/settings.html",
+                    "/documentation/index.html",
+                    "/architecture.html",
+                ):
                     for width in (1440, 1024, 768, 390, 320):
                         page.set_viewport_size({"width": width, "height": 844})
                         page.goto(f"{base_url}{path}?theme-layout={width}", wait_until="networkidle")
                         nav = page.locator("#primaryNavigation")
                         menu = page.locator(".nav-menu-toggle")
-                        if menu.is_visible():
+                        mobile_menu_open = menu.is_visible()
+                        if mobile_menu_open:
                             menu.click()
                             expect(nav).to_be_visible()
                         toggle = page.locator("#themeToggle")
@@ -940,7 +948,14 @@ def test_theme_toggle_stays_inside_glass_navigation_at_all_viewports() -> None:
                                 width: innerWidth,
                                 documentWidth: document.documentElement.scrollWidth,
                                 nav: {left: navRect.left, right: navRect.right, top: navRect.top, bottom: navRect.bottom},
-                                toggle: {left: toggleRect.left, right: toggleRect.right, top: toggleRect.top, bottom: toggleRect.bottom},
+                                toggle: {
+                                    left: toggleRect.left,
+                                    right: toggleRect.right,
+                                    top: toggleRect.top,
+                                    bottom: toggleRect.bottom,
+                                    width: toggleRect.width,
+                                    height: toggleRect.height
+                                },
                                 navClientWidth: nav.clientWidth,
                                 navScrollWidth: nav.scrollWidth
                             };
@@ -950,6 +965,10 @@ def test_theme_toggle_stays_inside_glass_navigation_at_all_viewports() -> None:
                         assert metrics["toggle"]["right"] <= metrics["nav"]["right"] + 1, (path, metrics)
                         assert metrics["toggle"]["top"] >= metrics["nav"]["top"] - 1, (path, metrics)
                         assert metrics["toggle"]["bottom"] <= metrics["nav"]["bottom"] + 1, (path, metrics)
+                        assert 36 <= metrics["toggle"]["width"] <= 42, (path, metrics)
+                        assert 36 <= metrics["toggle"]["height"] <= 42, (path, metrics)
+                        if mobile_menu_open:
+                            assert metrics["toggle"]["left"] >= metrics["nav"]["right"] - 52, (path, metrics)
                         assert metrics["navScrollWidth"] <= metrics["navClientWidth"] + 1, (path, metrics)
                 browser.close()
         finally:
