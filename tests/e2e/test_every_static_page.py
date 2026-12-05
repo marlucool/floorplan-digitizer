@@ -80,8 +80,8 @@ def test_every_generated_page_loads_all_stylesheets_and_renders_styled_content()
                             # The legacy Architecture URL intentionally redirects to the
                             # generated article; Chromium reports the replaced document as aborted.
                             expected_legacy_redirect = (
-                                page_path == "architecture.html"
-                                and request.url == base_url + "architecture.html"
+                                page_path in {"architecture.html", "architecture.md/index.html"}
+                                and request.url == base_url + page_path
                                 and request.failure == "net::ERR_ABORTED"
                             )
                             if not expected_legacy_redirect:
@@ -100,10 +100,12 @@ def test_every_generated_page_loads_all_stylesheets_and_renders_styled_content()
                         response = page.goto(base_url + relative_path, wait_until="networkidle")
                         if response is None or not response.ok:
                             page_failures.append(f"page did not return HTTP 2xx: {relative_path}")
-                        if relative_path == "architecture.html" and not page.url.endswith(
+                        if relative_path in {"architecture.html", "architecture.md/index.html"} and not page.url.endswith(
                             "/documentation/ARCHITECTURE.md.html"
                         ):
-                            page_failures.append("legacy Architecture URL did not redirect to its documentation article")
+                            page_failures.append(
+                                f"legacy Architecture alias {relative_path} did not redirect to its documentation article"
+                            )
 
                         if relative_path.startswith("documentation/"):
                             nav_labels = page.locator(".top-links a").all_text_contents()
