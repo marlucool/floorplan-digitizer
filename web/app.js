@@ -3064,7 +3064,7 @@ function renderDetectionRows(detections) {
     $("#selectedBoxScaleValue").textContent = boxScale.toFixed(1) + "×";
     const lineScale = Math.max(0.5, Math.min(3, Number(display.lineScale) || 1));
     $("#selectedBoxWeight").value = String(lineScale);
-    $("#selectedBoxWeightValue").textContent = lineScale.toFixed(2).replace(/0$/, "") + "×";
+    $("#selectedBoxWeightValue").textContent = Number(lineScale.toFixed(2)) + "×";
     inspector.classList.remove("hidden");
   } else {
     inspector.classList.add("hidden");
@@ -3090,7 +3090,7 @@ $("#selectedBoxScale").addEventListener("input", (event) => {
 });
 $("#selectedBoxWeight").addEventListener("input", (event) => {
   const lineScale = Number(event.target.value);
-  $("#selectedBoxWeightValue").textContent = lineScale.toFixed(2).replace(/0$/, "") + "×";
+  $("#selectedBoxWeightValue").textContent = Number(lineScale.toFixed(2)) + "×";
   updateSelectedDetectionDisplay({ lineScale });
 });
 
