@@ -7394,3 +7394,14 @@ body[data-page="drawing"] .project-controls .toolbar-button {
   display: inline-flex;
   width: 100%;
 }
+
+
+/* On the mobile stacked workflow, match the Open project action's outer
+   width and side insets to Analyse drawing. */
+@media (max-width: 760px) {
+  body[data-page="drawing"] .sidebar > .project-controls {
+    width: calc(100% - 26px);
+    margin: 0 13px 9px;
+    align-self: stretch;
+  }
+}
