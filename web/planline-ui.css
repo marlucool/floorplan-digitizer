@@ -1308,8 +1308,8 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea {
   color:var(--ink);font-size:14px;font-weight:700;
 }
 .advanced-options>summary::-webkit-details-marker,.pipeline-details>summary::-webkit-details-marker { display:none; }
-.advanced-options>summary::after,.pipeline-details>summary .disclosure-mark { content:"+";font-size:18px;color:var(--app-accent); }
-.advanced-options[open]>summary::after,.pipeline-details[open]>summary .disclosure-mark { content:"−"; }
+.advanced-options>summary::after { content:"+";font-size:18px;color:var(--app-accent); }
+.advanced-options[open]>summary::after { content:"−"; }
 .advanced-options>summary span { margin-left:auto;font-size:11px;font-weight:500;color:var(--muted);text-align:right; }
 .advanced-options[open] { padding:0 10px 10px; }
 .advanced-options[open]>summary { margin:0 -10px 8px;border-bottom:1px solid var(--app-border); }
