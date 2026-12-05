@@ -6761,3 +6761,13 @@ body[data-planline-stage="selected"] #candidateReview {
     background: var(--app-panel-raised);
   }
 }
+
+/* Measurement and geometry tools are downstream of detection, not upload tasks. */
+body[data-planline-stage="upload"] #advancedGeometryTools,
+body[data-planline-stage="selected"] #advancedGeometryTools,
+body[data-planline-stage="upload"] #chainChecker,
+body[data-planline-stage="selected"] #chainChecker,
+body[data-planline-stage="upload"] #dimensionNetworkDetails,
+body[data-planline-stage="selected"] #dimensionNetworkDetails {
+  display: none;
+}
