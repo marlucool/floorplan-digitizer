@@ -771,3 +771,73 @@ def test_drawing_workspace_progressively_reveals_controls_and_adapts_layout() ->
         finally:
             server.shutdown()
             server.server_close()
+
+
+def test_selected_detection_can_be_hidden_and_emphasised_individually() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    server, base_url = _start_server(web_dir)
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.route(
+                "**/api/analyze",
+                lambda route: route.fulfill(
+                    status=200,
+                    content_type="application/json",
+                    body=json.dumps({
+                        "image": {"width": 100, "height": 100},
+                        "preview_data_url": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Crect width='100' height='100' fill='white'/%3E%3C/svg%3E",
+                        "detections": [{
+                            "id": "candidate-1",
+                            "class_name": "wall",
+                            "confidence": 0.93,
+                            "bbox": {"x1": 10, "y1": 10, "x2": 50, "y2": 40, "width": 40, "height": 30},
+                            "centre": {"x": 30, "y": 25},
+                        }],
+                        "counts": {"wall": 1, "dimension_line": 0, "dimension_value": 0},
+                        "dimension_regions": [],
+                        "notes": [],
+                        "preprocessing": {"brightness": 0, "contrast": 1},
+                    }),
+                ),
+            )
+            page.goto(f"{base_url}/index.html", wait_until="domcontentloaded")
+            page.locator("#fileInput").set_input_files({
+                "name": "sample-plan.png",
+                "mimeType": "image/png",
+                "buffer": b"fake-image-upload",
+            })
+            expect(page.locator("#analyzeButton")).to_be_enabled()
+            page.locator("#analyzeButton").click()
+            expect(page.locator(".detection-row")).to_have_count(1)
+            page.locator(".detection-row").click()
+            expect(page.locator("#selectedDetection")).to_be_visible()
+            expect(page.locator("#selectedBoxVisible")).to_be_checked()
+
+            page.locator("#selectedBoxVisible").uncheck()
+            alpha_hidden = page.locator("#overlay").evaluate(
+                "(canvas) => canvas.getContext('2d').getImageData(10, 10, 1, 1).data[3]"
+            )
+            assert alpha_hidden == 0, f"Hidden candidate still paints on the overlay: alpha={alpha_hidden}"
+
+            page.locator("#selectedBoxVisible").check()
+            page.locator("#selectedBoxWeight").evaluate("""element => {
+                element.value = "2.5";
+                element.dispatchEvent(new Event("input", { bubbles: true }));
+            }""")
+            expect(page.locator("#selectedBoxWeightValue")).to_have_text("2.5×")
+
+            page.set_viewport_size({"width": 390, "height": 844})
+            metrics = page.evaluate("""() => ({
+                viewport: innerWidth,
+                document: document.documentElement.scrollWidth,
+                controls: document.querySelector('.detection-display-controls').getBoundingClientRect().width,
+                inspector: document.querySelector('#selectedDetection').getBoundingClientRect().width
+            })""")
+            assert metrics["document"] <= metrics["viewport"], metrics
+            assert metrics["controls"] > 0 and metrics["inspector"] > 0, metrics
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
