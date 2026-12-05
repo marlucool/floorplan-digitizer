@@ -10,6 +10,9 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
+    # Also review stacked UI pull requests targeting another UI branch.
+    base_branches:
+      - "^ui/.*$"
   path_instructions:
     - path: "**"
       instructions: |
