@@ -457,7 +457,8 @@ def test_settings_remains_a_single_column_page_without_secondary_navigation() ->
                     geometry = page.evaluate("""() => {
                         const main = document.querySelector('main.settings-main').getBoundingClientRect();
                         const content = document.querySelector('.settings-content').getBoundingClientRect();
-                        const cards = [...document.querySelectorAll('.settings-content > .settings-card')].map(node => node.getBoundingClientRect().top);
+                        const cards = ['applicationSettings', 'appearanceSettings', 'updateSettings', 'workspaceSettings']
+                            .map(id => document.getElementById(id)?.getBoundingClientRect().top ?? null);
                         return {
                             width: innerWidth,
                             pageWidth: document.documentElement.scrollWidth,
@@ -649,8 +650,18 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
                 first_anchor = outline.locator("a").first
                 target = first_anchor.get_attribute("href")
                 assert target and target.startswith("#")
+                heading_id = target[1:]
+                target_heading = page.locator(f'.documentation-prose [id="{heading_id}"]')
+                expect(target_heading).to_have_count(1)
                 first_anchor.click()
                 expect(page).to_have_url(re.compile(r"#.+$"))
+                expect(target_heading).to_be_in_viewport()
+                assert page.evaluate("""id => {
+                    const heading = document.querySelector('.documentation-prose #' + CSS.escape(id));
+                    const header = document.querySelector('.topbar');
+                    return Boolean(heading && heading.getBoundingClientRect().top >=
+                        (header ? Math.min(header.getBoundingClientRect().bottom, innerHeight) : 0));
+                }""", heading_id)
 
                 page.set_viewport_size({"width": 390, "height": 844})
                 page.goto(article_url, wait_until="networkidle")
