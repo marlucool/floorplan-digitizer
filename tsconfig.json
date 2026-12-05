@@ -8,5 +8,5 @@
     "rootDir": "web",
     "noEmitOnError": true
   },
-  "files": ["web/theme.ts", "web/recent-projects.ts", "web/dashboard.ts"]
+  "files": ["web/theme.ts", "web/recent-projects.ts", "web/dashboard.ts", "web/dashboard.ts"]
 }
