@@ -7419,3 +7419,13 @@ body[data-page="drawing"] .empty-state .paper-icon {
   color: var(--app-accent-strong) !important;
   border-color: var(--app-border-strong) !important;
 }
+/* The OCR editor uses the same dark/light canvas surface as Drawing. */
+body[data-page="ocr"] .crop-canvas-empty {
+  color: var(--app-muted) !important;
+}
+body[data-page="ocr"] .crop-canvas-empty strong {
+  color: var(--app-text) !important;
+}
+body[data-page="ocr"] .crop-canvas-empty span {
+  color: var(--app-muted) !important;
+}
