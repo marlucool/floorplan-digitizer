@@ -208,6 +208,21 @@ def build_preview(output_dir: Path) -> Path:
         encoding="utf-8",
     )
 
+    # Preserve the older directory-style bookmark as well as architecture.html.
+    legacy_architecture_dir = output_dir / "architecture.md"
+    legacy_architecture_dir.mkdir(parents=True, exist_ok=True)
+    (legacy_architecture_dir / "index.html").write_text(
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta http-equiv="refresh" content="0; url=../documentation/ARCHITECTURE.md.html">'
+        '<link rel="canonical" href="../documentation/ARCHITECTURE.md.html">'
+        '<title>Architecture moved — Planline</title></head><body>'
+        '<p>Architecture is now part of Documentation. '
+        '<a href="../documentation/ARCHITECTURE.md.html">Open the architecture overview</a>.</p>'
+        '<script>window.location.replace("../documentation/ARCHITECTURE.md.html");</script>'
+        '</body></html>',
+        encoding="utf-8",
+    )
+
     (output_dir / ".nojekyll").write_text("", encoding="utf-8")
     print(f"Included {page_count} workspace page(s); index.html is the dashboard.")
     return output_dir
