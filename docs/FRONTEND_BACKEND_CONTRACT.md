@@ -6,7 +6,7 @@ This document records the live desktop application's HTTP boundary. It is intend
 
 `planline/desktop.py` chooses a free loopback port, starts Uvicorn on `127.0.0.1`, waits for the server to start, and opens the root route in WebView2. The Windows launcher sets `PLANLINE_DATA_DIR`, `PLANLINE_INSTALL_DIR` and `PLANLINE_LAUNCHER_PID` for the child process. OCR datasets and job data use the configured local data directory. The browser UI uses same-origin paths, so it does not need a hard-coded port or CORS configuration.
 
-The static GitHub Pages preview is intentionally different: `web/preview.js` intercepts API requests, returns fixture responses for the sample drawing, and disables controls that require a real backend.
+The static GitHub Pages preview is intentionally different: `web/preview.js` intercepts API requests and returns HTTP 503 JSON responses explaining that the operation requires the installed app. It does not fabricate sample-drawing detections or fixture responses, and it disables controls that require a real backend.
 
 ## Core API
 
