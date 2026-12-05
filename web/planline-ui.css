@@ -7235,8 +7235,11 @@ body[data-page="dashboard"] .recent-projects-empty {
     border-radius: 16px;
     padding: 8px;
     background:
-      radial-gradient(ellipse at 14% 0%, rgb(255 255 255 / .14), transparent 54%),
-      color-mix(in srgb, var(--glass-bg) 94%, transparent);
+      radial-gradient(ellipse at 14% 0%, rgb(255 255 255 / .12), transparent 54%),
+      linear-gradient(145deg, color-mix(in srgb, var(--app-accent-soft) 22%, transparent), transparent 72%),
+      var(--app-panel);
+    background-color: var(--app-panel);
+    box-shadow: 0 24px 56px rgb(0 0 0 / .34), var(--glass-inset);
   }
   body[data-page] .top-links .repo-link { border-radius: 12px; }
 }
