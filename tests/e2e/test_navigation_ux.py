@@ -1045,44 +1045,61 @@ def test_pipeline_status_uses_one_disclosure_icon_that_tracks_open_state() -> No
 
 
 
-def test_drawing_empty_canvas_message_has_accessible_theme_contrast() -> None:
+def test_empty_canvas_prompts_have_accessible_theme_contrast() -> None:
     with TemporaryDirectory(prefix="planline-canvas-empty-contrast-") as temporary:
         site = build_preview(Path(temporary) / "site")
         server, base_url = _start_server(site)
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(headless=True)
+                checks = (
+                    ("/drawing.html", ".empty-state strong", ".canvas-wrap"),
+                    ("/ocr.html", ".crop-canvas-empty strong", ".crop-canvas-wrap"),
+                    ("/ocr.html", ".crop-canvas-empty span", ".crop-canvas-wrap"),
+                )
                 for theme in ("dark", "light"):
-                    page = browser.new_page(viewport={"width": 1440, "height": 900})
-                    page.add_init_script(
-                        f"localStorage.setItem('planline-theme-v2', '{theme}')"
-                    )
-                    page.goto(
-                        f"{base_url}/drawing.html?empty-contrast={theme}",
-                        wait_until="networkidle",
-                    )
-                    geometry = page.locator(".empty-state strong").evaluate("""node => {
-                        const foreground = getComputedStyle(node).color;
-                        const background = getComputedStyle(document.querySelector('.canvas-wrap')).backgroundColor;
-                        const channels = value => value.match(/[\d.]+/g).slice(0, 3).map(Number);
-                        const luminance = value => {
-                            const [r, g, b] = channels(value).map(channel => {
-                                const s = channel / 255;
-                                return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4;
-                            });
-                            return .2126 * r + .7152 * g + .0722 * b;
-                        };
-                        const l1 = luminance(foreground);
-                        const l2 = luminance(background);
-                        return {
-                            foreground,
-                            background,
-                            contrast: (Math.max(l1, l2) + .05) / (Math.min(l1, l2) + .05)
-                        };
-                    }""")
-                    assert geometry["contrast"] >= 4.5, (theme, geometry)
-                    assert geometry["foreground"] != geometry["background"], (theme, geometry)
-                    page.close()
+                    for path, text_selector, surface_selector in checks:
+                        page = browser.new_page(viewport={"width": 1440, "height": 900})
+                        page.add_init_script(
+                            f"localStorage.setItem('planline-theme-v2', '{theme}')"
+                        )
+                        page.goto(
+                            f"{base_url}{path}?empty-contrast={theme}",
+                            wait_until="networkidle",
+                        )
+                        geometry = page.evaluate("""({textSelector, surfaceSelector}) => {
+                            const text = document.querySelector(textSelector);
+                            const surface = document.querySelector(surfaceSelector);
+                            if (!text || !surface) return {missing: true};
+                            const foreground = getComputedStyle(text).color;
+                            const background = getComputedStyle(surface).backgroundColor;
+                            const channels = value => value.match(/[\\d.]+/g).slice(0, 3).map(Number);
+                            const luminance = value => {
+                                const [r, g, b] = channels(value).map(channel => {
+                                    const s = channel / 255;
+                                    return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4;
+                                });
+                                return .2126 * r + .7152 * g + .0722 * b;
+                            };
+                            const l1 = luminance(foreground);
+                            const l2 = luminance(background);
+                            return {
+                                foreground,
+                                background,
+                                contrast: (Math.max(l1, l2) + .05) / (Math.min(l1, l2) + .05)
+                            };
+                        }""", {
+                            "textSelector": text_selector,
+                            "surfaceSelector": surface_selector,
+                        })
+                        assert not geometry.get("missing"), (theme, path, text_selector)
+                        assert geometry["contrast"] >= 4.5, (
+                            theme, path, text_selector, geometry
+                        )
+                        assert geometry["foreground"] != geometry["background"], (
+                            theme, path, text_selector, geometry
+                        )
+                        page.close()
                 browser.close()
         finally:
             server.shutdown()
