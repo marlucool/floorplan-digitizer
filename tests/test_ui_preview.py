@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 from scripts.build_ui_preview import build_preview, rewrite_routes
-from planline.documentation import discover_documents
+from planline.documentation import _add_heading_ids_and_render_toc, discover_documents
 
 
 def _assert_local_assets(output: Path, page: Path) -> None:
@@ -39,49 +39,60 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
                  "architecture.html", "documentation/index.html"):
         assert (output / page).is_file(), f"Missing preview page: {page}"
     for asset in ("app.js", "dashboard.js", "ocr-studio.js", "settings.js", "theme.js",
-                  "planline-ui.css", "preview.js", "demo-floorplan.svg",
-                  "architecture-source.md", ".nojekyll"):
+                  "planline-ui.css", "preview.js", ".nojekyll"):
         assert (output / asset).is_file(), f"Missing preview asset: {asset}"
 
-    for page in output.glob("*.html"):
+    for page_name in ("index.html", "drawing.html", "ocr.html", "settings.html"):
+        page = output / page_name
         _assert_local_assets(output, page)
         html = page.read_text(encoding="utf-8")
         assert 'href="planline-ui.css"' in html
         assert "product-shell.css" not in html
         assert "planline-studio.css" not in html
         assert "fonts.googleapis.com" not in html
-        assert 'src="preview.js" defer></script>' in html
+        assert re.search(r'<script src="preview\.js(?:\?[^"]*)?" defer></script>', html), (
+            f"{page_name} must load the static-preview safety shim"
+        )
 
-    assert (output / "architecture.md" / "index.html").is_file()
-    architecture = (output / "architecture.html").read_text(encoding="utf-8")
-    assert '<article class="architecture-prose">' in architecture
-    assert '<nav class="architecture-toc"' in architecture
-    assert 'aria-current="page">Documentation</a>' in architecture
-    assert 'aria-current="page">Architecture</a>' not in architecture
-    assert 'href="documentation/index.html" aria-current="page">Documentation</a>' in architecture
-    assert 'href="planline-ui.css"' in architecture
-    assert 'href="styles.css"' not in architecture
-    assert 'src="theme.js" defer' in architecture
-    assert 'src="preview.js" defer' in architecture
-    assert "Planline architecture and implementation roadmap" in architecture
+    legacy_architecture = (output / "architecture.html").read_text(encoding="utf-8")
+    assert 'url=documentation/ARCHITECTURE.md.html' in legacy_architecture
+    assert 'window.location.replace("documentation/ARCHITECTURE.md.html")' in legacy_architecture
+    legacy_directory_route = (output / "architecture.md" / "index.html").read_text(encoding="utf-8")
+    assert 'url=../documentation/ARCHITECTURE.md.html' in legacy_directory_route
+    assert 'window.location.replace("../documentation/ARCHITECTURE.md.html")' in legacy_directory_route
 
     documents = discover_documents(Path(__file__).resolve().parents[1] / "docs")
     assert len(documents) > 5
+    assert {item["path"] for item in documents}.issuperset({"ARCHITECTURE.md", "ENGINEERING_ROADMAP.md"})
     assert (output / "documentation" / "ARCHITECTURE.md.html").is_file()
     assert (output / "documentation" / "OCR_DATASET_QUALITY.md.html").is_file()
-    assert (output / "documentation" / "PLANLINE_ARCHITECTURE.md.html").is_file()
+    assert (output / "documentation" / "ENGINEERING_ROADMAP.md.html").is_file()
+    assert not (output / "documentation" / "PLANLINE_ARCHITECTURE.md.html").exists()
     assert (output / "documentation" / "archive" / "planline-webui-prototype" / "backend" / "app.py.html").is_file()
     assert (output / "docs" / "rysunek.png").is_file()
+    assert not (output / "demo-floorplan.svg").exists()
+    assert not (output / "docs" / "PLANLINE_ARCHITECTURE.md").exists()
 
     hub = (output / "documentation" / "index.html").read_text(encoding="utf-8")
-    assert "Guides and technical references" in hub
-    assert "Images and examples" in hub
-    assert "Archived references" in hub
+    assert "Start here" in hub
+    assert "More guides" in hub
+    assert "Examples and supporting files" in hub
+    assert "Archived material" in hub
     assert 'href="ARCHITECTURE.md.html"' in hub
     assert 'href="rysunek.png.html"' in hub
-    assert 'href="../architecture.html">Engineering architecture' in hub
-    assert 'src="../preview.js" defer' in hub
-    assert 'href="../planline-ui.css"' in hub
+    assert 'class="docs-featured-card" href="ARCHITECTURE.md.html"' not in hub
+    assert 'class="documentation-file" href="ARCHITECTURE.md.html"' in hub
+    assert "Planline architecture" not in hub.split("id=\"documentationStartTitle\"")[1].split("</section>")[0]
+    assert 'aria-controls="documentationFeatured documentationGuides documentationSecondary"' in hub
+    assert "dimension checks" in hub
+    assert "toLocaleLowerCase" not in hub
+    assert "toLowerCase()" in hub
+    assert "Start here" in hub
+    assert "More guides" in hub
+    assert "Examples and supporting files" in hub
+    assert "Architecture overview" not in hub
+    assert 'src="../preview.js?v=20261201-docs-navbar-v2" defer' in hub
+    assert 'href="../planline-ui.css?v=20261202-docs-shell-v1"' in hub
     assert 'href="../styles.css"' not in hub
 
     for page in (output / "documentation").rglob("*.html"):
@@ -92,21 +103,35 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
             page_html,
         )
         assert documentation_link, f"{page.relative_to(output)} has no Documentation navigation link"
+        assert '<div class="top-meta"><span class="local-dot"' in page_html, (
+            f"{page.relative_to(output)} is missing the shared workspace context label"
+        )
+        assert 'rel="icon" type="image/svg+xml"' in page_html, (
+            f"{page.relative_to(output)} is missing the shared Planline app icon"
+        )
+        primary_navigation = re.search(r'<nav class="top-links"[^>]*>(.*?)</nav>', page_html, re.DOTALL)
+        assert primary_navigation, f"{page.relative_to(output)} has no primary navigation"
+        assert not re.search(r'>\s*Architecture\s*</a>', primary_navigation.group(1), re.IGNORECASE), (
+            f"{page.relative_to(output)} still exposes Architecture as a workspace navigation item"
+        )
         assert (page.parent / documentation_link.group(1)).resolve().is_file(), (
             f"{page.relative_to(output)} has a broken Documentation link"
         )
         stylesheet_link = re.search(
-            r'<link rel="stylesheet" href="([^"]*planline-ui[.]css)">',
+            r'<link rel="stylesheet" href="([^"]*planline-ui[.]css(?:\?[^"]*)?)">',
             page_html,
         )
         assert stylesheet_link, f"{page.relative_to(output)} does not load the canonical UI stylesheet"
-        assert (page.parent / stylesheet_link.group(1)).resolve().is_file(), (
+        stylesheet_path = stylesheet_link.group(1).split("?", 1)[0]
+        assert (page.parent / stylesheet_path).resolve().is_file(), (
             f"{page.relative_to(output)} has a broken stylesheet path"
         )
-        if "documentation-layout" in page_html:
-            assert 'id="documentationSidebarSearch"' in page_html
-            assert 'id="documentationFileList"' in page_html
+        if "documentation-reading-grid" in page_html:
             assert 'class="documentation-article"' in page_html
+            assert 'class="documentation-sidebar"' not in page_html
+            assert 'id="documentationSidebarSearch"' not in page_html
+            if 'class="documentation-outline"' in page_html:
+                assert 'aria-label="On this page"' in page_html
         assert not re.search(r'<a class="repo-link[^"]*" href="[^"]+">Architecture</a>', page_html)
 
 
@@ -123,8 +148,8 @@ def test_preview_navigation_uses_projects_as_the_home_and_keeps_tools_separate(t
     assert 'href="ocr.html">OCR Studio</a>' in dashboard
     assert 'href="settings.html">Settings</a>' in dashboard
     assert 'id="dashboardOpenProject"' in dashboard
-    assert "Recent files" in dashboard
-    assert "Your drawings." in dashboard
+    assert "Recently opened" in dashboard
+    assert "Your drawings, ready to pick up." in dashboard
     assert 'href="documentation/index.html">Documentation</a>' in dashboard
     assert 'href="architecture.html">Architecture</a>' not in dashboard
 
@@ -149,7 +174,7 @@ def test_nested_pr_preview_contains_dashboard_drawing_and_documentation(tmp_path
     for page in ("index.html", "drawing.html", "ocr.html", "settings.html"):
         assert (output / page).is_file()
     assert (output / "documentation" / "index.html").is_file()
-    assert (output / "documentation" / "PLANLINE_ARCHITECTURE.md.html").is_file()
+    assert (output / "documentation" / "ENGINEERING_ROADMAP.md.html").is_file()
     dashboard = (output / "index.html").read_text(encoding="utf-8")
     drawing = (output / "drawing.html").read_text(encoding="utf-8")
     assert 'href="drawing.html"' in dashboard
@@ -166,8 +191,9 @@ def test_static_preview_discloses_disabled_operations_and_live_app_omits_preview
     stylesheet = (output / "planline-ui.css").read_text(encoding="utf-8")
 
     assert "STATIC DESKTOP PREVIEW" in preview_script
-    assert "GitHub Pages preview" in preview_script
-    assert "no backend" in preview_script
+    assert 'a.documentation-file[href*="PLANLINE_ARCHITECTURE.md.html"]' in preview_script
+    assert "GitHub Pages" in preview_script
+    assert "No backend is connected" in preview_script
     assert "no local backend is connected here" not in preview_script
     assert 'control.id === "documentationSearchClear"' in preview_script
     assert 'control.id === "documentationSidebarSearch"' in preview_script
@@ -177,8 +203,8 @@ def test_static_preview_discloses_disabled_operations_and_live_app_omits_preview
     for page_name in ("index.html", "drawing.html", "ocr.html", "settings.html"):
         page = (output / page_name).read_text(encoding="utf-8")
         assert "preview.js" in page
-    for page_name in ("architecture.html", "documentation/index.html",
-                      "documentation/PLANLINE_ARCHITECTURE.md.html"):
+    for page_name in ("documentation/index.html", "documentation/ARCHITECTURE.md.html",
+                      "documentation/ENGINEERING_ROADMAP.md.html"):
         page = (output / page_name).read_text(encoding="utf-8")
         assert "preview.js" in page
 
@@ -197,16 +223,29 @@ def test_static_preview_discloses_disabled_operations_and_live_app_omits_preview
 
 def test_every_generated_documentation_page_loads_the_canonical_stylesheet(tmp_path: Path) -> None:
     output = build_preview(tmp_path / "site")
-    pages = sorted((output / "documentation").rglob("*.html")) + [output / "architecture.html"]
+    pages = sorted((output / "documentation").rglob("*.html"))
     assert pages, "The preview must contain generated documentation pages."
     for page in pages:
         html = page.read_text(encoding="utf-8")
         stylesheet = re.search(
-            r'<link rel="stylesheet" href="([^"]*planline-ui[.]css)">',
+            r'<link rel="stylesheet" href="([^"]*planline-ui[.]css(?:\\?[^"]*)?)">',
             html,
         )
         assert stylesheet, f"{page.relative_to(output)} does not reference planline-ui.css"
-        target = (page.parent / stylesheet.group(1)).resolve()
+        target = (page.parent / stylesheet.group(1).split("?", 1)[0]).resolve()
         assert target.is_relative_to(output.resolve()), f"{page.relative_to(output)} escapes the preview root"
         assert target.is_file(), f"{page.relative_to(output)} references missing stylesheet {stylesheet.group(1)}"
         assert target.stat().st_size > 100_000, "The canonical UI stylesheet should not be an empty placeholder."
+
+
+
+def test_documentation_outline_is_omitted_without_section_headings() -> None:
+    rendered, toc = _add_heading_ids_and_render_toc("<h1>Short note</h1><p>One paragraph.</p>")
+    assert 'id="short-note"' in rendered
+    assert toc == ""
+
+
+def test_documentation_outline_is_rendered_for_section_headings() -> None:
+    rendered, toc = _add_heading_ids_and_render_toc("<h2>Dimensions</h2><p>Details.</p>")
+    assert 'id="dimensions"' in rendered
+    assert 'href="#dimensions"' in toc

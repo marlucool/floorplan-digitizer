@@ -41,14 +41,17 @@ def test_all_workspaces_use_shared_theme_control_and_navigation() -> None:
         assert "ocr-studio.css" not in response.text
 
 
-def test_architecture_route_renders_html_instead_of_raw_markdown() -> None:
-    response = TestClient(app).get("/architecture")
+def test_architecture_route_redirects_into_documentation_library() -> None:
+    client = TestClient(app)
+    legacy = client.get("/architecture", follow_redirects=False)
+    assert legacy.status_code == 308
+    assert legacy.headers["location"] == "/documentation/ARCHITECTURE.md"
+
+    response = client.get("/architecture")
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
-    assert "<title>Planline — Architecture &amp; roadmap</title>" in response.text
-    assert '<article class="architecture-prose">' in response.text
-    assert '<nav class="architecture-toc"' in response.text
-    assert "Implemented application state" in response.text
+    assert '<article class="documentation-article">' in response.text
+    assert "Application structure" in response.text
 
 
 def test_local_documentation_hub_and_markdown_routes_work() -> None:
@@ -57,10 +60,11 @@ def test_local_documentation_hub_and_markdown_routes_work() -> None:
     assert index.status_code == 200
     assert index.headers["content-type"].startswith("text/html")
     assert "Documentation" in index.text
-    assert "PLANLINE_ARCHITECTURE.md" in index.text
-    assert 'href="/architecture"' in index.text
+    assert "ENGINEERING_ROADMAP.md" in index.text
+    assert client.get("/documentation/PLANLINE_ARCHITECTURE.md").status_code == 404
+    assert 'href="/documentation/ARCHITECTURE.md"' in index.text
 
-    article = client.get("/documentation/PLANLINE_ARCHITECTURE.md")
+    article = client.get("/documentation/ENGINEERING_ROADMAP.md")
     assert article.status_code == 200
     assert article.headers["content-type"].startswith("text/html")
     assert '<article class="documentation-article">' in article.text
@@ -87,7 +91,7 @@ def test_architecture_and_documentation_have_mobile_navigation_controls() -> Non
         assert 'id="primaryNavigation"' in response.text
         assert 'href="#mainContent"' in response.text
         assert 'href="/documentation"' in response.text
-    assert 'href="/architecture"' in documentation.text
+    assert 'href="/documentation/ARCHITECTURE.md"' in documentation.text
     assert 'href="/architecture"' not in architecture.text
     assert "--docs-anchor-offset" in architecture.text
     assert "ResizeObserver" in architecture.text

@@ -449,9 +449,14 @@ def test_web_ui_assets_and_architecture_notes_are_served() -> None:
     assert "exportReviewJson" in script.text
     assert "checkDimensionChain" in script.text
 
-    notes = client.get("/architecture")
+    legacy_architecture = client.get("/architecture", follow_redirects=False)
+    assert legacy_architecture.status_code == 308
+    assert legacy_architecture.headers["location"] == "/documentation/ARCHITECTURE.md"
+
+    notes = client.get("/documentation/ARCHITECTURE.md")
     assert notes.status_code == 200
-    assert "dimension-chain" in notes.text
+    assert '<article class="documentation-article">' in notes.text
+    assert "chain checks" in notes.text
 
 
 

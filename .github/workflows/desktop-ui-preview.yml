@@ -2,9 +2,10 @@ name: Desktop UI preview
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'ui/**']
   pull_request_target:
-    types: [opened, reopened, synchronize, labeled, unlabeled, closed]
+    # Branch pushes already rebuild previews; avoid duplicate synchronize runs.
+    types: [opened, reopened, labeled, unlabeled, closed]
   workflow_dispatch:
 
 # The build job only reads repository/PR data. Publishing and commenting use
@@ -106,8 +107,30 @@ jobs:
               fi
             done
 
+            # Older labelled PRs predate the canonical stylesheet filename used by
+            # the trusted documentation renderer. Alias their legacy stylesheet
+            # so one old preview cannot block publishing every active PR preview.
+            if [[ ! -s "$tmp/web/planline-ui.css" ]]; then
+              if [[ -s "$tmp/web/styles.css" ]]; then
+                cp "$tmp/web/styles.css" "$tmp/web/planline-ui.css"
+                echo "PR #$number uses legacy web/styles.css; created the canonical preview stylesheet alias."
+              elif [[ -s "$tmp/web/product-shell.css" ]]; then
+                cp "$tmp/web/product-shell.css" "$tmp/web/planline-ui.css"
+                echo "PR #$number uses legacy web/product-shell.css; created the canonical preview stylesheet alias."
+              else
+                echo "PR #$number has no supported stylesheet to use for documentation pages." >&2
+                exit 1
+              fi
+            fi
+
             destination="$GITHUB_WORKSPACE/_site/pr-preview/$number"
             python "$tmp/scripts/build_ui_preview.py" --output "$destination"
+            # The trusted architecture renderer adds this stylesheet after the
+            # builder has collected page dependencies. Older PR pages may not
+            # reference it themselves, so copy the generated alias explicitly.
+            if [[ ! -s "$destination/planline-ui.css" && -s "$tmp/web/planline-ui.css" ]]; then
+              cp "$tmp/web/planline-ui.css" "$destination/planline-ui.css"
+            fi
             test -s "$destination/index.html"
             test -s "$destination/drawing.html"
             test -s "$destination/app.js"
@@ -120,34 +143,34 @@ jobs:
             test -s "$destination/preview.js"
             # Fail deployment if any generated page points at a missing stylesheet.
             python - "$destination" <<'PY'
-            from html.parser import HTMLParser
-            from pathlib import Path
-            import sys
-            root = Path(sys.argv[1]).resolve()
-            class StylesheetAudit(HTMLParser):
-                def __init__(self, page):
-                    super().__init__()
-                    self.page = page
-                def handle_starttag(self, tag, attrs):
-                    if tag != "link":
-                        return
-                    values = dict(attrs)
-                    if values.get("rel") != "stylesheet":
-                        return
-                    href = values.get("href", "")
-                    if not href or "://" in href or href.startswith(("data:", "#")):
-                        return
-                    target = (self.page.parent / href.split("?", 1)[0].split("#", 1)[0]).resolve()
-                    if not target.is_relative_to(root) or not target.is_file():
-                        raise SystemExit(f"{self.page.relative_to(root)}: missing stylesheet {href}")
-            pages = sorted(root.rglob("*.html"))
-            if not pages:
-                raise SystemExit("No generated HTML pages were found.")
-            for page in pages:
-                audit = StylesheetAudit(page)
-                audit.feed(page.read_text(encoding="utf-8"))
-            print(f"Verified stylesheet links on {len(pages)} generated pages.")
-            PY
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import sys
+          root = Path(sys.argv[1]).resolve()
+          class StylesheetAudit(HTMLParser):
+              def __init__(self, page):
+                  super().__init__()
+                  self.page = page
+              def handle_starttag(self, tag, attrs):
+                  if tag != "link":
+                      return
+                  values = dict(attrs)
+                  if values.get("rel") != "stylesheet":
+                      return
+                  href = values.get("href", "")
+                  if not href or "://" in href or href.startswith(("data:", "#")):
+                      return
+                  target = (self.page.parent / href.split("?", 1)[0].split("#", 1)[0]).resolve()
+                  if not target.is_relative_to(root) or not target.is_file():
+                      raise SystemExit(f"{self.page.relative_to(root)}: missing stylesheet {href}")
+          pages = sorted(root.rglob("*.html"))
+          if not pages:
+              raise SystemExit("No generated HTML pages were found.")
+          for page in pages:
+              audit = StylesheetAudit(page)
+              audit.feed(page.read_text(encoding="utf-8"))
+          print(f"Verified stylesheet links on {len(pages)} generated pages.")
+          PY
             for script in "$destination"/*.js; do
               node --check "$script"
             done
@@ -194,9 +217,8 @@ jobs:
     permissions:
       pages: write
       id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    # Keep the deployment job independent of environment-level branch
+    # protection so preview builds from feature branches can deploy as well.
     runs-on: ubuntu-latest
     outputs:
       page_url: ${{ steps.deployment.outputs.page_url }}

@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const PREVIEW_MODE = window.PLANLINE_PREVIEW === true;
-const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, dimensionGraphSolvedGeometrySignature: null, dimensionGraphAdjustmentUndo: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressClickUntil: 0, suppressClickPoint: null, lastSnap: null } };
+const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, detectionOverrides: {}, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, dimensionGraphSolvedGeometrySignature: null, dimensionGraphAdjustmentUndo: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressClickUntil: 0, suppressClickPoint: null, lastSnap: null } };
 
 // A direct workflow link takes priority over asynchronous demo/API progress updates.
 let workflowNavigationStage = null;
@@ -138,12 +138,13 @@ function resetWorkspace() {
   if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
   if (state.resizeObserver) state.resizeObserver.disconnect();
   if (state.resizeHandler) window.removeEventListener("resize", state.resizeHandler);
+  document.body.dataset.planlineStage = "upload";
   state.file = null; state.objectUrl = null; state.result = null; state.previewUrl = null;
   updateOcrControls();
   state.reconstruction = null;
   $("#reconstructionStatus").textContent = "Verify one horizontal and one vertical wall match.";
   $("#reconstructionStatus").dataset.state = "";
-  state.detections = []; state.selectedId = null; state.activeFilter = "all";
+  state.detections = []; state.selectedId = null; state.detectionOverrides = {}; state.activeFilter = "all";
   state.overlayVisible = true; state.resizeObserver = null; state.resizeHandler = null; state.zoom = 1;
   state.searchQuery = ""; state.sortMode = "original";
   state.geometry = { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1 };
@@ -178,6 +179,9 @@ function resetWorkspace() {
   $("#saveProject").disabled = true;
   $("#saveProject").title = "Analyse a drawing before saving (Ctrl/Cmd+S)";
   $("#analyzeButton").innerHTML = 'Analyse drawing <span>→</span>';
+  $("#sourceStep").classList.remove("complete");
+  $("#sourceStep i").textContent = "○";
+  $("#sourceStep i").setAttribute("aria-label", "Not started");
   $("#detectStep").classList.remove("complete");
   $("#sourceState").textContent = "Waiting";
   $("#drawingTitle").textContent = "No drawing loaded";
@@ -231,6 +235,7 @@ function setFile(file) {
   $("#previewImage").onload = null;
   $("#previewImage").onerror = null;
   state.file = file;
+  document.body.dataset.planlineStage = "selected";
   state.reconstruction = null;
   $("#reconstructionStatus").textContent = "Analyse a drawing, verify horizontal and vertical dimensions, and confirm their wall pairs.";
   $("#reconstructionStatus").dataset.state = "";
@@ -260,6 +265,7 @@ function setFile(file) {
   renderGeometryControls();
   state.selectedId = null;
   state.detections = [];
+  state.detectionOverrides = {};
   state.overlayVisible = true;
   state.zoom = 1;
   $("#exportReview").disabled = true;
@@ -278,6 +284,9 @@ function setFile(file) {
   $("#dropzone").classList.add("hidden");
   $("#analyzeButton").disabled = false;
   $("#sourceState").textContent = "Selected";
+  $("#sourceStep").classList.add("complete");
+  $("#sourceStep i").textContent = "●";
+  $("#sourceStep i").setAttribute("aria-label", "Complete");
   $("#drawingTitle").textContent = file.name;
   $("#viewTag").textContent = "READY TO ANALYSE";
   $("#emptyState").classList.add("hidden");
@@ -362,11 +371,19 @@ function drawDetections(previewUrl, detections, imageSize) {
     const sy = img.naturalHeight / imageSize.height;
     detections.forEach((d) => {
       if (state.activeFilter !== "all" && d.class_name !== state.activeFilter) return;
+      const display = state.detectionOverrides[d.id] || {};
+      if (display.visible === false) return;
       const box = d.bbox;
       const selected = state.selectedId === d.id;
+      const emphasis = Math.max(0.5, Math.min(3, Number(display.lineScale) || 1));
+      const boxScale = Math.max(0.5, Math.min(2, Number(display.boxScale) || 1));
+      const centerX = box.x1 + box.width / 2;
+      const centerY = box.y1 + box.height / 2;
+      const displayWidth = box.width * boxScale;
+      const displayHeight = box.height * boxScale;
       ctx.strokeStyle = selected ? "#d34e3e" : d.class_name === "wall" ? "#287c56" : d.class_name === "dimension_value" ? "#c47734" : "#4778a8";
-      ctx.lineWidth = selected ? Math.max(4, canvas.width / 450) : Math.max(2, canvas.width / 700);
-      ctx.strokeRect(box.x1 * sx, box.y1 * sy, box.width * sx, box.height * sy);
+      ctx.lineWidth = (selected ? Math.max(4, canvas.width / 450) : Math.max(2, canvas.width / 700)) * emphasis;
+      ctx.strokeRect((centerX - displayWidth / 2) * sx, (centerY - displayHeight / 2) * sy, displayWidth * sx, displayHeight * sy);
     });
     if (state.calibration.points.length) {
       const points = state.calibration.points.map((point) => ({ x: point.x * sx, y: point.y * sy }));
@@ -2152,6 +2169,8 @@ window.addEventListener("pointercancel", endWallEndpointDrag, true);
 
 
 function renderResults(payload) {
+  document.body.dataset.planlineStage = "analysed";
+  state.detectionOverrides = {};
   const detections = payload.detections || [];
   if (payload.source?.source_type === "pdf") {
     const pageNumber = Number(payload.source.page_index || 0) + 1;
@@ -3039,12 +3058,42 @@ function renderDetectionRows(detections) {
     $("#selectedDetectionScore").textContent = Math.round(selected.confidence * 100) + "%";
     $("#selectedDetectionPosition").textContent = Math.round(selected.bbox.x1) + ", " + Math.round(selected.bbox.y1) + " px";
     $("#selectedDetectionSize").textContent = Math.round(selected.bbox.width) + " × " + Math.round(selected.bbox.height) + " px";
+    const display = state.detectionOverrides[selected.id] || {};
+    $("#selectedBoxVisible").checked = display.visible !== false;
+    const boxScale = Math.max(0.5, Math.min(2, Number(display.boxScale) || 1));
+    $("#selectedBoxScale").value = String(boxScale);
+    $("#selectedBoxScaleValue").textContent = boxScale.toFixed(1) + "×";
+    const lineScale = Math.max(0.5, Math.min(3, Number(display.lineScale) || 1));
+    $("#selectedBoxWeight").value = String(lineScale);
+    $("#selectedBoxWeightValue").textContent = Number(lineScale.toFixed(2)) + "×";
     inspector.classList.remove("hidden");
   } else {
     inspector.classList.add("hidden");
   }
   $("#noDetectionMatches").classList.toggle("hidden", visible !== 0 || rows.length === 0);
 }
+
+function updateSelectedDetectionDisplay(patch) {
+  if (!state.selectedId) return;
+  const current = state.detectionOverrides[state.selectedId] || {};
+  state.detectionOverrides[state.selectedId] = { ...current, ...patch };
+  renderDetectionRows(state.detections || []);
+  if (state.result && state.previewUrl) drawDetections(state.previewUrl, state.detections, state.result.image);
+}
+
+$("#selectedBoxVisible").addEventListener("change", (event) => {
+  updateSelectedDetectionDisplay({ visible: event.target.checked });
+});
+$("#selectedBoxScale").addEventListener("input", (event) => {
+  const boxScale = Number(event.target.value);
+  $("#selectedBoxScaleValue").textContent = boxScale.toFixed(1) + "×";
+  updateSelectedDetectionDisplay({ boxScale });
+});
+$("#selectedBoxWeight").addEventListener("input", (event) => {
+  const lineScale = Number(event.target.value);
+  $("#selectedBoxWeightValue").textContent = Number(lineScale.toFixed(2)) + "×";
+  updateSelectedDetectionDisplay({ lineScale });
+});
 
 $("#classFilter").addEventListener("change", (event) => {
   state.activeFilter = event.target.value;
@@ -4794,7 +4843,13 @@ document.addEventListener("keydown", (event) => {
   if (PREVIEW_MODE || event.repeat) return;
   const command = (event.ctrlKey || event.metaKey) && !event.altKey;
   const target = event.target;
-  const typing = target && (target.matches("input, textarea, select") || target.isContentEditable);
+  const active = document.activeElement;
+  const isTextEntry = (element) => Boolean(element instanceof Element && (
+    element.matches("input, textarea, select, [role='textbox'], [contenteditable='true']") ||
+    element.isContentEditable ||
+    element.closest("[contenteditable='true'], [role='textbox']")
+  ));
+  const typing = isTextEntry(target) || isTextEntry(active);
   if (command && !typing && event.key.toLowerCase() === "o") {
     event.preventDefault();
     if (event.shiftKey) $("#openProject").click();

@@ -73,6 +73,10 @@ def discover_documents(docs_root: Path) -> list[dict[str, Any]]:
         if any(part.startswith(".") for part in relative.parts):
             continue
         path = relative.as_posix()
+        # Retained only as a source compatibility file for the trusted legacy
+        # Pages builder; it must not appear in the actual Documentation library.
+        if path == "PLANLINE_ARCHITECTURE.md":
+            continue
         kind = _kind(path)
         if path.startswith("archive/"):
             group = "Archived references"
@@ -154,46 +158,31 @@ def _document_catalog_html(
     *,
     static_site: bool,
     current_output_path: str,
-    active_path: str | None = None,
 ) -> str:
-    groups = (
-        "Guides and technical references",
-        "Images and examples",
-        "Files and attachments",
-        "Archived references",
-    )
-    chunks: list[str] = []
-    for group in groups:
-        items = [item for item in documents if item["group"] == group]
-        if not items:
-            continue
-        rows = []
-        for item in items:
-            if static_site:
-                destination = posixpath.relpath(
-                    _page_path(item["path"]),
-                    posixpath.dirname(current_output_path) or ".",
-                )
-            else:
-                destination = f"/documentation/{quote(item['path'], safe='/')}"
-            active_class = " is-active" if item["path"] == active_path else ""
-            aria_current = ' aria-current="page"' if item["path"] == active_path else ""
-            rows.append(
-                f'<a class="documentation-file{active_class}" href="{html.escape(destination, quote=True)}"{aria_current} '
-                f'data-search="{html.escape((item["title"] + " " + item["path"] + " " + item["kind"]).casefold(), quote=True)}">'
-                f'<span class="documentation-file-icon" aria-hidden="true">{_file_symbol(item["kind"])}</span>'
-                f'<span class="documentation-file-name"><strong>{html.escape(item["title"])}</strong>'
-                f'<small>{html.escape(item["path"])}</small></span>'
-                f'<span class="documentation-file-meta"><span class="documentation-type">{html.escape(item["suffix"].upper())}</span>'
-                f'<small>{html.escape(item["size_label"])}</small></span><span class="documentation-file-arrow" aria-hidden="true">→</span></a>'
+    """Render compact document rows for secondary library sections."""
+    rows: list[str] = []
+    for item in documents:
+        if static_site:
+            destination = posixpath.relpath(
+                _page_path(item["path"]),
+                posixpath.dirname(current_output_path) or ".",
             )
-        chunks.append(
-            f'<section class="documentation-group"><div class="documentation-group-heading">'
-            f'<h2>{html.escape(group)}</h2><span>{len(items)} files</span></div>'
-            + "".join(rows)
-            + "</section>"
+        else:
+            destination = f"/documentation/{quote(item['path'], safe='/')}"
+        search_text = " ".join(
+            (str(item["title"]), str(item["path"]), str(item["kind"]))
+        ).lower()
+        rows.append(
+            f'<a class="documentation-file" href="{html.escape(destination, quote=True)}" '
+            f'data-search="{html.escape(search_text, quote=True)}">'
+            f'<span class="documentation-file-icon" aria-hidden="true">{_file_symbol(item["kind"])}</span>'
+            f'<span class="documentation-file-name"><strong>{html.escape(item["title"])}</strong>'
+            f'<small>{html.escape(item["path"])}</small></span>'
+            f'<span class="documentation-file-meta"><span class="documentation-type">{html.escape(item["suffix"].upper())}</span>'
+            f'<small>{html.escape(item["size_label"])}</small></span>'
+            f'<span class="documentation-file-arrow" aria-hidden="true">↗</span></a>'
         )
-    return "".join(chunks) or '<p class="documentation-empty">No documentation files were found.</p>'
+    return '<div class="documentation-file-list">' + "".join(rows) + "</div>"
 
 
 def _file_symbol(kind: str) -> str:
@@ -205,7 +194,6 @@ def _file_symbol(kind: str) -> str:
         "download": "↓",
     }.get(kind, "•")
 
-
 def _navigation(
     *,
     asset_prefix: str,
@@ -214,13 +202,12 @@ def _navigation(
     ocr_href: str,
     settings_href: str,
     documentation_href: str,
-    architecture_href: str,
 ) -> str:
+    """Render the shared workspace navigation without a separate Architecture tab."""
     return f"""
   <a class="skip-link" href="#mainContent">Skip to content</a>
   <header class="topbar">
     <a class="brand" href="{home_href}" aria-label="Planline dashboard"><img class="brand-mark" src="{asset_prefix}icon.svg" alt=""><span>planline<span class="brand-dot">.</span></span></a>
-    <div class="top-meta"><span class="local-dot"></span><span>DOCUMENTATION</span></div>
     <button class="nav-menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="primaryNavigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
     <nav class="top-links" id="primaryNavigation" aria-label="Primary navigation">
       <a class="repo-link" href="{home_href}">Projects</a>
@@ -232,9 +219,9 @@ def _navigation(
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.2 15.1A8.5 8.5 0 0 1 8.9 3.8 8.7 8.7 0 1 0 20.2 15.1Z"/></svg>
       </button>
     </nav>
+    <div class="top-meta"><span class="local-dot" aria-hidden="true"></span><span>Local desktop app</span><span class="divider" aria-hidden="true">/</span> Documentation</div>
   </header>
 """
-
 
 def _page_shell(
     *,
@@ -249,7 +236,8 @@ def _page_shell(
     body: str,
     description: str = "Planline documentation, technical references and supporting files.",
 ) -> str:
-    preview_script = f'<script src="{asset_prefix}preview.js" defer></script>' if asset_prefix != "/" else ""
+    preview_script = f'<script src="{asset_prefix}preview.js?v=20261201-docs-navbar-v2" defer></script>' if asset_prefix != "/" else ""
+    stylesheet_href = f"{asset_prefix}planline-ui.css?v=20261202-docs-shell-v1" if asset_prefix != "/" else f"{asset_prefix}planline-ui.css"
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -259,7 +247,8 @@ def _page_shell(
   <meta name="theme-color" content="#10171e">
   <meta name="description" content="{html.escape(description, quote=True)}">
   <title>{html.escape(title)} — Planline</title>
-  <link rel="stylesheet" href="{asset_prefix}planline-ui.css">
+  <link rel="icon" type="image/svg+xml" href="{asset_prefix}icon.svg">
+  <link rel="stylesheet" href="{stylesheet_href}">
   <script>
     (() => {{
       try {{
@@ -291,7 +280,7 @@ def _page_shell(
   </script>
 </head>
 <body class="documentation-page" data-page="documentation">
-{_navigation(asset_prefix=asset_prefix, home_href=home_href, drawing_href=drawing_href, ocr_href=ocr_href, settings_href=settings_href, documentation_href=documentation_href, architecture_href=architecture_href)}
+{_navigation(asset_prefix=asset_prefix, home_href=home_href, drawing_href=drawing_href, ocr_href=ocr_href, settings_href=settings_href, documentation_href=documentation_href)}
 {body}
 </body>
 </html>
@@ -309,51 +298,150 @@ def render_documentation_index(
     ocr_href: str = "/ocr",
     settings_href: str = "/settings",
     documentation_href: str = "/documentation",
-    architecture_href: str = "/architecture",
+    architecture_href: str = "/documentation/ARCHITECTURE.md",
 ) -> str:
-    rows = _document_catalog_html(
-        documents,
-        static_site=static_site,
-        current_output_path=current_output_path,
+    """Render a guide-first documentation library with supporting files collapsed."""
+    featured_descriptions = {
+        "DRAWING_WORKSPACE_GUIDE.md": "Import a plan, review candidates and work through dimension checks.",
+        "DESKTOP_APP_AND_STATIC_PREVIEW.md": "What runs in the installed app and what the Pages preview cannot do.",
+        "OCR_DATASET_QUALITY.md": "Crop labels, dataset splits and quality checks for OCR work.",
+    }
+    by_path = {str(item["path"]): item for item in documents}
+    featured_paths = [path for path in featured_descriptions if path in by_path]
+
+    def destination(item: dict[str, Any]) -> str:
+        if static_site:
+            return posixpath.relpath(
+                _page_path(str(item["path"])),
+                posixpath.dirname(current_output_path) or ".",
+            )
+        return f"/documentation/{quote(str(item['path']), safe='/')}"
+
+    featured_cards: list[str] = []
+    for path in featured_paths:
+        item = by_path[path]
+        search_text = " ".join((str(item["title"]), path, "guide", featured_descriptions[path])).lower()
+        featured_cards.append(
+            f'<a class="docs-featured-card" href="{html.escape(destination(item), quote=True)}" '
+            f'data-search="{html.escape(search_text, quote=True)}">'
+            f'<span class="docs-featured-kicker">GUIDE</span>'
+            f'<strong>{html.escape(str(item["title"]))}</strong>'
+            f'<span>{html.escape(featured_descriptions[path])}</span>'
+            f'<span class="docs-featured-arrow" aria-hidden="true">↗</span></a>'
+        )
+
+    featured_set = set(featured_paths)
+    guide_documents = [
+        item for item in documents
+        if item["kind"] == "markdown"
+        and not str(item["path"]).startswith("archive/")
+        and str(item["path"]) not in featured_set
+    ]
+    supporting_documents = [
+        item for item in documents
+        if not str(item["path"]).startswith("archive/")
+        and str(item["path"]) not in featured_set
+        and item not in guide_documents
+    ]
+    archived_documents = [
+        item for item in documents if str(item["path"]).startswith("archive/")
+    ]
+
+    guides_html = _document_catalog_html(
+        guide_documents, static_site=static_site, current_output_path=current_output_path
     )
+    supporting_html = _document_catalog_html(
+        supporting_documents, static_site=static_site, current_output_path=current_output_path
+    )
+    archive_html = _document_catalog_html(
+        archived_documents, static_site=static_site, current_output_path=current_output_path
+    )
+
+    details_sections: list[str] = []
+    if supporting_documents:
+        details_sections.append(
+            f'<details class="documentation-details">'
+            f'<summary><span>Examples and supporting files</span><small>{len(supporting_documents)} items</small></summary>'
+            f'{supporting_html}</details>'
+        )
+    if archived_documents:
+        details_sections.append(
+            f'<details class="documentation-details">'
+            f'<summary><span>Archived material</span><small>{len(archived_documents)} items</small></summary>'
+            f'{archive_html}</details>'
+        )
+
     body = f"""
   <main class="documentation-hub" id="mainContent">
     <section class="documentation-hero">
-      <p class="eyebrow">PLANLINE / KNOWLEDGE BASE</p>
+      <p class="eyebrow">PLANLINE / GUIDES</p>
       <h1>Documentation<span>.</span></h1>
-      <p>Guides, examples and technical references for Planline.</p>
+      <p>Practical guides and technical references for the Planline desktop app.</p>
       <div class="documentation-search" role="search">
-        <label for="documentationSearch">Find a guide</label>
-        <input id="documentationSearch" type="search" placeholder="Search titles, filenames or file types" autocomplete="off" aria-controls="documentationList">
-        <button id="documentationSearchClear" type="button" hidden>Clear</button>
-        <span id="documentationResultCount" role="status" aria-live="polite">{len(documents)} files</span>
+        <label for="documentationSearch">Search documentation</label>
+        <div class="documentation-search-control">
+          <input id="documentationSearch" type="search" placeholder="Search guides, topics and filenames" autocomplete="off" aria-controls="documentationFeatured documentationGuides documentationSecondary">
+          <kbd aria-hidden="true">/</kbd>
+          <button id="documentationSearchClear" type="button" hidden>Clear</button>
+        </div>
+        <span id="documentationResultCount" role="status" aria-live="polite">{len(documents)} items</span>
       </div>
     </section>
-    <div class="documentation-list" id="documentationList">{rows}</div>
-    <p class="documentation-empty-state" id="documentationEmptyState" role="status" hidden>No matching documents. Try another search or clear the filter.</p>
-    <footer class="documentation-footer"><span>PLANLINE · DOCUMENTATION</span><span><a href="{architecture_href}">Engineering architecture ↗</a> · <a href="https://github.com/marlucool/floorplan-digitizer/tree/main/docs" target="_blank" rel="noreferrer">Browse docs on GitHub ↗</a></span></footer>
+
+    <section class="documentation-library-section" aria-labelledby="documentationStartTitle">
+      <div class="documentation-section-heading">
+        <div><p class="eyebrow">GET ORIENTED</p><h2 id="documentationStartTitle">Start here</h2></div>
+        <span>{len(featured_cards)} essential guides</span>
+      </div>
+      <div class="docs-featured-grid" id="documentationFeatured">{"".join(featured_cards)}</div>
+    </section>
+
+    <section class="documentation-library-section" aria-labelledby="documentationGuidesTitle">
+      <div class="documentation-section-heading">
+        <div><p class="eyebrow">REFERENCE</p><h2 id="documentationGuidesTitle">More guides</h2></div>
+        <span>{len(guide_documents)} guides</span>
+      </div>
+      <div class="documentation-guide-list" id="documentationGuides">{guides_html}</div>
+    </section>
+
+    <section class="documentation-secondary" id="documentationSecondary" aria-label="Supporting documentation">
+      {"".join(details_sections)}
+    </section>
+
+    <p class="documentation-empty-state" id="documentationEmptyState" role="status" hidden>No matching documentation. Try another search or clear the filter.</p>
+    <footer class="documentation-footer"><span>PLANLINE · DOCUMENTATION</span><span><a href="https://github.com/marlucool/floorplan-digitizer/tree/main/docs" target="_blank" rel="noreferrer">Source files on GitHub ↗</a></span></footer>
   </main>
   <script>
     (() => {{
       const input = document.querySelector("#documentationSearch");
       const clearButton = document.querySelector("#documentationSearchClear");
-      const rows = [...document.querySelectorAll(".documentation-list .documentation-file")];
+      const searchable = [...document.querySelectorAll(".documentation-hub [data-search]")];
+      const details = [...document.querySelectorAll(".documentation-details")];
       const counter = document.querySelector("#documentationResultCount");
-      const groups = [...document.querySelectorAll(".documentation-list .documentation-group")];
-      const emptyState = document.querySelector("#documentationEmptyState");
+      const empty = document.querySelector("#documentationEmptyState");
+      const featuredSection = document.querySelector("#documentationFeatured")?.closest("section");
+      const guidesSection = document.querySelector("#documentationGuides")?.closest("section");
+      const initialCount = searchable.length;
       const applyFilter = () => {{
-        const query = input.value.trim().toLocaleLowerCase();
+        const query = input.value.trim().toLowerCase();
         let visible = 0;
-        for (const row of rows) {{
-          const shown = !query || row.dataset.search.includes(query);
-          row.hidden = !shown;
+        for (const item of searchable) {{
+          const shown = !query || item.dataset.search.includes(query);
+          item.hidden = !shown;
           if (shown) visible += 1;
         }}
-        for (const group of groups) {{
-          group.hidden = !group.querySelector(".documentation-file:not([hidden])");
+        for (const section of details) {{
+          const hasMatch = Boolean(section.querySelector(".documentation-file:not([hidden])"));
+          section.hidden = !hasMatch;
+          if (query && hasMatch) section.open = true;
+          else if (!query) section.open = false;
         }}
-        if (counter) counter.textContent = visible + (visible === 1 ? " file" : " files");
-        if (emptyState) emptyState.hidden = visible > 0;
+        for (const section of [featuredSection, guidesSection]) {{
+          if (!section) continue;
+          section.hidden = !section.querySelector("[data-search]:not([hidden])");
+        }}
+        if (counter) counter.textContent = query ? visible + " results" : initialCount + " items";
+        if (empty) empty.hidden = visible > 0;
         if (clearButton) clearButton.hidden = !query;
       }};
       input?.addEventListener("input", applyFilter);
@@ -388,9 +476,8 @@ def render_documentation_index(
         documentation_href=documentation_href,
         architecture_href=architecture_href,
         body=body,
-        description="Browse all Planline documentation and reference files.",
+        description="Practical Planline guides, engineering references and supporting files.",
     )
-
 
 def _add_heading_ids_and_render_toc(rendered_html: str) -> tuple[str, str]:
     """Ensure stable heading anchors, then build the sidebar TOC from those IDs."""
@@ -434,7 +521,7 @@ def _add_heading_ids_and_render_toc(rendered_html: str) -> tuple[str, str]:
     toc = (
         '<ul class="documentation-toc-list">' + "".join(entries) + "</ul>"
         if entries
-        else '<p class="documentation-muted">No section links available.</p>'
+        else ""
     )
     return rendered, toc
 
@@ -454,6 +541,7 @@ def render_document_page(
     documentation_href: str,
     architecture_href: str = "/architecture",
 ) -> str:
+    """Render a focused article reader without repeating the document catalogue."""
     path = str(document["path"])
     kind = str(document["kind"])
     known_paths = {str(item["path"]) for item in documents}
@@ -468,7 +556,6 @@ def render_document_page(
         )
         markdown_source = content.decode("utf-8-sig")
         rendered = parser.convert(markdown_source)
-        # The page shell already presents the document title; do not repeat the same H1 in the body.
         first_h1 = re.search(r"<h1\b[^>]*>(.*?)</h1>", rendered, flags=re.IGNORECASE | re.DOTALL)
         if first_h1:
             heading_text = re.sub(r"<[^>]+>", " ", first_h1.group(1))
@@ -522,12 +609,6 @@ def render_document_page(
     source_href = f"docs/{quote(path, safe='/')}" if static_site else f"/docs/{quote(path, safe='/')}"
     if static_site:
         source_href = posixpath.relpath(source_href, posixpath.dirname(current_output_path) or ".")
-    sidebar_links = _document_catalog_html(
-        documents,
-        static_site=static_site,
-        current_output_path=current_output_path,
-        active_path=path,
-    )
     source_link_attributes = (
         "download"
         if kind in {"source", "download"}
@@ -539,73 +620,42 @@ def render_document_page(
         else "Open original file ↗"
     )
 
+    outline = (
+        '<aside class="documentation-outline" aria-label="On this page">'
+        '<details open><summary>On this page</summary>'
+        f'<nav aria-label="Section links">{toc_html}</nav></details></aside>'
+        if toc_html else ""
+    )
+    grid_class = "documentation-reading-grid has-outline" if toc_html else "documentation-reading-grid"
+
     body = f"""
-  <main class="documentation-layout" id="mainContent">
-    <aside class="documentation-sidebar">
-      <a class="documentation-back" href="{documentation_href}">← All documentation</a>
-      <div class="documentation-sidebar-heading">
-        <p class="eyebrow">DOCUMENTS</p>
-        <span class="documentation-sidebar-count">{len(documents)} files</span>
-      </div>
-      <label class="documentation-sidebar-search">
-        <span class="sr-only">Search documentation</span>
-        <input id="documentationSidebarSearch" type="search" placeholder="Filter files…" autocomplete="off" aria-controls="documentationFileList">
-      </label>
-      <nav class="documentation-file-list" id="documentationFileList" aria-label="Documentation files">{sidebar_links}</nav>
-      <p class="documentation-sidebar-empty" id="documentationSidebarEmpty" role="status" hidden>No matching files.</p>
-      {"<p class='eyebrow documentation-toc-heading'>ON THIS PAGE</p><nav class='documentation-toc' aria-label='On this page'>" + toc_html + "</nav>" if toc_html else ""}
-    </aside>
-    <article class="documentation-article">
-      <div class="documentation-article-heading">
-        <p class="eyebrow">{html.escape(str(document["group"]).upper())} / {html.escape(str(document["suffix"]).upper())}</p>
-        <h1>{html.escape(title)}</h1>
-        <p class="documentation-path">{html.escape(path)} · {html.escape(str(document["size_label"]))}</p>
-        <a class="documentation-source-link" href="{html.escape(source_href, quote=True)}" {source_link_attributes}>{source_link_label}</a>
-      </div>
-      <div class="documentation-prose">{body_content}</div>
-      <footer class="documentation-footer"><span>PLANLINE · DOCUMENTATION</span><span><a href="{documentation_href}">Back to documentation</a></span></footer>
-    </article>
+  <main class="documentation-reading-shell" id="mainContent">
+    <nav class="documentation-breadcrumbs" aria-label="Breadcrumb">
+      <a href="{documentation_href}">Documentation</a>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">{html.escape(title)}</span>
+    </nav>
+    <div class="{grid_class}">
+      <article class="documentation-article">
+        <header class="documentation-article-heading">
+          <p class="eyebrow">{html.escape(str(document["group"]).upper())} / {html.escape(str(document["suffix"]).upper())}</p>
+          <h1>{html.escape(title)}</h1>
+          <p class="documentation-path">{html.escape(path)} <span aria-hidden="true">·</span> {html.escape(str(document["size_label"]))}</p>
+          <a class="documentation-source-link" href="{html.escape(source_href, quote=True)}" {source_link_attributes}>{source_link_label}</a>
+        </header>
+        <div class="documentation-prose">{body_content}</div>
+        <footer class="documentation-article-footer"><a href="{documentation_href}">← All documentation</a></footer>
+      </article>
+      {outline}
+    </div>
   </main>
   <script>
     (() => {{
-      const input = document.querySelector("#documentationSidebarSearch");
-      const rows = [...document.querySelectorAll("#documentationFileList .documentation-file")];
-      const groups = [...document.querySelectorAll("#documentationFileList .documentation-group")];
-      const empty = document.querySelector("#documentationSidebarEmpty");
-      const count = document.querySelector(".documentation-sidebar-count");
-      if (!input) return;
-      const applyFilter = () => {{
-        const query = input.value.trim().toLocaleLowerCase();
-        let visible = 0;
-        for (const row of rows) {{
-          const shown = !query || row.dataset.search.includes(query);
-          row.hidden = !shown;
-          if (shown) visible += 1;
-        }}
-        for (const group of groups) {{
-          group.hidden = !group.querySelector(".documentation-file:not([hidden])");
-        }}
-        if (empty) empty.hidden = visible > 0;
-        if (count) count.textContent = visible + (visible === 1 ? " file" : " files");
-      }};
-      input.addEventListener("input", applyFilter);
-      document.addEventListener("keydown", event => {{
-        const target = event.target;
-        const typing = target instanceof HTMLElement &&
-          (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-        if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {{
-          event.preventDefault();
-          input.focus();
-        }} else if (event.key === "Escape" && document.activeElement === input) {{
-          input.value = "";
-          applyFilter();
-          input.blur();
-        }}
-      }});
+      const outline = document.querySelector(".documentation-outline details");
+      if (outline && window.matchMedia("(max-width: 1220px)").matches) outline.removeAttribute("open");
     }})();
   </script>
 """
-    # Keep the doc path available for assistive technology and browser tests.
     return _page_shell(
         title=title,
         asset_prefix=asset_prefix,
@@ -618,7 +668,6 @@ def render_document_page(
         body=body,
         description=f"Planline documentation: {path}",
     )
-
 
 def safe_document_path(docs_root: Path, requested_path: str) -> Path:
     """Resolve a requested file without allowing traversal outside docs_root."""
