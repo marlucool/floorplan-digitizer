@@ -4842,7 +4842,13 @@ document.addEventListener("keydown", (event) => {
   if (PREVIEW_MODE || event.repeat) return;
   const command = (event.ctrlKey || event.metaKey) && !event.altKey;
   const target = event.target;
-  const typing = target && (target.matches("input, textarea, select") || target.isContentEditable);
+  const active = document.activeElement;
+  const isTextEntry = (element) => Boolean(element && (
+    element.matches("input, textarea, select, [role='textbox'], [contenteditable='true']") ||
+    element.isContentEditable ||
+    element.closest("[contenteditable='true'], [role='textbox']")
+  ));
+  const typing = isTextEntry(target) || isTextEntry(active);
   if (command && !typing && event.key.toLowerCase() === "o") {
     event.preventDefault();
     if (event.shiftKey) $("#openProject").click();
