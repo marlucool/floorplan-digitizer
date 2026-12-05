@@ -171,7 +171,7 @@ def _document_catalog_html(
             destination = f"/documentation/{quote(item['path'], safe='/')}"
         search_text = " ".join(
             (str(item["title"]), str(item["path"]), str(item["kind"]))
-        ).casefold()
+        ).lower()
         rows.append(
             f'<a class="documentation-file" href="{html.escape(destination, quote=True)}" '
             f'data-search="{html.escape(search_text, quote=True)}">'
@@ -320,7 +320,7 @@ def render_documentation_index(
     featured_cards: list[str] = []
     for path in featured_paths:
         item = by_path[path]
-        search_text = " ".join((str(item["title"]), path, "guide", featured_descriptions[path])).casefold()
+        search_text = " ".join((str(item["title"]), path, "guide", featured_descriptions[path])).lower()
         featured_cards.append(
             f'<a class="docs-featured-card" href="{html.escape(destination(item), quote=True)}" '
             f'data-search="{html.escape(search_text, quote=True)}">'
