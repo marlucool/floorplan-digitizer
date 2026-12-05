@@ -1014,7 +1014,8 @@ def test_drawing_keyboard_shortcuts_and_typing_guard() -> None:
             assert page.evaluate("window.planlineShortcutCalls") == ["fileInput", "openProject", "saveProject"]
             assert page.evaluate("window.planlineLastShortcutPrevented") is True
 
-            page.locator("#detectionSearch").focus()
+            page.locator(".advanced-options > summary").click()
+            page.locator("#brightnessControl").focus()
             page.keyboard.press("Control+s")
             assert page.evaluate("window.planlineShortcutCalls") == ["fileInput", "openProject", "saveProject"]
             assert page.evaluate("window.planlineLastShortcutPrevented") is False
