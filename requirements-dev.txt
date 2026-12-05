@@ -5,7 +5,7 @@ opencv-python-headless>=5.1.0.95
 fastapi>=0.115,<1.0
 pydantic>=2.14.4,<3.0
 Pillow>=13.0.0,<14.0
-PyMuPDF>=1.24,<2.0
+PyMuPDF>=2.2,<3.0
 python-multipart>=0.0.34,<1.0
 # Starlette TestClient now prefers httpx2; the legacy httpx adapter is deprecated.
 httpx2>=2.17.0,<3.0
