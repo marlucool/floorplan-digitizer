@@ -6774,3 +6774,12 @@ body[data-planline-stage="upload"] #dimensionNetworkDetails,
 body[data-planline-stage="selected"] #dimensionNetworkDetails {
   display: none;
 }
+
+
+/* The static preview has no analysis backend. Keep downstream tools visible
+   for layout inspection while preview.js leaves their controls disabled. */
+html[data-planline-preview="true"] body[data-planline-stage="upload"] #advancedGeometryTools,
+html[data-planline-preview="true"] body[data-planline-stage="upload"] #chainChecker,
+html[data-planline-preview="true"] body[data-planline-stage="upload"] #dimensionNetworkDetails {
+  display: block !important;
+}
