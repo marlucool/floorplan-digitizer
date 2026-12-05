@@ -36,7 +36,7 @@ Rust remains a strong option for a future, isolated CPU-bound component if profi
 
 1. **Python owns domain and ML operations.** Detection, OCR, dimension parsing, association, constraint solving, project persistence, DXF/SVG export and the local FastAPI API remain in Python.
 2. **The browser owns presentation and interaction.** Drawing overlays, review controls, navigation, settings and OCR Studio UI remain browser code. They must call documented API contracts rather than reimplement domain decisions.
-3. **TypeScript is the target for new UI modules.** Introduce it alongside JavaScript, not through a flag-day conversion of the 235 KB drawing-workspace script. Migrate modules when they are extracted into cohesive units and can be checked independently.
+3. **TypeScript is the target for new UI modules.** Introduce it alongside JavaScript, not through a flag-day conversion of the 235 KB drawing-workspace script. Migrate modules when they are extracted into cohesive units and can be checked independently. The shared theme/navigation controller is the first migrated module: `web/theme.ts` is its typed source, `web/theme.js` remains the browser runtime asset, and CI uses pinned TypeScript 5.9.3 with `tsconfig.json` to verify the generated output matches.
 4. **Python schemas remain authoritative at the API boundary.** Keep request/response validation in Pydantic and publish or test matching browser-side types so API drift is caught.
 5. **Native acceleration is evidence-driven.** Profile representative real drawings first. If a hot path is found, isolate it behind a narrow interface and compare an optimised Python/OpenCV implementation with a Rust or native alternative before adopting it.
 
