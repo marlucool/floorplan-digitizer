@@ -58,7 +58,7 @@ jobs:
       pages: read
     steps:
       - name: Check out trusted default-branch build tooling
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: main
           persist-credentials: true
