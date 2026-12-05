@@ -7302,6 +7302,8 @@ body[data-page] .top-links .theme-toggle svg {
 }
 @media (max-width: 1120px) {
   body[data-page] .topbar {
+    height: auto;
+    min-height: 68px;
     flex-wrap: wrap;
     align-content: center;
     row-gap: 8px;
