@@ -106,6 +106,22 @@ jobs:
               fi
             done
 
+            # Older labelled PRs predate the canonical stylesheet filename used by
+            # the trusted documentation renderer. Alias their legacy stylesheet
+            # so one old preview cannot block publishing every active PR preview.
+            if [[ ! -s "$tmp/web/planline-ui.css" ]]; then
+              if [[ -s "$tmp/web/styles.css" ]]; then
+                cp "$tmp/web/styles.css" "$tmp/web/planline-ui.css"
+                echo "PR #$number uses legacy web/styles.css; created the canonical preview stylesheet alias."
+              elif [[ -s "$tmp/web/product-shell.css" ]]; then
+                cp "$tmp/web/product-shell.css" "$tmp/web/planline-ui.css"
+                echo "PR #$number uses legacy web/product-shell.css; created the canonical preview stylesheet alias."
+              else
+                echo "PR #$number has no supported stylesheet to use for documentation pages." >&2
+                exit 1
+              fi
+            fi
+
             destination="$GITHUB_WORKSPACE/_site/pr-preview/$number"
             python "$tmp/scripts/build_ui_preview.py" --output "$destination"
             test -s "$destination/index.html"
