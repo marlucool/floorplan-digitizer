@@ -7173,6 +7173,7 @@ body[data-page] .top-links {
     radial-gradient(ellipse at 18% 0%, rgb(255 255 255 / .15), transparent 54%),
     linear-gradient(135deg, color-mix(in srgb, var(--app-accent-soft) 36%, transparent), transparent 65%),
     color-mix(in srgb, var(--glass-bg) 84%, transparent);
+  background-color: var(--glass-bg);
   box-shadow: var(--glass-depth), var(--glass-inset);
   -webkit-backdrop-filter: blur(24px) saturate(1.45);
   backdrop-filter: blur(24px) saturate(1.45);
@@ -7218,6 +7219,7 @@ body[data-page] .text-review {
     radial-gradient(ellipse at 12% 0%, rgb(255 255 255 / .075), transparent 48%),
     var(--glass-reflection),
     linear-gradient(155deg, color-mix(in srgb, var(--glass-panel-raised) 84%, transparent), var(--glass-panel));
+  background-color: var(--glass-panel);
   border-color: var(--glass-border);
   box-shadow: var(--glass-depth), var(--glass-inset);
 }
