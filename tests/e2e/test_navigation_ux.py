@@ -1082,7 +1082,8 @@ def test_drawing_empty_canvas_message_has_accessible_theme_contrast() -> None:
                     }""")
                     assert geometry["contrast"] >= 4.5, (theme, geometry)
                     assert geometry["foreground"] != geometry["background"], (theme, geometry)
-                    browser.close()
+                    page.close()
+                browser.close()
         finally:
             server.shutdown()
             server.server_close()
