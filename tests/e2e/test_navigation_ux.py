@@ -974,3 +974,45 @@ def test_theme_toggle_stays_inside_glass_navigation_at_all_viewports() -> None:
         finally:
             server.shutdown()
             server.server_close()
+
+
+
+def test_open_project_action_aligns_with_analyse_without_nested_panel() -> None:
+    with TemporaryDirectory(prefix="planline-open-project-layout-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page()
+                for width in (1440, 390):
+                    page.set_viewport_size({"width": width, "height": 900})
+                    page.goto(f"{base_url}/drawing.html?project-action={width}", wait_until="networkidle")
+                    geometry = page.evaluate("""() => {
+                        const wrapper = document.querySelector('.project-controls');
+                        const open = document.querySelector('#openProject');
+                        const analyse = document.querySelector('#analyzeButton');
+                        const wrapperRect = wrapper.getBoundingClientRect();
+                        const openRect = open.getBoundingClientRect();
+                        const analyseRect = analyse.getBoundingClientRect();
+                        const style = getComputedStyle(wrapper);
+                        return {
+                            wrapper: {left: wrapperRect.left, right: wrapperRect.right},
+                            open: {left: openRect.left, right: openRect.right},
+                            analyse: {left: analyseRect.left, right: analyseRect.right},
+                            padding: style.padding,
+                            borderWidth: style.borderWidth,
+                            background: style.backgroundColor
+                        };
+                    }""")
+                    assert geometry["padding"] == "0px", geometry
+                    assert geometry["borderWidth"] == "0px", geometry
+                    assert geometry["background"] in ("rgba(0, 0, 0, 0)", "transparent"), geometry
+                    assert abs(geometry["open"]["left"] - geometry["wrapper"]["left"]) <= 1, geometry
+                    assert abs(geometry["open"]["right"] - geometry["wrapper"]["right"]) <= 1, geometry
+                    assert abs(geometry["open"]["left"] - geometry["analyse"]["left"]) <= 2, geometry
+                    assert abs(geometry["open"]["right"] - geometry["analyse"]["right"]) <= 2, geometry
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
