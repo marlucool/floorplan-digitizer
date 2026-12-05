@@ -6555,3 +6555,60 @@ body[data-planline-stage="analysed"] .results-head {
     transition-duration: .01ms !important;
   }
 }
+
+
+/* Per-candidate overlay controls: display-only, never changes model output. */
+.detection-display-controls {
+  display: grid;
+  grid-template-columns: minmax(150px, auto) minmax(170px, 1fr);
+  align-items: center;
+  gap: 9px 18px;
+  padding-top: 13px;
+  border-top: 1px solid var(--app-border);
+}
+.detection-display-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--app-text);
+  font-size: 12px;
+  font-weight: 650;
+}
+.detection-display-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--app-accent-strong);
+}
+.detection-lineweight-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--app-muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+.detection-lineweight-control output {
+  color: var(--app-text);
+  font-variant-numeric: tabular-nums;
+}
+#selectedBoxWeight {
+  grid-column: 2;
+  width: 100%;
+  margin: -3px 0 0;
+  accent-color: var(--app-accent-strong);
+}
+#selectedBoxHelp {
+  grid-column: 1 / -1;
+  color: var(--app-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+@media (max-width: 620px) {
+  .detection-display-controls {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  #selectedBoxWeight { grid-column: 1; }
+  #selectedBoxHelp { grid-column: 1; }
+}
