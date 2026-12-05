@@ -170,10 +170,20 @@ jobs:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
+      - name: Verify hidden files before publishing the Pages artifact
+        shell: bash
+        run: |
+          unexpected="$(find _site -mindepth 1 -name '.*' ! -path '_site/.nojekyll' -print -quit)"
+          if [[ -n "$unexpected" ]]; then
+            echo "Refusing to publish unexpected hidden path: $unexpected" >&2
+            exit 1
+          fi
+
       - name: Upload complete Pages site
         uses: actions/upload-pages-artifact@v5
         with:
           path: _site
+          include-hidden-files: true
 
   deploy:
     if: needs.build.result == 'success'
