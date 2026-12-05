@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const PREVIEW_MODE = window.PLANLINE_PREVIEW === true;
-const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, dimensionGraphSolvedGeometrySignature: null, dimensionGraphAdjustmentUndo: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressClickUntil: 0, suppressClickPoint: null, lastSnap: null } };
+const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, detectionOverrides: {}, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, dimensionGraphSolvedGeometrySignature: null, dimensionGraphAdjustmentUndo: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressClickUntil: 0, suppressClickPoint: null, lastSnap: null } };
 
 // A direct workflow link takes priority over asynchronous demo/API progress updates.
 let workflowNavigationStage = null;
@@ -144,7 +144,7 @@ function resetWorkspace() {
   state.reconstruction = null;
   $("#reconstructionStatus").textContent = "Verify one horizontal and one vertical wall match.";
   $("#reconstructionStatus").dataset.state = "";
-  state.detections = []; state.selectedId = null; state.activeFilter = "all";
+  state.detections = []; state.selectedId = null; state.detectionOverrides = {}; state.activeFilter = "all";
   state.overlayVisible = true; state.resizeObserver = null; state.resizeHandler = null; state.zoom = 1;
   state.searchQuery = ""; state.sortMode = "original";
   state.geometry = { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1 };
@@ -265,6 +265,7 @@ function setFile(file) {
   renderGeometryControls();
   state.selectedId = null;
   state.detections = [];
+  state.detectionOverrides = {};
   state.overlayVisible = true;
   state.zoom = 1;
   $("#exportReview").disabled = true;
@@ -370,10 +371,13 @@ function drawDetections(previewUrl, detections, imageSize) {
     const sy = img.naturalHeight / imageSize.height;
     detections.forEach((d) => {
       if (state.activeFilter !== "all" && d.class_name !== state.activeFilter) return;
+      const display = state.detectionOverrides[d.id] || {};
+      if (display.visible === false) return;
       const box = d.bbox;
       const selected = state.selectedId === d.id;
+      const emphasis = Math.max(0.5, Math.min(3, Number(display.lineScale) || 1));
       ctx.strokeStyle = selected ? "#d34e3e" : d.class_name === "wall" ? "#287c56" : d.class_name === "dimension_value" ? "#c47734" : "#4778a8";
-      ctx.lineWidth = selected ? Math.max(4, canvas.width / 450) : Math.max(2, canvas.width / 700);
+      ctx.lineWidth = (selected ? Math.max(4, canvas.width / 450) : Math.max(2, canvas.width / 700)) * emphasis;
       ctx.strokeRect(box.x1 * sx, box.y1 * sy, box.width * sx, box.height * sy);
     });
     if (state.calibration.points.length) {
@@ -3048,12 +3052,34 @@ function renderDetectionRows(detections) {
     $("#selectedDetectionScore").textContent = Math.round(selected.confidence * 100) + "%";
     $("#selectedDetectionPosition").textContent = Math.round(selected.bbox.x1) + ", " + Math.round(selected.bbox.y1) + " px";
     $("#selectedDetectionSize").textContent = Math.round(selected.bbox.width) + " × " + Math.round(selected.bbox.height) + " px";
+    const display = state.detectionOverrides[selected.id] || {};
+    $("#selectedBoxVisible").checked = display.visible !== false;
+    const lineScale = Math.max(0.5, Math.min(3, Number(display.lineScale) || 1));
+    $("#selectedBoxWeight").value = String(lineScale);
+    $("#selectedBoxWeightValue").textContent = lineScale.toFixed(2).replace(/0$/, "") + "×";
     inspector.classList.remove("hidden");
   } else {
     inspector.classList.add("hidden");
   }
   $("#noDetectionMatches").classList.toggle("hidden", visible !== 0 || rows.length === 0);
 }
+
+function updateSelectedDetectionDisplay(patch) {
+  if (!state.selectedId) return;
+  const current = state.detectionOverrides[state.selectedId] || {};
+  state.detectionOverrides[state.selectedId] = { ...current, ...patch };
+  renderDetectionRows(state.detections || []);
+  if (state.result && state.previewUrl) drawDetections(state.previewUrl, state.detections, state.result.image);
+}
+
+$("#selectedBoxVisible").addEventListener("change", (event) => {
+  updateSelectedDetectionDisplay({ visible: event.target.checked });
+});
+$("#selectedBoxWeight").addEventListener("input", (event) => {
+  const lineScale = Number(event.target.value);
+  $("#selectedBoxWeightValue").textContent = lineScale.toFixed(2).replace(/0$/, "") + "×";
+  updateSelectedDetectionDisplay({ lineScale });
+});
 
 $("#classFilter").addEventListener("change", (event) => {
   state.activeFilter = event.target.value;
