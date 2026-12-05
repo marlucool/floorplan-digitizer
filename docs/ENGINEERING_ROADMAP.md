@@ -262,7 +262,7 @@ Implemented capabilities:
 
 Important limits:
 
-- Training requires a compatible local PaddlePaddle environment, the matching PaddleOCR source/configuration and a compatible pretrained checkpoint. The installer provisions these assets in its private environment; the runtime remains separate from the core API dependencies.
+- Training requires a compatible local PaddlePaddle environment, the matching PaddleOCR source/configuration and a compatible pretrained checkpoint. The installer does not bundle or provision the PaddleOCR source checkout or pretrained checkpoint: the user must download/prepare those assets on demand through OCR Studio, which requires an internet connection for the initial acquisition. After preparation, the assets are stored locally for subsequent offline use; the runtime remains separate from the core API dependencies.
 - Training success does not demonstrate engineering accuracy. A useful test set must contain independent real scans and represent printed/handwritten, rotated, faded, skewed, compressed and overlapping dimension strings.
 - Split by original drawing and writer, not by individual crop, so near-duplicate handwriting and drawing styles cannot leak between train, validation and test.
 - Record dataset provenance, consent/rights, allowed use and redistribution status. Keep customer or otherwise sensitive scans out of public training data unless the rights and privacy basis are explicit.
