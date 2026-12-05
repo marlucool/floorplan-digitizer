@@ -56,7 +56,7 @@ def extract_release_notes(changelog: str, tag: str) -> str:
     def flush() -> None:
         if current:
             paragraph = " ".join(part.strip() for part in current).strip()
-            if paragraph and not paragraph.startswith(("#", "-", "*", ">", "|")):
+            if paragraph and not paragraph.startswith(("#", "-", ">", "|")):
                 paragraphs.append(paragraph)
             current.clear()
 
