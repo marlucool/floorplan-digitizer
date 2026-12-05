@@ -6474,6 +6474,7 @@ body {
   outline-offset: 3px;
 }
 body[data-planline-stage="upload"] .review-toolbar,
+body[data-planline-stage="selected"] .review-toolbar,
 body[data-planline-stage="upload"] #summary,
 body[data-planline-stage="upload"] #detectionList,
 body[data-planline-stage="upload"] #selectedDetection {
