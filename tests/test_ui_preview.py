@@ -57,6 +57,9 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
     legacy_architecture = (output / "architecture.html").read_text(encoding="utf-8")
     assert 'url=documentation/ARCHITECTURE.md.html' in legacy_architecture
     assert 'window.location.replace("documentation/ARCHITECTURE.md.html")' in legacy_architecture
+    legacy_directory_route = (output / "architecture.md" / "index.html").read_text(encoding="utf-8")
+    assert 'url=../documentation/ARCHITECTURE.md.html' in legacy_directory_route
+    assert 'window.location.replace("../documentation/ARCHITECTURE.md.html")' in legacy_directory_route
 
     documents = discover_documents(Path(__file__).resolve().parents[1] / "docs")
     assert len(documents) > 5
