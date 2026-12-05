@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 from scripts.build_ui_preview import build_preview, rewrite_routes
-from planline.documentation import discover_documents
+from planline.documentation import _add_heading_ids_and_render_toc, discover_documents
 
 
 def _assert_local_assets(output: Path, page: Path) -> None:
@@ -83,6 +83,10 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
     assert 'class="docs-featured-card" href="ARCHITECTURE.md.html"' not in hub
     assert 'class="documentation-file" href="ARCHITECTURE.md.html"' in hub
     assert "Planline architecture" not in hub.split("id=\"documentationStartTitle\"")[1].split("</section>")[0]
+    assert 'aria-controls="documentationFeatured documentationGuides documentationSecondary"' in hub
+    assert "dimension checks" in hub
+    assert "toLocaleLowerCase" not in hub
+    assert "toLowerCase()" in hub
     assert "Start here" in hub
     assert "More guides" in hub
     assert "Examples and supporting files" in hub
@@ -232,3 +236,16 @@ def test_every_generated_documentation_page_loads_the_canonical_stylesheet(tmp_p
         assert target.is_relative_to(output.resolve()), f"{page.relative_to(output)} escapes the preview root"
         assert target.is_file(), f"{page.relative_to(output)} references missing stylesheet {stylesheet.group(1)}"
         assert target.stat().st_size > 100_000, "The canonical UI stylesheet should not be an empty placeholder."
+
+
+
+def test_documentation_outline_is_omitted_without_section_headings() -> None:
+    rendered, toc = _add_heading_ids_and_render_toc("<h1>Short note</h1><p>One paragraph.</p>")
+    assert 'id="short-note"' in rendered
+    assert toc == ""
+
+
+def test_documentation_outline_is_rendered_for_section_headings() -> None:
+    rendered, toc = _add_heading_ids_and_render_toc("<h2>Dimensions</h2><p>Details.</p>")
+    assert 'id="dimensions"' in rendered
+    assert 'href="#dimensions"' in toc
