@@ -24,6 +24,7 @@ jobs:
     with:
       scan-args: |-
         --recursive
+        --data-source native
         --x-exclude=g:**/docs/archive/**
         ./
 
@@ -33,5 +34,6 @@ jobs:
     with:
       scan-args: |-
         --recursive
+        --data-source native
         --x-exclude=g:**/docs/archive/**
         ./
