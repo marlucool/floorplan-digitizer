@@ -1016,3 +1016,29 @@ def test_open_project_action_aligns_with_analyse_without_nested_panel() -> None:
         finally:
             server.shutdown()
             server.server_close()
+
+
+
+def test_pipeline_status_uses_one_disclosure_icon_that_tracks_open_state() -> None:
+    with TemporaryDirectory(prefix="planline-pipeline-disclosure-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                page.goto(f"{base_url}/drawing.html?pipeline-disclosure=1", wait_until="networkidle")
+                details = page.locator(".pipeline-details")
+                summary = details.locator(":scope > summary")
+                expect(details).to_be_visible()
+                assert summary.locator(".disclosure-mark").count() == 0
+                collapsed_icon = summary.evaluate("(el) => getComputedStyle(el, '::after').content")
+                assert collapsed_icon == '"+"', collapsed_icon
+                summary.click()
+                expect(details).to_have_attribute("open", "")
+                expanded_icon = summary.evaluate("(el) => getComputedStyle(el, '::after').content")
+                assert expanded_icon == '"−"', expanded_icon
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
