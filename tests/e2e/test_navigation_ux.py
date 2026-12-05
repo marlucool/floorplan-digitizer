@@ -726,3 +726,48 @@ def test_settings_renders_narrative_release_notes_from_update_api() -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_drawing_workspace_progressively_reveals_controls_and_adapts_layout() -> None:
+    with TemporaryDirectory(prefix="planline-progressive-workspace-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 1440, "height": 960})
+                page.goto(f"{base_url}/drawing.html", wait_until="networkidle")
+                expect(page.locator("body")).to_have_attribute("data-planline-stage", "upload")
+                review_toolbar = page.locator(".review-toolbar")
+                expect(review_toolbar).to_be_hidden()
+
+                page.locator("body").evaluate("(node) => node.dataset.planlineStage = 'selected'")
+                expect(review_toolbar).to_be_hidden()
+                selected_sidebar_width = page.locator(".sidebar").evaluate(
+                    "(node) => node.getBoundingClientRect().width"
+                )
+
+                page.locator("body").evaluate("(node) => node.dataset.planlineStage = 'analysed'")
+                expect(review_toolbar).to_be_visible()
+                analysed_sidebar_width = page.locator(".sidebar").evaluate(
+                    "(node) => node.getBoundingClientRect().width"
+                )
+                assert analysed_sidebar_width < selected_sidebar_width, {
+                    "selected": selected_sidebar_width,
+                    "analysed": analysed_sidebar_width,
+                }
+
+                for width in (768, 390, 320):
+                    page.set_viewport_size({"width": width, "height": 844})
+                    metrics = page.evaluate("""() => ({
+                        viewport: window.innerWidth,
+                        document: document.documentElement.scrollWidth,
+                        sidebar: document.querySelector('.sidebar').getBoundingClientRect().width,
+                        toolbar: getComputedStyle(document.querySelector('.review-toolbar')).display
+                    })""")
+                    assert metrics["document"] <= metrics["viewport"], metrics
+                    assert metrics["toolbar"] !== "none", metrics
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
