@@ -6614,3 +6614,23 @@ body[data-planline-stage="analysed"] .results-head {
   #selectedBoxWeight { grid-column: 1; }
   #selectedBoxHelp { grid-column: 1; }
 }
+
+.selected-detection {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(220px, auto);
+  align-items: center;
+  gap: 14px 24px;
+  background: var(--app-panel);
+  border-color: var(--app-border);
+}
+.selected-detection-metrics { justify-content: flex-end; }
+.detection-display-controls { grid-column: 1 / -1; }
+@media (max-width: 600px) {
+  .selected-detection {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 12px;
+  }
+  .selected-detection-metrics { justify-content: flex-start; }
+  .detection-display-controls { grid-column: 1; }
+}
