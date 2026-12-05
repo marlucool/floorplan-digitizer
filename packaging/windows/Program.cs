@@ -828,6 +828,23 @@ internal sealed class SetupForm : Form
             Assert(ReadFolder(Path.Combine(beforeMove, "app")) == "old-app", "Pre-move recovery removed the previous app.");
             Assert(ReadFolder(Path.Combine(beforeMove, "python")) == "old-python", "Pre-move recovery removed the previous Python runtime.");
 
+            // Reused Python runtime: app rollback must not delete a runtime that
+            // was intentionally left in place and therefore has no python.previous.
+            string reusedRuntime = Path.Combine(root, "reused-runtime");
+            Directory.CreateDirectory(reusedRuntime);
+            WriteFolder(Path.Combine(reusedRuntime, "app"), "new-app");
+            WriteFolder(Path.Combine(reusedRuntime, "app.previous"), "old-app");
+            WriteFolder(Path.Combine(reusedRuntime, "python"), "reused-python");
+            WriteInstallTransaction(
+                Path.Combine(reusedRuntime, ".planline-install-transaction"),
+                "pending",
+                hadPreviousPython: true,
+                hadPreviousApp: true
+            );
+            RecoverInterruptedInstall(reusedRuntime);
+            Assert(ReadFolder(Path.Combine(reusedRuntime, "app")) == "old-app", "Reused-runtime recovery did not restore the previous app.");
+            Assert(ReadFolder(Path.Combine(reusedRuntime, "python")) == "reused-python", "Reused-runtime recovery deleted the untouched Python runtime.");
+
             // Legacy interrupted installs without a journal still restore .previous folders.
             string legacy = Path.Combine(root, "legacy");
             Directory.CreateDirectory(legacy);
@@ -1145,6 +1162,48 @@ internal sealed class SetupForm : Form
             }
             else
             {
+                if (reusePythonRuntime)
+                {
+                    // The dependency fingerprint changed (or the existing environment
+                    // failed its health probe). Never mutate the working runtime in place:
+                    // stage a clean interpreter and promote it only after all probes pass.
+                    await SetStatusAsync("Preparing a replacement Python runtime while keeping the current installation intact…");
+                    DeleteDirectoryIfExists(pythonStagingDirectory);
+                    Directory.CreateDirectory(pythonStagingDirectory);
+
+                    await DownloadFileAsync(PythonUrl, pythonInstaller);
+                    try
+                    {
+                        await VerifySha256Async(pythonInstaller, PythonSha256);
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        await SetStatusAsync("Cached Python installer failed verification. Downloading a fresh copy…");
+                        await DownloadFileAsync(PythonUrl, pythonInstaller);
+                        await VerifySha256Async(pythonInstaller, PythonSha256);
+                    }
+
+                    await RunProcessAsync(
+                        pythonInstaller,
+                        new[]
+                        {
+                            "/quiet",
+                            "InstallAllUsers=0",
+                            "PrependPath=0",
+                            "Include_pip=1",
+                            "Include_launcher=0",
+                            "InstallLauncherAllUsers=0",
+                            "Include_test=0",
+                            "Include_doc=0",
+                            "Shortcuts=0",
+                            $"TargetDir={pythonStagingDirectory}",
+                        },
+                        installDirectory
+                    );
+                    python = Path.Combine(pythonStagingDirectory, "python.exe");
+                    reusePythonRuntime = false;
+                }
+
                 await SetStatusAsync(useGpu
                     ? "Installing NVIDIA-enabled PyTorch (CUDA 12.6)…"
                     : "Installing the CPU PyTorch runtime…");
@@ -1227,7 +1286,10 @@ internal sealed class SetupForm : Form
             string pythonBackupDirectory = Path.Combine(installDirectory, "python.previous");
             string transactionMarker = Path.Combine(installDirectory, ".planline-install-transaction");
             bool replacePythonRuntime = !reusePythonRuntime;
-            bool hadPreviousPython = replacePythonRuntime && Directory.Exists(pythonDirectory);
+            // Record whether a Python runtime existed before the transaction,
+            // even when it is deliberately reused and therefore has no backup folder.
+            // Recovery must preserve an untouched runtime when only the app is swapped.
+            bool hadPreviousPython = Directory.Exists(pythonDirectory);
             bool hadPreviousApp = Directory.Exists(finalAppDirectory);
 
             WriteInstallTransaction(transactionMarker, "pending", hadPreviousPython, hadPreviousApp);
