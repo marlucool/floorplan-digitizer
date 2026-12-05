@@ -1,6 +1,6 @@
 # The test suite does not load YOLO or either trained model.
 numpy>=1.26
-opencv-python-headless>=4.8
+opencv-python-headless>=5.1.0.95
 fastapi>=0.115,<1.0
 pydantic>=2.14.4,<3.0
 Pillow>=13.0.0,<14.0
