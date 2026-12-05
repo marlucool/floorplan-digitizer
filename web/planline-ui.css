@@ -6293,7 +6293,7 @@ body.documentation-page .documentation-article-heading h1 {
 }
 body.documentation-page .documentation-prose {
   font-family: var(--font-body);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.75;
 }
 body.documentation-page .documentation-prose h2,
