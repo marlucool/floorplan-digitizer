@@ -6,7 +6,7 @@ Planline is a local-first project for turning scanned or hand-drawn 2D floor pla
 >
 > **Pull request previews:** the `preview` label publishes that PR's version of the multi-page Planline workspace at `https://marlucool.github.io/floorplan-digitizer/pr-preview/<PR-number>/`. The link is posted in the PR conversation and refreshes whenever new commits are pushed. Removing the label or closing the PR removes its preview. The main website and all currently labelled PR previews are rebuilt together on every push to `main`.
 
-> **Documentation:** [Browse the full documentation library](https://marlucool.github.io/floorplan-digitizer/documentation/), including architecture notes, OCR dataset guidance, examples and archived source references. The same library is available locally from the Dashboard and workspace navigation.
+> **Documentation:** [Browse the full documentation library](https://marlucool.github.io/floorplan-digitizer/documentation/), including architecture notes, OCR dataset guidance, examples and archived source references. The [engineering language decision](docs/ENGINEERING_LANGUAGE_DECISION.md) explains why Planline keeps Python for computer vision and adopts TypeScript incrementally for browser code rather than attempting a wholesale Rust rewrite. The same library is available locally from the Dashboard and workspace navigation.
 
 The important problem is not tracing pixels. Survey drawings can be skewed, faded, low-resolution, or drawn approximately rather than to scale. Planline is being developed to read written dimensions, relate them to the correct parts of the drawing, detect contradictions, and keep uncertain results in a human review workflow.
 
