@@ -179,6 +179,9 @@ def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
                 _capture_ui_review(page, "drawing-mobile.png")
                 advanced = page.locator("#advancedGeometryTools")
                 expect(advanced).not_to_have_attribute("open", "")
+                # The preview has no backend analysis; simulate the analysed
+                # layout state before inspecting downstream tools.
+                page.locator("body").evaluate("(node) => node.dataset.planlineStage = 'analysed'")
                 page.get_by_text("Scale & geometry tools").click()
                 expect(advanced).to_have_attribute("open", "")
                 expect(page.locator("#calibrationHeading")).to_be_visible()
