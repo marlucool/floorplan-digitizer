@@ -4,7 +4,8 @@ on:
   push:
     branches: [main, 'ui/**']
   pull_request_target:
-    types: [opened, reopened, synchronize, labeled, unlabeled, closed]
+    # Branch pushes already rebuild previews; avoid duplicate synchronize runs.
+    types: [opened, reopened, labeled, unlabeled, closed]
   workflow_dispatch:
 
 # The build job only reads repository/PR data. Publishing and commenting use
