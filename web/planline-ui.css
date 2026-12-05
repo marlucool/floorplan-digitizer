@@ -6634,3 +6634,9 @@ body[data-planline-stage="analysed"] .results-head {
   .selected-detection-metrics { justify-content: flex-start; }
   .detection-display-controls { grid-column: 1; }
 }
+
+/* Keep downstream review out of the way until there are results to review. */
+body[data-planline-stage="upload"] #candidateReview,
+body[data-planline-stage="selected"] #candidateReview {
+  display: none;
+}
