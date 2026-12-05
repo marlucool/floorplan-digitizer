@@ -320,7 +320,7 @@ def render_documentation_index(
     featured_cards: list[str] = []
     for path in featured_paths:
         item = by_path[path]
-        search_text = " ".join((str(item["title"]), path, "guide")).casefold()
+        search_text = " ".join((str(item["title"]), path, "guide", featured_descriptions[path])).casefold()
         featured_cards.append(
             f'<a class="docs-featured-card" href="{html.escape(destination(item), quote=True)}" '
             f'data-search="{html.escape(search_text, quote=True)}">'
@@ -380,7 +380,7 @@ def render_documentation_index(
       <div class="documentation-search" role="search">
         <label for="documentationSearch">Search documentation</label>
         <div class="documentation-search-control">
-          <input id="documentationSearch" type="search" placeholder="Search guides, topics and filenames" autocomplete="off" aria-controls="documentationLibrary">
+          <input id="documentationSearch" type="search" placeholder="Search guides, topics and filenames" autocomplete="off" aria-controls="documentationFeatured documentationGuides documentationSecondary">
           <kbd aria-hidden="true">/</kbd>
           <button id="documentationSearchClear" type="button" hidden>Clear</button>
         </div>
@@ -423,7 +423,7 @@ def render_documentation_index(
       const guidesSection = document.querySelector("#documentationGuides")?.closest("section");
       const initialCount = searchable.length;
       const applyFilter = () => {{
-        const query = input.value.trim().toLocaleLowerCase();
+        const query = input.value.trim().toLowerCase();
         let visible = 0;
         for (const item of searchable) {{
           const shown = !query || item.dataset.search.includes(query);
@@ -521,7 +521,7 @@ def _add_heading_ids_and_render_toc(rendered_html: str) -> tuple[str, str]:
     toc = (
         '<ul class="documentation-toc-list">' + "".join(entries) + "</ul>"
         if entries
-        else '<p class="documentation-muted">No section links available.</p>'
+        else ""
     )
     return rendered, toc
 
