@@ -376,9 +376,14 @@ function drawDetections(previewUrl, detections, imageSize) {
       const box = d.bbox;
       const selected = state.selectedId === d.id;
       const emphasis = Math.max(0.5, Math.min(3, Number(display.lineScale) || 1));
+      const boxScale = Math.max(0.5, Math.min(2, Number(display.boxScale) || 1));
+      const centerX = box.x1 + box.width / 2;
+      const centerY = box.y1 + box.height / 2;
+      const displayWidth = box.width * boxScale;
+      const displayHeight = box.height * boxScale;
       ctx.strokeStyle = selected ? "#d34e3e" : d.class_name === "wall" ? "#287c56" : d.class_name === "dimension_value" ? "#c47734" : "#4778a8";
       ctx.lineWidth = (selected ? Math.max(4, canvas.width / 450) : Math.max(2, canvas.width / 700)) * emphasis;
-      ctx.strokeRect(box.x1 * sx, box.y1 * sy, box.width * sx, box.height * sy);
+      ctx.strokeRect((centerX - displayWidth / 2) * sx, (centerY - displayHeight / 2) * sy, displayWidth * sx, displayHeight * sy);
     });
     if (state.calibration.points.length) {
       const points = state.calibration.points.map((point) => ({ x: point.x * sx, y: point.y * sy }));
@@ -3054,6 +3059,9 @@ function renderDetectionRows(detections) {
     $("#selectedDetectionSize").textContent = Math.round(selected.bbox.width) + " × " + Math.round(selected.bbox.height) + " px";
     const display = state.detectionOverrides[selected.id] || {};
     $("#selectedBoxVisible").checked = display.visible !== false;
+    const boxScale = Math.max(0.5, Math.min(2, Number(display.boxScale) || 1));
+    $("#selectedBoxScale").value = String(boxScale);
+    $("#selectedBoxScaleValue").textContent = boxScale.toFixed(1) + "×";
     const lineScale = Math.max(0.5, Math.min(3, Number(display.lineScale) || 1));
     $("#selectedBoxWeight").value = String(lineScale);
     $("#selectedBoxWeightValue").textContent = lineScale.toFixed(2).replace(/0$/, "") + "×";
@@ -3074,6 +3082,11 @@ function updateSelectedDetectionDisplay(patch) {
 
 $("#selectedBoxVisible").addEventListener("change", (event) => {
   updateSelectedDetectionDisplay({ visible: event.target.checked });
+});
+$("#selectedBoxScale").addEventListener("input", (event) => {
+  const boxScale = Number(event.target.value);
+  $("#selectedBoxScaleValue").textContent = boxScale.toFixed(1) + "×";
+  updateSelectedDetectionDisplay({ boxScale });
 });
 $("#selectedBoxWeight").addEventListener("input", (event) => {
   const lineScale = Number(event.target.value);
