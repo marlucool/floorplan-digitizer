@@ -6161,6 +6161,9 @@ body.architecture-page > main {
   min-width: 0;
   color: var(--app-muted);
 }
+html[data-planline-preview="true"] .documentation-outline {
+  top: calc(var(--preview-banner-height, 46px) + 100px);
+}
 .documentation-outline details {
   padding: 15px;
   border: 1px solid var(--app-border);
@@ -6201,7 +6204,7 @@ body.architecture-page > main {
 @media (max-width: 1220px) {
   .documentation-reading-grid,
   .documentation-reading-grid.has-outline { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .documentation-outline { position: static; order: -1; }
+  .documentation-outline { position: static; }
   .documentation-outline details { padding: 12px 14px; }
   .documentation-outline nav { margin-top: 10px; }
 }
