@@ -481,6 +481,24 @@ def test_settings_remains_a_single_column_page_without_secondary_navigation() ->
                     assert len(geometry["cards"]) == 4
                     assert geometry["cards"] == sorted(geometry["cards"]), geometry
                     assert geometry["sticky"] == 0, geometry
+
+                    header_geometry = page.evaluate("""() => {
+                        const header = document.querySelector(".topbar").getBoundingClientRect();
+                        const brand = document.querySelector(".brand").getBoundingClientRect();
+                        const navigation = document.querySelector("#primaryNavigation").getBoundingClientRect();
+                        const main = document.querySelector("main.settings-main").getBoundingClientRect();
+                        return {
+                            header: {top: header.top, bottom: header.bottom, height: header.height},
+                            brand: {top: brand.top, bottom: brand.bottom},
+                            navigation: {top: navigation.top, bottom: navigation.bottom},
+                            mainTop: main.top
+                        };
+                    }""")
+                    assert header_geometry["mainTop"] >= header_geometry["header"]["bottom"] - 1, header_geometry
+                    if 760 < width <= 1120:
+                        assert header_geometry["header"]["height"] > 90, header_geometry
+                        assert header_geometry["navigation"]["top"] >= header_geometry["brand"]["bottom"] - 1, header_geometry
+                        assert header_geometry["navigation"]["bottom"] <= header_geometry["header"]["bottom"] + 1, header_geometry
                 browser.close()
         finally:
             server.terminate()
