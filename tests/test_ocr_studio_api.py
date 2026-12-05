@@ -250,7 +250,7 @@ def test_ocr_model_list_includes_base_and_local_fine_tuned_models(tmp_path: Path
     assert any(item["model_id"] == f"trained:{dataset_id}:012345abcdef" for item in models)
 
 
-def test_review_recognition_returns_unverified_crop_predictions(monkeypatch) -> None:
+def test_review_recognition_returns_unverified_crop_predictions(tmp_path, monkeypatch) -> None:
     from planline import api as planline_api
 
     image = np.full((16, 28, 3), 255, dtype=np.uint8)
