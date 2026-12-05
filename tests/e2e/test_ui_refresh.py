@@ -365,6 +365,13 @@ def test_detection_review_stays_inside_the_drawing_workbench() -> None:
                 canvas = page.locator("#canvasWrap")
                 expect(review).to_be_hidden()
                 expect(canvas).to_be_visible()
+                # The static preview has no analysis result, so test the
+                # downstream layout directly without pretending the workflow
+                # navigation can unlock real analysis-dependent content.
+                pipeline = page.locator("#sourceDrawing details.pipeline-details")
+                pipeline.locator("summary").click()
+                expect(pipeline.locator(".pipeline li")).to_have_count(5)
+
                 page.locator("body").evaluate("(node) => node.dataset.planlineStage = 'analysed'")
                 expect(review).to_be_visible()
                 assert review.locator("xpath=..").get_attribute("class") == "drawing-panel"
@@ -389,8 +396,9 @@ def test_detection_review_stays_inside_the_drawing_workbench() -> None:
                 )
                 assert advanced_is_outside_sidebar
 
-                # The geometry step reveals the complete toolset from its single parent disclosure.
-                page.locator('.workflow-step[data-step="draw"]').click()
+                # Open the disclosure directly: workflow navigation correctly
+                # redirects to analysis when no real drawing has been analysed.
+                page.locator("#advancedGeometryTools").evaluate("(node) => { node.open = true; }")
                 expect(page.locator("#advancedGeometryTools")).to_have_attribute("open", "")
                 expect(page.locator("#geometryDetails")).to_be_visible()
                 expect(page.locator("#geometryDetails")).to_have_js_property("tagName", "SECTION")
@@ -406,10 +414,6 @@ def test_detection_review_stays_inside_the_drawing_workbench() -> None:
                 image_options.locator("summary").click()
                 for control in ("#confidenceThreshold", "#brightnessControl", "#contrastControl"):
                     expect(page.locator(control)).to_be_visible()
-
-                pipeline = page.locator("#sourceDrawing details.pipeline-details")
-                pipeline.locator("summary").click()
-                expect(pipeline.locator(".pipeline li")).to_have_count(5)
 
                 chain = page.locator("#chainChecker")
                 chain.locator("summary").click()
