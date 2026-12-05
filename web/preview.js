@@ -7,7 +7,13 @@ document.documentElement.dataset.planlinePreview = "true";
 
   // The Pages site has no backend. Never return fabricated analysis results.
   window.fetch = async (input, init = {}) => {
-    const rawUrl = typeof input === "string" ? input : input.url;
+    // fetch() accepts strings, Request objects and URL objects.
+    // URL instances expose href (not Request.url), so handle each explicitly.
+    const rawUrl = input instanceof URL
+      ? input.href
+      : input instanceof Request
+        ? input.url
+        : input;
     const url = new URL(rawUrl, window.location.href);
     if (!url.pathname.startsWith("/api/")) return nativeFetch(input, init);
     return new Response(JSON.stringify({
