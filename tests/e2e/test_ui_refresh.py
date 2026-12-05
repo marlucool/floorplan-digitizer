@@ -499,6 +499,19 @@ def test_settings_remains_a_single_column_page_without_secondary_navigation() ->
                         assert header_geometry["header"]["height"] > 90, header_geometry
                         assert header_geometry["navigation"]["top"] >= header_geometry["brand"]["bottom"] - 1, header_geometry
                         assert header_geometry["navigation"]["bottom"] <= header_geometry["header"]["bottom"] + 1, header_geometry
+                        theme_geometry = page.locator(".theme-toggle").evaluate("""button => {
+                            const buttonBox = button.getBoundingClientRect();
+                            const navBox = document.querySelector("#primaryNavigation").getBoundingClientRect();
+                            return {
+                                button: {left: buttonBox.left, right: buttonBox.right, top: buttonBox.top, bottom: buttonBox.bottom, width: buttonBox.width, height: buttonBox.height},
+                                nav: {left: navBox.left, right: navBox.right, top: navBox.top, bottom: navBox.bottom}
+                            };
+                        }""")
+                        assert theme_geometry["button"]["left"] >= theme_geometry["nav"]["left"], theme_geometry
+                        assert theme_geometry["button"]["right"] <= theme_geometry["nav"]["right"], theme_geometry
+                        assert theme_geometry["button"]["top"] >= theme_geometry["nav"]["top"], theme_geometry
+                        assert theme_geometry["button"]["bottom"] <= theme_geometry["nav"]["bottom"], theme_geometry
+                        assert abs(theme_geometry["button"]["width"] - theme_geometry["button"]["height"]) <= 1, theme_geometry
                 browser.close()
         finally:
             server.terminate()
