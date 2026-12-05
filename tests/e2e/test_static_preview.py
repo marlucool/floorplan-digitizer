@@ -97,6 +97,34 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                         if response.status >= 400 and response.url.startswith(url) else None)
                     page.on("request", lambda request: api_requests.append(request.url) if "/api/" in request.url else None)
                     page.goto(url, wait_until="networkidle")
+                    # Both supported object forms must be blocked just like string API URLs.
+                    preview_api_results = page.evaluate("""async () => {
+                        const inputs = [
+                            new URL("/api/health", window.location.href),
+                            new Request(new URL("/api/health", window.location.href))
+                        ];
+                        return await Promise.all(inputs.map(async (input) => {
+                            const response = await fetch(input);
+                            const body = await response.json();
+                            return {
+                                status: response.status,
+                                marker: response.headers.get("X-Planline-Preview"),
+                                detail: body.detail
+                            };
+                        }));
+                    }""")
+                    assert preview_api_results == [
+                        {
+                            "status": 503,
+                            "marker": "static-preview",
+                            "detail": "This operation is available in the installed Planline app."
+                        },
+                        {
+                            "status": 503,
+                            "marker": "static-preview",
+                            "detail": "This operation is available in the installed Planline app."
+                        }
+                    ]
                     _assert_canonical_stylesheet(page)
                     expect(page.locator("h1").first).to_have_text("Projects")
                     expect(page.locator("html")).to_have_attribute("data-theme", "dark")
