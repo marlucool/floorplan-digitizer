@@ -216,9 +216,8 @@ jobs:
     permissions:
       pages: write
       id-token: write
-    # Let the deploy action perform the Pages deployment directly. The
-    # repository's github-pages environment was rejecting this non-default
-    # feature branch before a runner was allocated.
+    # Keep the deployment job independent of environment-level branch
+    # protection so preview builds from feature branches can deploy as well.
     runs-on: ubuntu-latest
     outputs:
       page_url: ${{ steps.deployment.outputs.page_url }}
