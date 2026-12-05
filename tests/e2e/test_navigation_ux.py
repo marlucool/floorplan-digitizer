@@ -740,15 +740,20 @@ def test_drawing_workspace_progressively_reveals_controls_and_adapts_layout() ->
                 expect(page.locator("body")).to_have_attribute("data-planline-stage", "upload")
                 review_toolbar = page.locator(".review-toolbar")
                 expect(review_toolbar).to_be_hidden()
+                for selector in ("#candidateReview", "#advancedGeometryTools", "#chainChecker", "#dimensionNetworkDetails"):
+                    expect(page.locator(selector)).to_be_hidden()
 
                 page.locator("body").evaluate("(node) => node.dataset.planlineStage = 'selected'")
                 expect(review_toolbar).to_be_hidden()
+                expect(page.locator("#advancedGeometryTools")).to_be_hidden()
                 selected_sidebar_width = page.locator(".sidebar").evaluate(
                     "(node) => node.getBoundingClientRect().width"
                 )
 
                 page.locator("body").evaluate("(node) => node.dataset.planlineStage = 'analysed'")
                 expect(review_toolbar).to_be_visible()
+                for selector in ("#candidateReview", "#advancedGeometryTools", "#chainChecker", "#dimensionNetworkDetails"):
+                    expect(page.locator(selector)).to_be_visible()
                 analysed_sidebar_width = page.locator(".sidebar").evaluate(
                     "(node) => node.getBoundingClientRect().width"
                 )
