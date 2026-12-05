@@ -10,6 +10,8 @@ from typing import Any
 import cv2
 import numpy as np
 
+from .ocr_training import exported_recognition_model_name
+
 
 MODEL_DEFAULT = "PP-OCRv5_mobile_rec"
 
@@ -193,7 +195,12 @@ def main(argv: list[str] | None = None) -> int:
             model_dir = args.model_dir.expanduser().resolve()
             if not model_dir.is_dir() or not any(model_dir.glob("*.pdiparams")):
                 raise ValueError(f"Fine-tuned model directory is missing exported .pdiparams weights: {model_dir}")
-            recognizer = TextRecognition(model_dir=str(model_dir), device=args.device)
+            recognizer_model_name = exported_recognition_model_name(model_dir)
+            recognizer = TextRecognition(
+                model_name=recognizer_model_name,
+                model_dir=str(model_dir),
+                device=args.device,
+            )
             model_name = str(model_dir)
         else:
             recognizer = TextRecognition(model_name=args.model, device=args.device)
@@ -218,6 +225,7 @@ def main(argv: list[str] | None = None) -> int:
         output = {
             "engine": "PaddleOCR",
             "model": model_name,
+            "model_name": recognizer_model_name if args.model_dir is not None else args.model,
             "input_kind": input_kind,
             **source_info,
             "predictions": predictions,

@@ -250,7 +250,7 @@ def test_ocr_model_list_includes_base_and_local_fine_tuned_models(tmp_path: Path
     assert any(item["model_id"] == f"trained:{dataset_id}:012345abcdef" for item in models)
 
 
-def test_review_recognition_returns_unverified_crop_predictions(monkeypatch) -> None:
+def test_review_recognition_returns_unverified_crop_predictions(tmp_path, monkeypatch) -> None:
     from planline import api as planline_api
 
     image = np.full((16, 28, 3), 255, dtype=np.uint8)
@@ -264,9 +264,16 @@ def test_review_recognition_returns_unverified_crop_predictions(monkeypatch) -> 
         def json(self):
             return {"res": {"rec_text": "4,200 mm", "rec_score": 0.93}}
 
+    selected_models: list[dict[str, str | None]] = []
+
     class FakeTextRecognition:
-        def __init__(self, model_name=None, device=None):
-            assert model_name == "PP-OCRv5_mobile_rec"
+        def __init__(self, model_name=None, model_dir=None, device=None):
+            selected_models.append({
+                "model_name": model_name,
+                "model_dir": model_dir,
+                "device": device,
+            })
+            assert model_name in {"PP-OCRv5_mobile_rec", "PP-OCRv5_server_rec"}
             assert device == "cpu"
 
         def predict(self, input, batch_size=1):
@@ -288,9 +295,14 @@ def test_review_recognition_returns_unverified_crop_predictions(monkeypatch) -> 
 
     monkeypatch.setattr(builtins, "__import__", recording_import)
 
+    root = tmp_path / "ocr"
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", root)
     app = FastAPI()
     app.include_router(ocr_studio_api.router)
     client = TestClient(app)
+    created = client.post("/api/ocr/datasets", json={"name": "handwriting"})
+    assert created.status_code == 201, created.text
+    dataset_id = created.json()["dataset_id"]
     review = {
         "schema_version": "planline-detection-review/v1",
         "source": {
@@ -323,6 +335,37 @@ def test_review_recognition_returns_unverified_crop_predictions(monkeypatch) -> 
         {"detection_id": "det-001", "text": "4,200 mm", "confidence": 0.93}
     ]
     assert any("unverified suggestions" in note for note in payload["notes"])
+
+    # Fine-tuned exports must retain the model definition that created them;
+    # PaddleOCR's default model may not match the exported PP-OCRv5 weights.
+    run_dir = root / dataset_id / "training_runs" / "012345abcdef"
+    inference_dir = run_dir / "inference"
+    inference_dir.mkdir(parents=True)
+    (inference_dir / "inference.pdiparams").write_bytes(b"weights")
+    (run_dir / "job.json").write_text(
+        json.dumps({"model_variant": "server"}), encoding="utf-8"
+    )
+    trained_response = client.post(
+        "/api/ocr/recognize-review",
+        data={
+            "review_json": json.dumps(review),
+            "model_id": f"trained:{dataset_id}:012345abcdef",
+            "device": "cpu",
+        },
+        files={"file": ("plan.png", _png(), "image/png")},
+    )
+    assert trained_response.status_code == 200, trained_response.text
+    trained_payload = trained_response.json()
+    assert trained_payload["model_name"] == "PP-OCRv5_server_rec"
+    assert trained_payload["model"] == str(inference_dir.resolve())
+    assert selected_models == [
+        {"model_name": "PP-OCRv5_mobile_rec", "model_dir": None, "device": "cpu"},
+        {
+            "model_name": "PP-OCRv5_server_rec",
+            "model_dir": str(inference_dir.resolve()),
+            "device": "cpu",
+        },
+    ]
 
 
 @pytest.mark.parametrize(

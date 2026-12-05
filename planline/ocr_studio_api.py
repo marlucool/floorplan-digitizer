@@ -34,7 +34,14 @@ from .dataset import (
     validate_dataset,
     update_crop_sample,
 )
-from .ocr_training import cancel_job, get_job, list_jobs, start_benchmark_job, start_training_job
+from .ocr_training import (
+    cancel_job,
+    exported_recognition_model_name,
+    get_job,
+    list_jobs,
+    start_benchmark_job,
+    start_training_job,
+)
 from .ocr_training_assets import ensure_training_assets, training_assets_status
 from .ocr_quality import audit_dataset
 
@@ -406,13 +413,18 @@ def recognize_review_crops(
             model_dir = (training_root / parts[2] / "inference").resolve()
             if not model_dir.is_relative_to(training_root) or not model_dir.is_dir() or not any(model_dir.glob("*.pdiparams")):
                 raise ValueError("Selected fine-tuned model is missing or is outside this dataset's training_runs folder.")
+            model_name = exported_recognition_model_name(model_dir)
         else:
             raise ValueError("Select a supported base recogniser or a local fine-tuned model.")
 
         from paddleocr import TextRecognition
         with _OCR_INFERENCE_LOCK:
             if model_dir is not None:
-                recognizer = TextRecognition(model_dir=str(model_dir), device=device)
+                recognizer = TextRecognition(
+                    model_name=model_name,
+                    model_dir=str(model_dir),
+                    device=device,
+                )
             else:
                 recognizer = TextRecognition(model_name=model_name, device=device)
             predictions, skipped = recognize_review_crops(review, image, recognizer)
@@ -428,7 +440,8 @@ def recognize_review_crops(
 
     return {
         "engine": "PaddleOCR",
-        "model": model_name or str(model_dir),
+        "model": str(model_dir) if model_dir is not None else model_name,
+        "model_name": model_name,
         "device": device,
         "predictions": predictions,
         "skipped_crops": skipped,

@@ -25,6 +25,45 @@ MODEL_CONFIGS = {
     "server": "configs/rec/PP-OCRv5/PP-OCRv5_server_rec.yml",
 }
 
+MODEL_NAMES = {
+    "mobile": "PP-OCRv5_mobile_rec",
+    "server": "PP-OCRv5_server_rec",
+}
+
+
+def exported_recognition_model_name(model_dir: Path) -> str:
+    """Resolve the model definition paired with a Planline exported recogniser."""
+    model_dir = model_dir.expanduser().resolve()
+    metadata_path = model_dir.parent / "job.json"
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        metadata = {}
+    if isinstance(metadata, dict):
+        model_name = MODEL_NAMES.get(str(metadata.get("model_variant", "")))
+        if model_name:
+            return model_name
+
+    # Older or externally moved exports may no longer have their training job
+    # metadata. PaddleOCR also writes the model name into its inference config.
+    for config_path in sorted((*model_dir.glob("*.yml"), *model_dir.glob("*.yaml"))):
+        try:
+            config_text = config_path.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        match = re.search(
+            r"""(?m)^\s*model_name\s*:\s*['"]?([A-Za-z0-9_.-]+)""",
+            config_text,
+        )
+        if match:
+            return match.group(1)
+
+    raise ValueError(
+        "Could not determine the model name for this exported recogniser. "
+        "Keep its training job.json or PaddleOCR inference YAML beside the model weights."
+    )
+
+
 _JOBS: dict[str, dict[str, Any]] = {}
 _PROCESSES: dict[str, subprocess.Popen[str]] = {}
 _JOB_LOCK = threading.RLock()
