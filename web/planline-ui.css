@@ -6987,7 +6987,7 @@ html[data-theme="light"] body {
 }
 
 /* Inputs and menus need contrast, not transparency that harms readability. */
-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]):not([type="file"]):not([type="submit"]):not([type="button"]):not([type="reset"]),
 select,
 textarea {
   border-color: var(--glass-border);
