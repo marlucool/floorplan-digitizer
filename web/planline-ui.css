@@ -7333,6 +7333,16 @@ body[data-page] .top-links .theme-toggle svg {
   }
 }
 
+/* The static-preview header has a more specific fixed-height rule.
+   Override it at tablet widths too, otherwise the wrapped nav paints outside
+   the 68px header even though the generic app-shell rule says height:auto. */
+@media (max-width: 1120px) and (min-width: 761px) {
+  html[data-planline-preview="true"] body[data-page] .topbar {
+    height: auto;
+    min-height: 68px;
+  }
+}
+
 
 /* Mobile navigation sizing guard.
    The tablet rule above gives .top-links a 100% flex basis. On phones the
