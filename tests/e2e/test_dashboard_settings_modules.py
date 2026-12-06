@@ -109,7 +109,7 @@ def test_dashboard_health_refresh_handles_success_and_api_failure() -> None:
             page.wait_for_function(
                 "document.querySelector('#healthTitle')?.textContent === 'Local API unavailable'"
             )
-            assert "Local API unavailable in test." in page.locator("#healthDetails").inner_text()
+            assert "HTTP 503" in page.locator("#healthDetails").inner_text()
             browser.close()
     finally:
         server.shutdown()
