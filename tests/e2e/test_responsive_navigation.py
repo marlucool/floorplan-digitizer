@@ -1,0 +1,69 @@
+from __future__ import annotations
+
+import threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, format: str, *args: object) -> None:
+        pass
+
+
+def test_navigation_and_theme_toggle_stay_inside_header_at_responsive_widths() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    handler = partial(QuietHandler, directory=str(web_dir))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page()
+            for width in (390, 760, 761, 820, 900, 1024, 1180, 1280, 1440):
+                page.set_viewport_size({"width": width, "height": 900})
+                page.goto(f"http://127.0.0.1:{server.server_port}/dashboard.html")
+                page.wait_for_load_state("domcontentloaded")
+
+                header = page.locator(".topbar")
+                nav = page.locator("#primaryNavigation")
+                toggle = page.locator("#themeToggle")
+                assert header.count() == nav.count() == toggle.count() == 1
+
+                if width <= 760:
+                    page.locator(".nav-menu-toggle").click()
+                    assert page.locator(".topbar").evaluate(
+                        "(el) => el.classList.contains('menu-open')"
+                    )
+
+                header_box = header.bounding_box()
+                nav_box = nav.bounding_box()
+                toggle_box = toggle.bounding_box()
+                assert header_box and nav_box and toggle_box
+
+                assert toggle_box["x"] >= header_box["x"] - 1
+                assert toggle_box["x"] + toggle_box["width"] <= header_box["x"] + header_box["width"] + 1
+                assert toggle_box["y"] >= header_box["y"] - 1
+                assert toggle_box["y"] + toggle_box["height"] <= header_box["y"] + header_box["height"] + 1
+
+                if width > 760:
+                    brand_box = page.locator(".brand").bounding_box()
+                    assert brand_box
+                    assert nav_box["y"] >= brand_box["y"] + brand_box["height"] - 1
+
+                active = page.locator('.repo-link[aria-current="page"]')
+                assert active.count() == 1
+                glow_opacity = active.evaluate(
+                    "(el) => Number(getComputedStyle(el, '::after').opacity)"
+                )
+                assert glow_opacity > 0
+
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
