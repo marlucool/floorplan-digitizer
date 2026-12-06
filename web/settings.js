@@ -1,4 +1,5 @@
 "use strict";
+/* Typed Settings controller. Browser runtime remains settings.js. */
 const $settings = (selector) => document.querySelector(selector);
 function settingsErrorMessage(error, fallback) {
     if (error instanceof Error && error.message)
