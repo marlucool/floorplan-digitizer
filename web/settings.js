@@ -1,6 +1,6 @@
 "use strict";
 const $ = (selector) => document.querySelector(selector);
-function errorMessage(error, fallback) {
+function settingsErrorMessage(error, fallback) {
     if (error instanceof Error && error.message)
         return error.message;
     if (typeof error === "string" && error)
@@ -8,7 +8,7 @@ function errorMessage(error, fallback) {
     return fallback;
 }
 const CHECK_KEY = "planline-auto-check-updates";
-const autoCheck = $("#autoCheckUpdates");
+const autoCheck = $settings("#autoCheckUpdates");
 try {
     if (autoCheck)
         autoCheck.checked = localStorage.getItem(CHECK_KEY) !== "false";
@@ -20,8 +20,8 @@ autoCheck?.addEventListener("change", () => {
     }
     catch { /* Optional preference. */ }
 });
-const appearance = $("#appearancePreference");
-const themeToggle = $("#themeToggle");
+const appearance = $settings("#appearancePreference");
+const themeToggle = $settings("#themeToggle");
 function syncAppearancePreference() {
     if (appearance)
         appearance.value = document.documentElement.dataset.theme === "light" ? "light" : "dark";
@@ -34,9 +34,9 @@ appearance?.addEventListener("change", () => {
 });
 new MutationObserver(syncAppearancePreference).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 function setUpdateState(kind, title, message) {
-    const indicator = $(".update-indicator");
-    const updateTitle = $("#updateTitle");
-    const updateMessage = $("#updateMessage");
+    const indicator = $settings(".update-indicator");
+    const updateTitle = $settings("#updateTitle");
+    const updateMessage = $settings("#updateMessage");
     if (indicator) {
         indicator.textContent = title;
         indicator.dataset.state = kind;
@@ -47,8 +47,8 @@ function setUpdateState(kind, title, message) {
         updateMessage.textContent = message;
 }
 function showReleaseNotes(text) {
-    const wrap = $("#releaseNotesWrap");
-    const notes = $("#releaseNotes");
+    const wrap = $settings("#releaseNotesWrap");
+    const notes = $settings("#releaseNotes");
     if (!text.trim()) {
         wrap?.classList.add("hidden");
         if (notes)
@@ -60,14 +60,14 @@ function showReleaseNotes(text) {
     wrap?.classList.remove("hidden");
 }
 async function checkUpdates() {
-    const button = $("#checkUpdates");
+    const button = $settings("#checkUpdates");
     if (!button)
         return;
     button.disabled = true;
     button.textContent = "Checking GitHub…";
     setUpdateState("checking", "Checking for updates", "Contacting the Planline GitHub Releases API…");
-    const installButton = $("#installUpdate");
-    const releaseLink = $("#viewRelease");
+    const installButton = $settings("#installUpdate");
+    const releaseLink = $settings("#viewRelease");
     if (installButton)
         installButton.hidden = true;
     releaseLink?.classList.add("hidden");
@@ -76,7 +76,7 @@ async function checkUpdates() {
         const result = await response.json().catch(() => ({}));
         if (!response.ok)
             throw new Error(result.detail || "GitHub could not be checked.");
-        const version = $("#currentVersion");
+        const version = $settings("#currentVersion");
         if (version)
             version.textContent = result.current_version ? "v" + result.current_version : "Unknown";
         if (releaseLink) {
@@ -105,7 +105,7 @@ async function checkUpdates() {
         }
     }
     catch (error) {
-        setUpdateState("error", "Update check failed", errorMessage(error, "GitHub could not be reached."));
+        setUpdateState("error", "Update check failed", settingsErrorMessage(error, "GitHub could not be reached."));
         showReleaseNotes("");
     }
     finally {
@@ -113,8 +113,8 @@ async function checkUpdates() {
         button.textContent = "Check for updates";
     }
 }
-$("#checkUpdates")?.addEventListener("click", checkUpdates);
-$("#installUpdate")?.addEventListener("click", async (event) => {
+$settings("#checkUpdates")?.addEventListener("click", checkUpdates);
+$settings("#installUpdate")?.addEventListener("click", async (event) => {
     const button = event.currentTarget;
     button.disabled = true;
     button.textContent = "Downloading and verifying…";
@@ -141,12 +141,12 @@ $("#installUpdate")?.addEventListener("click", async (event) => {
     catch (error) {
         button.disabled = false;
         button.textContent = "Download and install update →";
-        setUpdateState("error", "Update failed", errorMessage(error, "The update could not be installed."));
+        setUpdateState("error", "Update failed", settingsErrorMessage(error, "The update could not be installed."));
     }
 });
 async function loadCurrentVersion() {
-    const version = $("#currentVersion");
-    const runtime = $("#settingsRuntimeStatus");
+    const version = $settings("#currentVersion");
+    const runtime = $settings("#settingsRuntimeStatus");
     try {
         const response = await fetch("/api/health", { cache: "no-store" });
         if (!response.ok)
@@ -170,29 +170,29 @@ async function loadCurrentVersion() {
     }
 }
 if (window.PLANLINE_PREVIEW === true) {
-    const topMeta = $(".top-meta");
+    const topMeta = $settings(".top-meta");
     if (topMeta)
         topMeta.hidden = true;
-    const version = $("#currentVersion");
+    const version = $settings("#currentVersion");
     if (version)
         version.hidden = true;
-    const runtime = $("#settingsRuntimeStatus");
+    const runtime = $settings("#settingsRuntimeStatus");
     const runtimePreference = runtime?.closest(".settings-runtime-preference");
     if (runtimePreference instanceof HTMLElement)
         runtimePreference.hidden = true;
-    const updateStatus = $("#updateStatus");
+    const updateStatus = $settings("#updateStatus");
     if (updateStatus)
         updateStatus.hidden = true;
-    const indicator = $(".update-indicator");
+    const indicator = $settings(".update-indicator");
     if (indicator)
         indicator.hidden = true;
-    const aboutCopy = $("#applicationSettings .settings-copy");
+    const aboutCopy = $settings("#applicationSettings .settings-copy");
     if (aboutCopy)
         aboutCopy.textContent = "Planline is a desktop-first workspace for reviewing floor plans and preparing 2D geometry.";
-    const checkButton = $("#checkUpdates");
+    const checkButton = $settings("#checkUpdates");
     if (checkButton)
         checkButton.disabled = true;
-    const installButton = $("#installUpdate");
+    const installButton = $settings("#installUpdate");
     if (installButton)
         installButton.hidden = true;
 }
