@@ -59,7 +59,23 @@ def test_navigation_and_theme_toggle_stay_inside_header_at_responsive_widths() -
                     assert toggle_box["y"] + toggle_box["height"] <= header_box["y"] + header_box["height"] + 1
                     brand_box = page.locator(".brand").bounding_box()
                     assert brand_box
-                    assert nav_box["y"] >= brand_box["y"] + brand_box["height"] - 1
+                    # Wide desktop layouts may keep the navigation beside the
+                    # brand; tablet layouts intentionally place it on a second
+                    # row. In either case their boxes must not intersect.
+                    nav_right = nav_box["x"] + nav_box["width"]
+                    nav_bottom = nav_box["y"] + nav_box["height"]
+                    brand_right = brand_box["x"] + brand_box["width"]
+                    brand_bottom = brand_box["y"] + brand_box["height"]
+                    separated = (
+                        nav_right <= brand_box["x"] + 1
+                        or brand_right <= nav_box["x"] + 1
+                        or nav_bottom <= brand_box["y"] + 1
+                        or brand_bottom <= nav_box["y"] + 1
+                    )
+                    assert separated, (
+                        f"navigation overlaps brand at {width}px: "
+                        f"nav={nav_box}, brand={brand_box}"
+                    )
 
                 active = page.locator('.repo-link[aria-current="page"]')
                 assert active.count() == 1
