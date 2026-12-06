@@ -37,7 +37,6 @@ jobs:
           node --check web/ocr-studio.js
           node --check web/settings.js
           node --check web/dashboard.js
-          node --check web/settings.js
           node --check web/theme.js
           node --check web/recent-projects.js
       - name: Type-check TypeScript sources and verify generated JavaScript
