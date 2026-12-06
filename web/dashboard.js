@@ -1,4 +1,5 @@
 "use strict";
+/* Typed Projects dashboard controller. Keep dashboard.js as the browser runtime asset. */
 const $ = (selector) => document.querySelector(selector);
 function errorMessage(error, fallback) {
     if (error instanceof Error && error.message)
