@@ -9,19 +9,19 @@ interface UpdateCheckResponse {
 interface UpdateInstallResponse { detail?: string; version?: string; message?: string; }
 interface PlanlineRuntimeHealth { status?: string; version?: string; detector_weights_present?: boolean; ocr_available?: boolean; }
 const $ = <T extends Element = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
-function errorMessage(error: unknown, fallback: string): string {
+function settingsErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message) return error.message;
   if (typeof error === "string" && error) return error;
   return fallback;
 }
 const CHECK_KEY = "planline-auto-check-updates";
-const autoCheck = $<HTMLInputElement>("#autoCheckUpdates");
+const autoCheck = $settings<HTMLInputElement>("#autoCheckUpdates");
 try { if (autoCheck) autoCheck.checked = localStorage.getItem(CHECK_KEY) !== "false"; } catch { /* Optional preference. */ }
 autoCheck?.addEventListener("change", () => {
   try { localStorage.setItem(CHECK_KEY, String(autoCheck.checked)); } catch { /* Optional preference. */ }
 });
-const appearance = $<HTMLSelectElement>("#appearancePreference");
-const themeToggle = $<HTMLButtonElement>("#themeToggle");
+const appearance = $settings<HTMLSelectElement>("#appearancePreference");
+const themeToggle = $settings<HTMLButtonElement>("#themeToggle");
 function syncAppearancePreference(): void {
   if (appearance) appearance.value = document.documentElement.dataset.theme === "light" ? "light" : "dark";
 }
@@ -32,35 +32,35 @@ appearance?.addEventListener("change", () => {
 });
 new MutationObserver(syncAppearancePreference).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 function setUpdateState(kind: string, title: string, message: string): void {
-  const indicator = $(".update-indicator");
-  const updateTitle = $("#updateTitle");
-  const updateMessage = $("#updateMessage");
+  const indicator = $settings(".update-indicator");
+  const updateTitle = $settings("#updateTitle");
+  const updateMessage = $settings("#updateMessage");
   if (indicator) { indicator.textContent = title; indicator.dataset.state = kind; }
   if (updateTitle) updateTitle.textContent = title;
   if (updateMessage) updateMessage.textContent = message;
 }
 function showReleaseNotes(text: string): void {
-  const wrap = $("#releaseNotesWrap");
-  const notes = $("#releaseNotes");
+  const wrap = $settings("#releaseNotesWrap");
+  const notes = $settings("#releaseNotes");
   if (!text.trim()) { wrap?.classList.add("hidden"); if (notes) notes.textContent = ""; return; }
   if (notes) notes.textContent = text;
   wrap?.classList.remove("hidden");
 }
 async function checkUpdates(): Promise<void> {
-  const button = $<HTMLButtonElement>("#checkUpdates");
+  const button = $settings<HTMLButtonElement>("#checkUpdates");
   if (!button) return;
   button.disabled = true;
   button.textContent = "Checking GitHub…";
   setUpdateState("checking", "Checking for updates", "Contacting the Planline GitHub Releases API…");
-  const installButton = $<HTMLButtonElement>("#installUpdate");
-  const releaseLink = $<HTMLAnchorElement>("#viewRelease");
+  const installButton = $settings<HTMLButtonElement>("#installUpdate");
+  const releaseLink = $settings<HTMLAnchorElement>("#viewRelease");
   if (installButton) installButton.hidden = true;
   releaseLink?.classList.add("hidden");
   try {
     const response = await fetch("/api/updates/check", { cache: "no-store" });
     const result = await response.json().catch(() => ({})) as UpdateCheckResponse;
     if (!response.ok) throw new Error(result.detail || "GitHub could not be checked.");
-    const version = $("#currentVersion");
+    const version = $settings("#currentVersion");
     if (version) version.textContent = result.current_version ? "v" + result.current_version : "Unknown";
     if (releaseLink) {
       releaseLink.href = result.release_url || "https://github.com/marlucool/floorplan-digitizer/releases";
@@ -81,15 +81,15 @@ async function checkUpdates(): Promise<void> {
       setUpdateState("current", "You're up to date · v" + (result.current_version || "unknown"), message);
     }
   } catch (error: unknown) {
-    setUpdateState("error", "Update check failed", errorMessage(error, "GitHub could not be reached."));
+    setUpdateState("error", "Update check failed", settingsErrorMessage(error, "GitHub could not be reached."));
     showReleaseNotes("");
   } finally {
     button.disabled = false;
     button.textContent = "Check for updates";
   }
 }
-$<HTMLButtonElement>("#checkUpdates")?.addEventListener("click", checkUpdates);
-$<HTMLButtonElement>("#installUpdate")?.addEventListener("click", async event => {
+$settings<HTMLButtonElement>("#checkUpdates")?.addEventListener("click", checkUpdates);
+$settings<HTMLButtonElement>("#installUpdate")?.addEventListener("click", async event => {
   const button = event.currentTarget as HTMLButtonElement;
   button.disabled = true;
   button.textContent = "Downloading and verifying…";
@@ -107,12 +107,12 @@ $<HTMLButtonElement>("#installUpdate")?.addEventListener("click", async event =>
   } catch (error: unknown) {
     button.disabled = false;
     button.textContent = "Download and install update →";
-    setUpdateState("error", "Update failed", errorMessage(error, "The update could not be installed."));
+    setUpdateState("error", "Update failed", settingsErrorMessage(error, "The update could not be installed."));
   }
 });
 async function loadCurrentVersion(): Promise<void> {
-  const version = $("#currentVersion");
-  const runtime = $("#settingsRuntimeStatus");
+  const version = $settings("#currentVersion");
+  const runtime = $settings("#settingsRuntimeStatus");
   try {
     const response = await fetch("/api/health", { cache: "no-store" });
     if (!response.ok) throw new Error("Local API returned HTTP " + response.status);
@@ -129,22 +129,22 @@ async function loadCurrentVersion(): Promise<void> {
   }
 }
 if (window.PLANLINE_PREVIEW === true) {
-  const topMeta = $(".top-meta");
+  const topMeta = $settings(".top-meta");
   if (topMeta) topMeta.hidden = true;
-  const version = $("#currentVersion");
+  const version = $settings("#currentVersion");
   if (version) version.hidden = true;
-  const runtime = $("#settingsRuntimeStatus");
+  const runtime = $settings("#settingsRuntimeStatus");
   const runtimePreference = runtime?.closest(".settings-runtime-preference");
   if (runtimePreference instanceof HTMLElement) runtimePreference.hidden = true;
-  const updateStatus = $("#updateStatus");
+  const updateStatus = $settings("#updateStatus");
   if (updateStatus) updateStatus.hidden = true;
-  const indicator = $(".update-indicator");
+  const indicator = $settings(".update-indicator");
   if (indicator) indicator.hidden = true;
-  const aboutCopy = $("#applicationSettings .settings-copy");
+  const aboutCopy = $settings("#applicationSettings .settings-copy");
   if (aboutCopy) aboutCopy.textContent = "Planline is a desktop-first workspace for reviewing floor plans and preparing 2D geometry.";
-  const checkButton = $<HTMLButtonElement>("#checkUpdates");
+  const checkButton = $settings<HTMLButtonElement>("#checkUpdates");
   if (checkButton) checkButton.disabled = true;
-  const installButton = $<HTMLButtonElement>("#installUpdate");
+  const installButton = $settings<HTMLButtonElement>("#installUpdate");
   if (installButton) installButton.hidden = true;
 } else {
   void loadCurrentVersion();
