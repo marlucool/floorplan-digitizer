@@ -1,17 +1,4 @@
 /* Typed Projects dashboard controller. Keep dashboard.js as the browser runtime asset. */
-interface Window {
-  PLANLINE_PREVIEW?: boolean;
-}
-
-interface PlanlineHealthResponse {
-  status?: string;
-  version?: string;
-  detector_weights_present?: boolean;
-  ocr_available?: boolean;
-  dimension_association_available?: boolean;
-  manual_geometry_available?: boolean;
-}
-
 const $ = <T extends Element = HTMLElement>(selector: string): T | null =>
   document.querySelector<T>(selector);
 
