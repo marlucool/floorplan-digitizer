@@ -1,5 +1,5 @@
 "use strict";
-const $ = (selector) => document.querySelector(selector);
+const $settings = (selector) => document.querySelector(selector);
 function settingsErrorMessage(error, fallback) {
     if (error instanceof Error && error.message)
         return error.message;
