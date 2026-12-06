@@ -1,13 +1,4 @@
 /* Typed Settings controller. Browser runtime remains settings.js. */
-interface Window {
-  pywebview?: { api?: { close_window?: () => Promise<void> } };
-}
-interface UpdateCheckResponse {
-  detail?: string; current_version?: string; latest_version?: string; release_url?: string;
-  release_notes?: string; status?: string; install_available?: boolean; installer_size?: number; message?: string;
-}
-interface UpdateInstallResponse { detail?: string; version?: string; message?: string; }
-interface PlanlineRuntimeHealth { status?: string; version?: string; detector_weights_present?: boolean; ocr_available?: boolean; }
 const $settings = <T extends Element = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
 function settingsErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message) return error.message;
@@ -116,7 +107,7 @@ async function loadCurrentVersion(): Promise<void> {
   try {
     const response = await fetch("/api/health", { cache: "no-store" });
     if (!response.ok) throw new Error("Local API returned HTTP " + response.status);
-    const health = await response.json() as PlanlineRuntimeHealth;
+    const health = await response.json() as PlanlineHealthResponse;
     if (version) version.textContent = health.version ? "v" + health.version : "Unknown";
     if (runtime) {
       const state = health.status === "ok" ? "Online" : "Needs attention";
