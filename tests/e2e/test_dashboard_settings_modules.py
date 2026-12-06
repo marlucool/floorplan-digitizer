@@ -28,7 +28,10 @@ def test_settings_appearance_and_auto_update_preference_stay_synchronised() -> N
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True)
             page = browser.new_page()
-            page.add_init_script("localStorage.clear()")
+            page.add_init_script("""if (sessionStorage.getItem("planline-settings-test-init") !== "1") {
+                localStorage.clear();
+                sessionStorage.setItem("planline-settings-test-init", "1");
+            }""")
             page.route(
                 "**/api/health",
                 lambda route: route.fulfill(json={
