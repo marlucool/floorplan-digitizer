@@ -7301,6 +7301,15 @@ body[data-page] .top-links .theme-toggle svg {
   flex: none;
 }
 @media (max-width: 1120px) {
+  body[data-page] .topbar {
+    height: auto;
+    min-height: 68px;
+    flex-wrap: wrap;
+    align-content: center;
+    row-gap: 8px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
   body[data-page] .top-links {
     order: 3;
     width: 100%;
@@ -7321,6 +7330,16 @@ body[data-page] .top-links .theme-toggle svg {
   body[data-page] .topbar.menu-open .top-links .theme-toggle {
     margin-left: auto;
     margin-right: 2px;
+  }
+}
+
+/* The static-preview header has a more specific fixed-height rule.
+   Override it at tablet widths too, otherwise the wrapped nav paints outside
+   the 68px header even though the generic app-shell rule says height:auto. */
+@media (max-width: 1120px) and (min-width: 761px) {
+  html[data-planline-preview="true"] body[data-page] .topbar {
+    height: auto;
+    min-height: 68px;
   }
 }
 
