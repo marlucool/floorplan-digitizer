@@ -45,12 +45,18 @@ def test_navigation_and_theme_toggle_stay_inside_header_at_responsive_widths() -
                 toggle_box = toggle.bounding_box()
                 assert header_box and nav_box and toggle_box
 
-                assert toggle_box["x"] >= header_box["x"] - 1
-                assert toggle_box["x"] + toggle_box["width"] <= header_box["x"] + header_box["width"] + 1
-                assert toggle_box["y"] >= header_box["y"] - 1
-                assert toggle_box["y"] + toggle_box["height"] <= header_box["y"] + header_box["height"] + 1
-
-                if width > 760:
+                if width <= 760:
+                    # The expanded mobile menu is an anchored overlay below the
+                    # compact header; its controls belong inside the menu panel.
+                    assert toggle_box["x"] >= nav_box["x"] - 1
+                    assert toggle_box["x"] + toggle_box["width"] <= nav_box["x"] + nav_box["width"] + 1
+                    assert toggle_box["y"] >= nav_box["y"] - 1
+                    assert toggle_box["y"] + toggle_box["height"] <= nav_box["y"] + nav_box["height"] + 1
+                else:
+                    assert toggle_box["x"] >= header_box["x"] - 1
+                    assert toggle_box["x"] + toggle_box["width"] <= header_box["x"] + header_box["width"] + 1
+                    assert toggle_box["y"] >= header_box["y"] - 1
+                    assert toggle_box["y"] + toggle_box["height"] <= header_box["y"] + header_box["height"] + 1
                     brand_box = page.locator(".brand").bounding_box()
                     assert brand_box
                     assert nav_box["y"] >= brand_box["y"] + brand_box["height"] - 1
