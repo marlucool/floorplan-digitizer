@@ -37,6 +37,7 @@ jobs:
           node --check web/ocr-studio.js
           node --check web/settings.js
           node --check web/dashboard.js
+          node --check web/settings.js
           node --check web/theme.js
           node --check web/recent-projects.js
       - name: Type-check TypeScript sources and verify generated JavaScript
@@ -45,6 +46,7 @@ jobs:
           diff -u web/theme.js "$RUNNER_TEMP/planline-ts/theme.js"
           diff -u web/recent-projects.js "$RUNNER_TEMP/planline-ts/recent-projects.js"
           diff -u web/dashboard.js "$RUNNER_TEMP/planline-ts/dashboard.js"
+          diff -u web/settings.js "$RUNNER_TEMP/planline-ts/settings.js"
 
   browser-ui:
     runs-on: ubuntu-latest
