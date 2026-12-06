@@ -8,7 +8,7 @@ interface UpdateCheckResponse {
 }
 interface UpdateInstallResponse { detail?: string; version?: string; message?: string; }
 interface PlanlineRuntimeHealth { status?: string; version?: string; detector_weights_present?: boolean; ocr_available?: boolean; }
-const $ = <T extends Element = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
+const $settings = <T extends Element = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
 function settingsErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof Error && error.message) return error.message;
   if (typeof error === "string" && error) return error;
