@@ -118,7 +118,10 @@ class LocalApiRequestGuardMiddleware:
             key.lower(): value.decode("latin-1")
             for key, value in scope.get("headers", [])
         }
-        host_header = raw_headers.get("host", "")
+        # Most HTTP clients send Host explicitly. Derive it from the ASGI
+        # server tuple only for HTTP/1.0-style requests that omit the header.
+        server = scope.get("server") or ("", 0)
+        host_header = raw_headers.get("host") or str(server[0])
         try:
             parsed_host = urlsplit("//" + host_header)
             host = (parsed_host.hostname or "").lower().rstrip(".")
