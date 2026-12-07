@@ -533,7 +533,7 @@ def start_benchmark_job(
         if (
             not selected_model_dir.is_dir()
             or not selected_model_dir.is_relative_to((dataset_dir / "training_runs").resolve())
-            or not any(selected_model_dir.glob("*.pdiparams"))
+            or not _has_exported_inference_weights(selected_model_dir)
         ):
             raise ValueError("Select an exported fine-tuned model from this dataset's training_runs folder.")
     else:
