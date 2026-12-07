@@ -88,10 +88,20 @@ def create_dataset_from_sketches(input_folder='sketches', output_folder='my_data
         class_dir = os.path.join(output_folder, str(digit))
         os.makedirs(class_dir, exist_ok=True)
 
+        written = 0
         for i, sample in enumerate(samples):
-            cv2.imwrite(os.path.join(class_dir, f"{digit}_sample_{i}.png"), sample)
+            sample_path = os.path.join(class_dir, f"{digit}_sample_{i}.png")
+            try:
+                saved = cv2.imwrite(sample_path, sample)
+            except (cv2.error, OSError) as exc:
+                print(f"[!] Nie zapisano {sample_path}: {exc}")
+                continue
+            if not saved:
+                print(f"[!] Nie zapisano {sample_path}: OpenCV nie mogło zapisać pliku.")
+                continue
+            written += 1
 
-        print(f"[+] Sukces: Wygenerowano {len(samples)} obrazków dla cyfry {digit}.")
+        print(f"[+] Zapisano {written} z {len(samples)} obrazków dla cyfry {digit}.")
 
 if __name__ == "__main__":
     create_dataset_from_sketches(input_folder='sketches', output_folder='my_dataset')
