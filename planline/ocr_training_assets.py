@@ -13,7 +13,18 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 PADDLEOCR_VERSION = "v3.3.1"
-SOURCE_URL = f"https://github.com/PaddlePaddle/PaddleOCR/archive/refs/tags/{PADDLEOCR_VERSION}.zip"
+# The v3.3.1 tag resolves to this signed upstream commit. Use the immutable
+# commit archive rather than a mutable tag URL.
+PADDLEOCR_COMMIT = "a040ff0a8bc90ae95d730d3005d190787ff32d6d"
+SOURCE_URL = f"https://github.com/PaddlePaddle/PaddleOCR/archive/{PADDLEOCR_COMMIT}.zip"
+
+# SHA-256 pins for the exact official .pdparams URLs below. These are
+# independently published downstream checksums; never replace them with a
+# digest computed from the downloaded file itself.
+EXPECTED_WEIGHT_SHA256 = {
+    "mobile": "04745475b97a1faf029c7442a4c4421b156249b9395814e509bf4a9804e37750",
+    "server": "8ce5dfc1294af6ee680d562841a9909257d6a9a9242387c2e8dc50ea8f647143",
+}
 WEIGHT_BASE_URL = (
     "https://paddle-model-ecology.bj.bcebos.com/"
     "paddlex/official_pretrained_model"
@@ -79,12 +90,27 @@ def _sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _download_atomic(url: str, destination: Path, *, max_bytes: int) -> str:
+def _download_atomic(
+    url: str,
+    destination: Path,
+    *,
+    max_bytes: int,
+    expected_sha256: str | None = None,
+) -> str:
+    if expected_sha256 is not None and not re.fullmatch(r"[0-9a-f]{64}", expected_sha256):
+        raise ValueError("expected_sha256 must be a 64-character lowercase SHA-256 digest.")
+
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.is_file() and _MIN_ASSET_BYTES <= destination.stat().st_size <= max_bytes:
-        return _sha256_file(destination)
+        cached_digest = _sha256_file(destination)
+        if expected_sha256 is None or hashlib.compare_digest(cached_digest, expected_sha256):
+            return cached_digest
+        # Never reuse a cached checkpoint whose digest differs from the pin.
+        destination.unlink()
 
-    temporary = destination.with_name(destination.name + f".{os.getpid()}.part")
+    temporary = destination.with_name(
+        destination.name + f".{os.getpid()}.{threading.get_ident()}.part"
+    )
     temporary.unlink(missing_ok=True)
     request = urllib.request.Request(
         url,
@@ -111,6 +137,11 @@ def _download_atomic(url: str, destination: Path, *, max_bytes: int) -> str:
         if total < _MIN_ASSET_BYTES:
             raise OSError(f"Downloaded asset is unexpectedly small ({total} bytes): {url}")
         digest = _sha256_file(temporary)
+        if expected_sha256 is not None and not hashlib.compare_digest(digest, expected_sha256):
+            raise ValueError(
+                f"SHA-256 mismatch for downloaded OCR checkpoint {destination.name}; "
+                "the file was discarded."
+            )
         os.replace(temporary, destination)
         return digest
     except Exception:
@@ -190,7 +221,13 @@ def ensure_training_assets(
                 _extract_paddleocr_source(paths["archive_path"], paths["source_dir"])
 
         weight_url = f"{WEIGHT_BASE_URL}/PP-OCRv5_{model_variant}_rec_pretrained.pdparams"
-        _download_atomic(weight_url, paths["weights_path"], max_bytes=_MAX_WEIGHT_BYTES)
+        expected_weight_sha256 = EXPECTED_WEIGHT_SHA256[model_variant]
+        _download_atomic(
+            weight_url,
+            paths["weights_path"],
+            max_bytes=_MAX_WEIGHT_BYTES,
+            expected_sha256=expected_weight_sha256,
+        )
 
         status = training_assets_status(model_variant, root=paths["root"])
         if not status["ready"]:
@@ -201,7 +238,9 @@ def ensure_training_assets(
 
         manifest = {
             "source_version": PADDLEOCR_VERSION,
+            "source_commit": PADDLEOCR_COMMIT,
             "model_variant": model_variant,
+            "weights_expected_sha256": expected_weight_sha256,
             "paddleocr_dir": status["paddleocr_dir"],
             "config_path": status["config_path"],
             "pretrained_model": status["pretrained_model"],
