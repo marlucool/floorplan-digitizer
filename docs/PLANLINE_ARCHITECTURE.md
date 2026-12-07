@@ -10,7 +10,7 @@ The central rule is:
 
 A dimension that is unreadable, unassociated, contradictory, or insufficient to constrain geometry must remain unresolved and be presented for review.
 
-## Implemented application state (reviewed 2026-11-29)
+## Implemented application state (reviewed 2026-12-07)
 
 Planline is no longer just a detector preview. The current application is a **local-first drawing review and OCR workbench**, with manual geometry authoring and conservative dimension-analysis tools. The implemented features below are distinct from the future goal of automatic, measured CAD reconstruction.
 
@@ -35,6 +35,7 @@ Planline is no longer just a detector preview. The current application is a **lo
 ### OCR Studio and datasets
 
 - OCR Studio includes a crop editor, verified-label library, bulk import from verified Drawing reviews, bounded CSV-plus-images ZIP import, verified dataset ZIP export, manifest and checksum validation, source/writer-grouped split creation, dataset-quality reporting and training-job monitoring.
+- Saving a new or edited OCR crop label requires an explicit verification choice; the API rejects unverified sample writes with HTTP 422. Bulk import from a Drawing review includes only crops already marked verified.
 - Training and benchmark job snapshots and recent logs are persisted beside their run outputs. A browser reload reconnects to active jobs; an application restart marks unfinished jobs as interrupted rather than pretending that their subprocesses resumed.
 - Local PaddleOCR PP-OCRv5 fine-tuning jobs can be configured from a matching pretrained checkpoint and PaddleOCR source checkout. Benchmark tooling evaluates a recogniser against a held-out test split and reports exact-string accuracy and character error rate.
 - These features provide a reproducible training/evaluation workflow; they do **not** prove that a recogniser is accurate on real architectural drawings. Training still requires compatible local PaddlePaddle/PaddleOCR assets, representative rights-cleared crops and a genuinely independent held-out set. Do not describe a model as validated merely because a training job completes.
