@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import importlib.util
+import ipaddress
 import io
 import mimetypes
 import math
@@ -131,8 +132,18 @@ class LocalApiRequestGuardMiddleware:
             return
 
         client = scope.get("client") or ("", 0)
-        # Starlette TestClient uses the reserved synthetic host "testserver"; it is never a valid production Host.
-        test_client = host == "testserver"
+        client_host = str(client[0]).lower()
+        try:
+            client_is_loopback = ipaddress.ip_address(client_host).is_loopback
+        except ValueError:
+            # Starlette's ASGI test transport uses this reserved synthetic
+            # client together with the reserved synthetic Host.
+            client_is_loopback = client_host == "testclient" and host == "testserver"
+        if not client_is_loopback:
+            await self._reject(send, 403, "The Planline API accepts connections only from this computer.")
+            return
+
+        test_client = host == "testserver" and client_host == "testclient"
         if (
             host not in _LOOPBACK_HOSTS and not test_client
             or not host_header
