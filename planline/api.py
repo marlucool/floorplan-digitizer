@@ -19,6 +19,7 @@ from functools import lru_cache
 from pathlib import Path
 from threading import Lock
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 import cv2
 import numpy as np
@@ -65,6 +66,53 @@ app = FastAPI(
     description="Local API for floor-plan region detection and review.",
 )
 _model_lock = Lock()
+
+# The API is intentionally unauthenticated and loopback-only. Validate Host
+# before serving *any* response (including GETs) to prevent DNS-rebinding
+# access, then reject cross-origin and cross-site browser requests.
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+@app.middleware("http")
+async def enforce_localhost_request_origin(request, call_next):
+    host = (request.url.hostname or "").lower().rstrip(".")
+    client_host = request.client.host if request.client else ""
+    test_client = host == "testserver" and client_host == "testclient"
+
+    if host not in _LOOPBACK_HOSTS and not test_client:
+        return Response("Invalid Host header for the local Planline API.", status_code=400)
+
+    host_header = request.headers.get("host", "")
+    origin = request.headers.get("origin")
+    if origin:
+        try:
+            parsed_origin = urlsplit(origin)
+            origin_host = (parsed_origin.hostname or "").lower().rstrip(".")
+        except ValueError:
+            origin_host = ""
+            parsed_origin = None
+
+        origin_allowed_host = origin_host in _LOOPBACK_HOSTS or (
+            test_client and origin_host == "testserver"
+        )
+        if (
+            parsed_origin is None
+            or not origin_allowed_host
+            or parsed_origin.scheme != request.url.scheme
+            or parsed_origin.netloc.casefold() != host_header.casefold()
+            or parsed_origin.username is not None
+            or parsed_origin.password is not None
+            or parsed_origin.path not in {"", "/"}
+            or parsed_origin.query
+            or parsed_origin.fragment
+        ):
+            return Response("Cross-origin requests are not allowed by the local Planline API.", status_code=403)
+
+    fetch_site = request.headers.get("sec-fetch-site", "").casefold()
+    if fetch_site and fetch_site not in {"same-origin", "none"}:
+        return Response("Cross-site browser requests are not allowed by the local Planline API.", status_code=403)
+
+    return await call_next(request)
 
 
 @lru_cache(maxsize=1)
@@ -554,42 +602,15 @@ def export_manual_geometry_dwg_endpoint(
     )
 
 
-@app.post("/api/analyze")
-async def analyze_drawing(
-    file: UploadFile = File(...),
-    confidence_threshold: float = Form(0.25),
-    page_index: int = Form(0),
-    brightness: float = Form(0.0),
-    contrast: float = Form(1.0),
+def _analyse_drawing_data(
+    data: bytes,
+    filename: str,
+    page_index: int,
+    confidence_threshold: float,
+    brightness: float,
+    contrast: float,
 ) -> dict[str, Any]:
-    """Detect candidate regions after multipart parsing and bounded in-memory decoding."""
-    if not math.isfinite(confidence_threshold) or not 0.0 < confidence_threshold <= 1.0:
-        raise HTTPException(
-            status_code=422,
-            detail="confidence_threshold must be greater than 0 and at most 1.",
-        )
-    if not math.isfinite(brightness) or not -100.0 <= brightness <= 100.0:
-        raise HTTPException(status_code=422, detail="brightness must be between -100 and 100.")
-    if not math.isfinite(contrast) or not 0.5 <= contrast <= 2.0:
-        raise HTTPException(status_code=422, detail="contrast must be between 0.5 and 2.0.")
-
-    filename = (file.filename or "").strip()
-    if not filename:
-        raise HTTPException(status_code=400, detail="The upload has no filename.")
-    if Path(filename).suffix.lower() not in ALLOWED_SUFFIXES:
-        raise HTTPException(status_code=415, detail="Use PNG, JPG, WEBP, TIFF or PDF.")
-
-    if file.size is not None and file.size > MAX_UPLOAD_BYTES:
-        await file.close()
-        raise HTTPException(status_code=413, detail="Upload limit is 25 MB.")
-
-    try:
-        data = await file.read(MAX_UPLOAD_BYTES + 1)
-    finally:
-        await file.close()
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="Upload limit is 25 MB.")
-
+    """Decode and analyse an upload in a worker thread, never on the ASGI loop."""
     try:
         image, source_info = decode_upload(data, filename, page_index=page_index)
     except OverflowError as exc:
@@ -689,6 +710,52 @@ async def analyze_drawing(
         "notes": notes,
         "export_ready": False,
     }
+
+@app.post("/api/analyze")
+async def analyze_drawing(
+    file: UploadFile = File(...),
+    confidence_threshold: float = Form(0.25),
+    page_index: int = Form(0),
+    brightness: float = Form(0.0),
+    contrast: float = Form(1.0),
+) -> dict[str, Any]:
+    """Detect candidate regions after multipart parsing and bounded in-memory decoding."""
+    if not math.isfinite(confidence_threshold) or not 0.0 < confidence_threshold <= 1.0:
+        raise HTTPException(
+            status_code=422,
+            detail="confidence_threshold must be greater than 0 and at most 1.",
+        )
+    if not math.isfinite(brightness) or not -100.0 <= brightness <= 100.0:
+        raise HTTPException(status_code=422, detail="brightness must be between -100 and 100.")
+    if not math.isfinite(contrast) or not 0.5 <= contrast <= 2.0:
+        raise HTTPException(status_code=422, detail="contrast must be between 0.5 and 2.0.")
+
+    filename = (file.filename or "").strip()
+    if not filename:
+        raise HTTPException(status_code=400, detail="The upload has no filename.")
+    if Path(filename).suffix.lower() not in ALLOWED_SUFFIXES:
+        raise HTTPException(status_code=415, detail="Use PNG, JPG, WEBP, TIFF or PDF.")
+
+    if file.size is not None and file.size > MAX_UPLOAD_BYTES:
+        await file.close()
+        raise HTTPException(status_code=413, detail="Upload limit is 25 MB.")
+
+    try:
+        data = await file.read(MAX_UPLOAD_BYTES + 1)
+    finally:
+        await file.close()
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Upload limit is 25 MB.")
+
+    return await run_in_threadpool(
+        _analyse_drawing_data,
+        data,
+        filename,
+        page_index,
+        confidence_threshold,
+        brightness,
+        contrast,
+    )
 
 
 @app.get("/")
