@@ -52,6 +52,27 @@ def test_audit_reports_valid_dataset_and_grouped_splits(tmp_path: Path) -> None:
     assert any(item["code"] == "few_test_groups" for item in report["warnings"])
 
 
+def test_audit_does_not_stringify_null_labels_as_the_literal_none(tmp_path: Path) -> None:
+    import json
+
+    dataset = _make_dataset(tmp_path)
+    manifest_path = dataset / "manifest.jsonl"
+    entries = [json.loads(line) for line in manifest_path.read_text(encoding="utf-8").splitlines()]
+    entries[0]["text"] = None
+    manifest_path.write_text(
+        "".join(json.dumps(item, sort_keys=True) + "\n" for item in entries),
+        encoding="utf-8",
+    )
+
+    report = audit_dataset(dataset)
+
+    assert report["valid"] is False
+    assert report["label_length"]["minimum"] == 0
+    assert any(item["code"] == "invalid_label_type" for item in report["warnings"])
+    assert any(item["code"] == "blank_label" for item in report["warnings"])
+    assert "None" not in report["character_frequencies"]
+
+
 def test_audit_warns_when_split_plan_is_missing(tmp_path: Path) -> None:
     dataset = _make_dataset(tmp_path)
     (dataset / "splits.json").unlink()
