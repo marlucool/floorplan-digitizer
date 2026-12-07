@@ -167,3 +167,42 @@ def test_ocr_mobile_workflow_labels_and_footer_remain_readable() -> None:
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_settings_metadata_uses_shared_product_typography() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    handler = partial(QuietHandler, directory=str(web_dir))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page()
+            for width in (320, 390, 760, 1024, 1440):
+                page.set_viewport_size({"width": width, "height": 900})
+                page.goto(f"http://127.0.0.1:{server.server_port}/settings.html")
+                page.wait_for_load_state("domcontentloaded")
+                typography = page.locator(".settings-meta-grid > div").first.evaluate("""(el) => {
+                    const bodyFont = getComputedStyle(document.body).fontFamily;
+                    const labels = [...el.querySelectorAll('span, strong')].map((node) => ({
+                        text: node.textContent.trim(),
+                        font: getComputedStyle(node).fontFamily,
+                        size: parseFloat(getComputedStyle(node).fontSize)
+                    }));
+                    return {bodyFont, labels};
+                }""")
+                assert typography["labels"], f"Settings metadata missing at {width}px"
+                for label in typography["labels"]:
+                    assert label["font"] == typography["bodyFont"], (
+                        f"Settings metadata uses inconsistent typography at {width}px: {label}"
+                    )
+                    assert label["size"] >= 12, (
+                        f"Settings metadata is too small at {width}px: {label}"
+                    )
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
