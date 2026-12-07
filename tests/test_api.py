@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import cv2
 import numpy as np
 import pytest
@@ -231,6 +232,50 @@ def test_local_api_rejects_untrusted_hosts_and_cross_site_requests() -> None:
         headers={"sec-fetch-site": "cross-site"},
     )
     assert fetch_metadata.status_code == 403
+
+
+def test_chunked_upload_is_capped_before_multipart_parsing(monkeypatch) -> None:
+    monkeypatch.setattr(api, "MAX_UPLOAD_BYTES", 32)
+    monkeypatch.setattr(api, "_MULTIPART_BODY_OVERHEAD_BYTES", 0)
+    middleware = next(
+        item.cls for item in api.app.user_middleware
+        if item.cls is api.LocalApiRequestGuardMiddleware
+    )
+    reached_app = False
+    messages = [
+        {"type": "http.request", "body": b"x" * 20, "more_body": True},
+        {"type": "http.request", "body": b"y" * 20, "more_body": False},
+    ]
+    sent = []
+
+    async def receive():
+        return messages.pop(0)
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        nonlocal reached_app
+        reached_app = True
+
+    async def run():
+        guard = middleware(downstream)
+        await guard(
+            {
+                "type": "http",
+                "method": "POST",
+                "scheme": "http",
+                "path": "/api/analyze",
+                "headers": [(b"host", b"127.0.0.1")],
+                "client": ("127.0.0.1", 8000),
+            },
+            receive,
+            send,
+        )
+
+    asyncio.run(run())
+    assert reached_app is False
+    assert sent[0]["status"] == 413
 
 
 def test_local_api_accepts_same_origin_browser_requests() -> None:
