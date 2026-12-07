@@ -201,8 +201,7 @@ Set `PLANLINE_SMOKE_DEVICE=cpu` to force CPU inference, or use the Ultralytics d
 
 An optional offline runner applies PaddleOCR's recognition-only module to the dimension crops already identified by YOLO. The default is `PP-OCRv5_mobile_rec`, matching the mobile fine-tuning configuration in OCR Studio; use `--model PP-OCRv5_server_rec` to compare the server variant.
 
-1. Install a compatible PaddlePaddle CPU or GPU package using the [official installation guide](https://www.paddleocr.ai/latest/en/version3.x/installation.html).
-2. Install the optional OCR package:
+For an installed Windows build, the Planline installer has already installed PaddlePaddle and the pinned PaddleOCR package. For a source/development environment, install a compatible PaddlePaddle CPU or GPU package using the [official installation guide](https://www.paddleocr.ai/latest/en/version3.x/installation.html), then install the optional OCR package:
 
 ```bash
 python -m pip install -r requirements-ocr-paddle.txt
@@ -219,7 +218,7 @@ python -m planline.ocr_paddle \\
 
 Use `--device gpu:0` only when a compatible PaddlePaddle GPU build is installed; the default is CPU. The first run may download model weights. This runner currently accepts raster images, not PDFs. It checks the source pixel dimensions against the review export and uses its saved crop bounds. It emits raw, unverified text and confidence only; it does not correct values, parse units or infer geometry.
 
-The default Planline install does not include PaddleOCR or PaddlePaddle. The optional runner is tested with a fake recognizer in CI; actual PaddlePaddle installation and inference remain environment-specific.
+The core source dependency set (`requirements-web.txt`) does not include PaddlePaddle or PaddleOCR. The Windows installer provisions PaddlePaddle 3.3.0 and the pinned PaddleOCR 3.7.0 package in its private Python environment. The optional runner is tested with a fake recognizer in CI; real inference still depends on a compatible local runtime and hardware.
 
 To run the same recogniser against your curated local crop dataset (after creating and validating its split file):
 
