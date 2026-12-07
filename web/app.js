@@ -1713,6 +1713,7 @@ function collectReviewedDimensionAnnotations() {
     if (unitAssumed && !assumedUnit) return;
     annotations.push({
       id: "dimension-" + region.id,
+      reviewed: true,
       label,
       value_mm: Number(valueMm.toFixed(6)),
       axis,
