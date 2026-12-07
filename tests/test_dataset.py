@@ -531,6 +531,47 @@ def test_legacy_manifest_import_rejects_conflicting_identical_crop_label(tmp_pat
     assert len(manifest_path.read_text(encoding="utf-8").splitlines()) == 1
 
 
+def test_update_sample_cannot_promote_unverified_label(tmp_path: Path) -> None:
+    csv_path = tmp_path / "labels.csv"
+    crop = tmp_path / "crop.png"
+    Image.new("RGB", (18, 12), "white").save(crop)
+    with csv_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=["image", "text", "source_id", "text_style", "verified"],
+        )
+        writer.writeheader()
+        writer.writerow({
+            "image": crop.name,
+            "text": "4200 mm",
+            "source_id": "sheet-A",
+            "text_style": "handwritten",
+            "verified": "true",
+        })
+    dataset = tmp_path / "dataset"
+    import_crop_csv(csv_path, dataset)
+    manifest_path = dataset / "manifest.jsonl"
+    entries = [json.loads(line) for line in manifest_path.read_text(encoding="utf-8").splitlines()]
+    entries[0]["verified"] = False
+    manifest_path.write_text(
+        "".join(json.dumps(item, sort_keys=True) + "\\n" for item in entries),
+        encoding="utf-8",
+    )
+    before = manifest_path.read_text(encoding="utf-8")
+
+    with pytest.raises(ValueError, match="explicitly verified"):
+        update_crop_sample(
+            dataset,
+            entries[0]["crop_id"],
+            text="4200 mm",
+            source_id="sheet-A",
+            verified=False,
+            text_style="handwritten",
+        )
+
+    assert manifest_path.read_text(encoding="utf-8") == before
+
+
 def test_editing_sample_cannot_create_conflicting_label_for_identical_image(tmp_path: Path) -> None:
     crop = tmp_path / "same-crop.png"
     Image.new("RGB", (18, 12), "white").save(crop)
@@ -562,6 +603,7 @@ def test_editing_sample_cannot_create_conflicting_label_for_identical_image(tmp_
             entries[1]["crop_id"],
             text="4300 mm",
             source_id="sheet-B",
+            verified=True,
             text_style="handwritten",
         )
 
