@@ -453,7 +453,7 @@ def import_crop_csv(
     return result
 
 
-def validate_dataset(dataset_dir: Path, *, validate_splits: bool = True) -> dict[str, Any]:
+def _validate_dataset_unlocked(dataset_dir: Path, *, validate_splits: bool = True) -> dict[str, Any]:
     entries = _read_manifest(dataset_dir)
     if not entries:
         raise ValueError(f"No samples found in {dataset_dir / MANIFEST_NAME}.")
@@ -565,6 +565,12 @@ def validate_dataset(dataset_dir: Path, *, validate_splits: bool = True) -> dict
         "dataset_dir": str(dataset_dir),
         "splits_present": split_path.exists(),
     }
+
+
+def validate_dataset(dataset_dir: Path, *, validate_splits: bool = True) -> dict[str, Any]:
+    """Validate a consistent manifest/image/split snapshot against concurrent mutations."""
+    with _dataset_mutation_lock(dataset_dir):
+        return _validate_dataset_unlocked(dataset_dir, validate_splits=validate_splits)
 
 
 def _connected_group_ids(
