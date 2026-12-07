@@ -80,10 +80,10 @@ def test_dataset_archive_import_and_export_round_trip(tmp_path: Path, monkeypatc
     with zipfile.ZipFile(archive_buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(
             "annotations.csv",
-            "image,text,source_id,writer_id,text_style,verified\\n"
-            "crop-a.png,4200 mm,plan-a,writer-a,handwritten,true\\n"
-            "crop-b.png,4300 mm,plan-b,writer-b,handwritten,true\\n"
-            "crop-c.png,4400 mm,plan-c,writer-c,handwritten,true\\n",
+            "image,text,source_id,writer_id,text_style,verified\n"
+            "crop-a.png,4200 mm,plan-a,writer-a,handwritten,true\n"
+            "crop-b.png,4300 mm,plan-b,writer-b,handwritten,true\n"
+            "crop-c.png,4400 mm,plan-c,writer-c,handwritten,true\n",
         )
         archive.writestr("crop-a.png", _png((30, 60, 90)))
         archive.writestr("crop-b.png", _png((90, 120, 150)))
