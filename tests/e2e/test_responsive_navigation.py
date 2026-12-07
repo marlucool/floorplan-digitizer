@@ -124,3 +124,46 @@ def test_all_primary_pages_have_no_viewport_horizontal_overflow() -> None:
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+def test_ocr_mobile_workflow_labels_and_footer_remain_readable() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    handler = partial(QuietHandler, directory=str(web_dir))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page()
+            for width in (320, 360, 390, 520):
+                page.set_viewport_size({"width": width, "height": 900})
+                page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html")
+                page.wait_for_load_state("domcontentloaded")
+                workflow = page.locator(".studio-workflow")
+                workflow.evaluate("(el) => el.classList.remove('hidden')")
+                for link in workflow.locator("a").all():
+                    assert link.evaluate("(el) => getComputedStyle(el).flexDirection") == "column"
+                for label in workflow.locator("strong").all():
+                    box = label.bounding_box()
+                    assert box and box["width"] > 0
+                    assert float(label.evaluate("(el) => parseFloat(getComputedStyle(el).fontSize)")) >= 12
+                    assert label.evaluate(
+                        "(el) => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) + 1"
+                    ), f"OCR workflow label wrapped at {width}px: {label.inner_text()}"
+                dimensions = page.evaluate("""() => ({
+                    viewport: document.documentElement.clientWidth,
+                    document: document.documentElement.scrollWidth
+                })""")
+                assert dimensions["document"] <= dimensions["viewport"] + 1, (
+                    f"OCR Studio overflows at {width}px: {dimensions}"
+                )
+                if width <= 520:
+                    footer = page.locator("footer")
+                    assert footer.evaluate("(el) => getComputedStyle(el).flexDirection") == "column"
+                    assert float(footer.evaluate("(el) => parseFloat(getComputedStyle(el).fontSize)")) >= 11
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)

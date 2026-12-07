@@ -7573,3 +7573,35 @@ body.architecture-page .top-links .repo-link[aria-current="page"]::after {
     transition: none !important;
   }
 }
+
+/* Small-screen OCR navigation: keep each stage label on one readable line,
+   and separate footer metadata instead of compressing it into tiny type. */
+@media (max-width: 520px) {
+  body[data-page="ocr"] .studio-workflow {
+    gap: 4px;
+    padding: 6px;
+  }
+  body[data-page="ocr"] .studio-workflow a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 8px 4px;
+    text-align: center;
+  }
+  body[data-page="ocr"] .studio-workflow a > span {
+    font-size: 10px;
+  }
+  body[data-page="ocr"] .studio-workflow a strong {
+    font-size: 12px;
+    white-space: nowrap;
+    letter-spacing: -.025em;
+  }
+  body[data-page="ocr"] footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 7px;
+    font-size: 11px;
+  }
+}
