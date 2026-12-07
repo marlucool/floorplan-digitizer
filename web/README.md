@@ -90,6 +90,8 @@ The Drawing workspace can export user-authored wall segments, room outlines, rev
 
 ## API
 
+The endpoints below are a quick reference to the routes most commonly used by the UI. For the complete core and OCR Studio route inventory, including geometry, update, dataset and job endpoints, see the [architecture API reference](../docs/ARCHITECTURE.md#http-api-surface).
+
 - `GET /api/health` — lightweight service/model readiness status; does not load the detector.
 - `POST /api/analyze` — candidate-region detection for one uploaded file. Optional multipart field `confidence_threshold` defaults to `0.25` and must be in `(0, 1]`; the UI exposes a narrower `0.05–0.80` range.
 - `POST /api/ocr/recognize-review` — recognition-only OCR for dimension crops from a review export; the Drawing UI calls it automatically when the local OCR runtime is ready.
@@ -154,8 +156,10 @@ Values use decimal arithmetic. The endpoint does not parse OCR text, convert uni
 | PP-OCRv5 fine-tuning and benchmark orchestration | Implemented; requires local PaddlePaddle/PaddleOCR dependencies and checkpoint |
 | Automatic OCR of all drawing text across the entire sheet | Not implemented; OCR runs on YOLO dimension-value crops only, up to 30 per analysis |
 | Dimension-value → dimension-line → wall-span association | Geometric candidates ranked and global best match preselected; axis-aligned box heuristic, reviewer confirmation required |
-| Dimension-chain constraint solving | Not implemented |
-| Scale from a written dimension | Candidate scale derived from a verified text and reviewer-confirmed wall-span association; multi-dimension reconciliation is not implemented |
+| Dimension-chain arithmetic validation | Implemented; checks verified segment values against an overall value and can propose the remainder for exactly one missing segment. A proposed value remains unverified until confirmed |
+| Endpoint-based X/Y constraint network | Implemented; reviewers can import doubly confirmed drawing dimensions or enter named points and spans, inspect relative coordinates, disconnected components and conflicts, and review missing-span proposals. Solved coordinates are not yet applied to wall geometry |
+| Automatic propagation of solved constraints into complete wall geometry | Not implemented |
+| Scale for dimension-driven wall drafts | Implemented; derives separate X/Y scales from multiple confirmed measurements and blocks inconsistent same-axis values. General scan-distortion correction and full measured-geometry reconciliation remain unimplemented |
 | Measured 2D reconstruction | Not implemented |
 | Verified DXF export | Not implemented; intentionally unavailable |
 
@@ -164,7 +168,7 @@ A detection score is the model's confidence for a class prediction. It is not OC
 ## Known limitations and risks
 
 - The bundled detector was trained on a small set of simplified drawings. Old scans, faded marks, skew, annotations and different drafting conventions may produce false positives and missed detections.
-- PDF support analyses only page one. Password-protected PDFs are rejected.
+- PDF analysis is page-by-page: select a 1-based page in the multi-page PDF control and analyse that page. Whole-document/batch analysis is not implemented. Password-protected PDFs are rejected.
 - The model is lazy-loaded on the first analysis request; the health endpoint only checks whether the weight file exists.
 - Browser overlay alignment is based on the reduced preview and source-image coordinate dimensions. It is a visual review aid, not an annotation-authoring or measurement surface.
 - The current detector endpoint is synchronous. Large or concurrent jobs may need a background-job design and explicit resource limits before multi-user deployment.
