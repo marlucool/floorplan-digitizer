@@ -110,7 +110,10 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
             page.locator("#auditDatasetButton").click()
             page.wait_for_function("!document.querySelector('#qualityPanel').classList.contains('hidden')")
             assert "small dataset" in page.locator("#qualityWarnings").inner_text().lower()
-            page.set_input_files("#cropFiles", {"name": "old-plan.png", "mimeType": "image/png", "buffer": png})
+            page.set_input_files("#cropFiles", [
+                {"name": "old-plan.png", "mimeType": "image/png", "buffer": png},
+                {"name": "old-plan-page-2.png", "mimeType": "image/png", "buffer": png},
+            ])
             page.wait_for_function("document.querySelector('#cropCanvas').width > 0")
             canvas = page.locator("#cropCanvas")
             canvas.scroll_into_view_if_needed()
@@ -129,6 +132,13 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
             page.locator("#saveCropButton").click()
             page.wait_for_selector(".sample-row")
             assert page.locator(".sample-row-info strong").inner_text() == "4,200 mm"
+
+            # Verification must reset for every image, not just the first crop in a queue.
+            page.wait_for_function("document.querySelector('#queueStatus').textContent.includes('2 / 2')")
+            assert not page.locator("#labelVerified").is_checked()
+            assert page.locator("#sampleText").input_value() == ""
+            assert page.locator("#saveCropButton").is_disabled()
+            page.locator("#skipCropButton").click()
             assert "QUEUE COMPLETE" in page.locator("#queueStatus").inner_text()
 
             # Existing labels must be editable, and the corrected value must refresh in the sample list.
