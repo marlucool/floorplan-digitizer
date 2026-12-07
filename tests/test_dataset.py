@@ -12,6 +12,7 @@ from PIL import Image
 from planline.dataset import (
     _connected_group_ids,
     _perceptual_hash,
+    _perceptual_hash_variants,
     add_crop_sample,
     create_grouped_splits,
     export_review_crops,
@@ -424,12 +425,27 @@ def test_perceptual_hash_groups_crop_images_shifted_by_one_pixel() -> None:
     shifted = np.full_like(original, 255)
     shifted[:, 1:] = original[:, :-1]
 
-    first_hash = _perceptual_hash(original)
-    second_hash = _perceptual_hash(shifted)
+    first_hashes = _perceptual_hash_variants(original)
+    second_hashes = _perceptual_hash_variants(shifted)
 
-    assert first_hash is not None
-    assert second_hash is not None
-    assert (int(first_hash, 16) ^ int(second_hash, 16)).bit_count() <= 4
+    assert first_hashes
+    assert second_hashes
+    assert set(first_hashes).intersection(second_hashes)
+
+    entries = [
+        {
+            "crop_id": "crop-before-shift",
+            "source_id": "source-a",
+            "crop_phashes": first_hashes,
+        },
+        {
+            "crop_id": "crop-after-shift",
+            "source_id": "source-b",
+            "crop_phashes": second_hashes,
+        },
+    ]
+    groups = _connected_group_ids(entries)
+    assert len(groups) == 1
 
 
 def test_identical_crop_image_cannot_be_imported_with_conflicting_labels(tmp_path: Path) -> None:
