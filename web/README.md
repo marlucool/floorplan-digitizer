@@ -43,7 +43,7 @@ The application does not intentionally save an uploaded drawing as a project fil
 
 ## Desktop OCR Studio
 
-The installed Windows app opens OCR Studio in its native desktop window. Normal users should use the single interactive Planline-Setup.exe installer linked from the root README; the source-launch commands below are for contributors only.
+The installed Windows app opens the workspace dashboard in its native desktop window. Open OCR Studio from the global navigation or go to `/ocr`. Normal users should use the single interactive Planline-Setup.exe installer linked from the root README; the source-launch commands below are for contributors only.
 
 ### Launch from a source checkout (development only)
 
