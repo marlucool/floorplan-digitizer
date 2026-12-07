@@ -93,7 +93,7 @@ def test_read_url_handles_malformed_content_length(monkeypatch: pytest.MonkeyPat
 
 def test_checksum_parser_handles_non_utf8_data_as_update_error() -> None:
     with pytest.raises(updater.UpdateError, match="not valid UTF-8"):
-        updater._checksum_for_installer(b"\\xff\\xfe")
+        updater._checksum_for_installer(b"\xff\xfe")
 
 
 def test_checksum_parser_requires_the_exact_installer_filename() -> None:
