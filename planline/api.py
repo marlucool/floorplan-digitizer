@@ -212,8 +212,13 @@ class LocalApiRequestGuardMiddleware:
                     break
 
             body_store.seek(0)
+            empty_body_pending = body_size == 0
 
             async def replay_receive() -> dict[str, Any]:
+                nonlocal empty_body_pending
+                if empty_body_pending:
+                    empty_body_pending = False
+                    return {"type": "http.request", "body": b"", "more_body": False}
                 chunk = body_store.read(64 * 1024)
                 if chunk:
                     position = body_store.tell()
