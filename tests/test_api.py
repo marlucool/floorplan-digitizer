@@ -489,7 +489,7 @@ def test_rejects_large_upload(monkeypatch) -> None:
 
 def test_health_does_not_load_models() -> None:
     response = TestClient(api.app).get("/api/health")
-    assert response.status_code == 200
+    assert response.status_code == 200, response.text
     payload = response.json()
     assert payload["ocr_available"] is False
     assert payload["dimension_chain_validation_available"] is True
