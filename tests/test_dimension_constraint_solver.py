@@ -125,8 +125,11 @@ def test_small_verified_span_is_not_rejected_by_cycle_tolerance():
 
 
 def test_every_axis_reports_known_nodes_without_measurement_as_underconstrained():
+    # Explicit shared nodes are expected to have both X and Y coordinates.
+    # Axis-specific wall-face IDs are deliberately not added to this inventory.
     request = DimensionConstraintGraphRequest(
-        constraints=[constraint("x-only", "A", "B", "3000", axis="x")]
+        nodes=["A", "B"],
+        constraints=[constraint("x-only", "A", "B", "3000", axis="x")],
     )
 
     result = solve_dimension_constraints(request)
