@@ -140,7 +140,7 @@ def test_checkpoint_download_rejects_checksum_mismatch(tmp_path: Path, monkeypat
 def test_cached_checkpoint_is_rejected_when_hash_does_not_match(
     tmp_path: Path, monkeypatch
 ) -> None:
-    payload = b"cached" * (ocr_training_assets._MIN_ASSET_BYTES // 6)
+    payload = b"cached" * ((ocr_training_assets._MIN_ASSET_BYTES + 5) // 6)
     destination = tmp_path / "weights.pdparams"
     destination.write_bytes(payload)
 
