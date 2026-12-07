@@ -136,6 +136,12 @@ def _perceptual_hash_variants(image: np.ndarray) -> list[str]:
     else:
         raise ValueError("Perceptual hashing requires a grayscale or BGR raster image.")
 
+    # Decide whether a perceptual identity is meaningful on the original
+    # crop. Translation padding must never make a blank/solid patch appear
+    # textured and accidentally group unrelated samples.
+    if float(np.std(grayscale)) < 4.0:
+        return []
+
     height, width = grayscale.shape[:2]
     hashes = {
         digest
