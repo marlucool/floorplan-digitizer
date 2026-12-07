@@ -25,7 +25,9 @@
       const detail = Array.isArray(payload.detail)
         ? payload.detail.map((item) => item.msg || "Invalid input").join("; ")
         : payload.detail || `Request failed (${response.status})`;
-      throw new Error(detail);
+      const error = new Error(detail);
+      error.status = response.status;
+      throw error;
     }
     return payload;
   }
@@ -698,6 +700,17 @@
       }
     } catch (error) {
       if (state.activeJobId !== jobId) return;
+      if (error.status === 404) {
+        clearInterval(state.pollTimer);
+        state.pollTimer = null;
+        state.activeJobId = null;
+        $("#jobStatus").textContent = "JOB NOT FOUND";
+        $("#jobLog").textContent += "\nThe server no longer has this job record. The workbench has been unlocked; reload job history to continue.";
+        $("#cancelJobButton").classList.add("hidden");
+        refreshTrainingButtons();
+        message("The OCR job could not be found. The workbench is unlocked.", "error");
+        return;
+      }
       state.pollFailures += 1;
       $("#jobStatus").textContent = "RECONNECTING";
       if (state.pollFailures === 1) {
