@@ -722,6 +722,7 @@ def edit_ocr_crop(dataset_id: str, crop_id: str, request: UpdateSampleRequest) -
             crop_id,
             text=request.text,
             source_id=request.source_id,
+            verified=request.verified,
             writer_id=request.writer_id,
             text_style=request.text_style,
         )
