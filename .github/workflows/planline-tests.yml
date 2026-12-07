@@ -44,6 +44,8 @@ jobs:
           npx --yes --package=typescript@5.9.3 tsc --project tsconfig.json --outDir "$RUNNER_TEMP/planline-ts"
           diff -u web/theme.js "$RUNNER_TEMP/planline-ts/theme.js"
           diff -u web/recent-projects.js "$RUNNER_TEMP/planline-ts/recent-projects.js"
+          diff -u web/dashboard.js "$RUNNER_TEMP/planline-ts/dashboard.js"
+          diff -u web/settings.js "$RUNNER_TEMP/planline-ts/settings.js"
 
   browser-ui:
     runs-on: ubuntu-latest
