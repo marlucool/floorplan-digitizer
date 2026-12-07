@@ -237,7 +237,10 @@ def _solve_axis(
         conflicts_by_key.values(),
         key=lambda item: (item["constraint_id"], item["from_node"], item["to_node"]),
     )
-    underconstrained = len(components) > 1
+    # A lone declared/shared point with no measurement on this axis is
+    # also under-constrained: its arbitrary origin is not evidence of a
+    # measured coordinate.
+    underconstrained = len(components) > 1 or any(len(component) == 1 for component in components)
     if conflicts:
         status = "contradiction"
     elif underconstrained or unresolved_ids:
@@ -272,19 +275,12 @@ def solve_dimension_constraints(
     request: DimensionConstraintGraphRequest,
 ) -> dict[str, Any]:
     """Solve independent X/Y measurement graphs without guessing missing data."""
-    # Every known endpoint must be considered on both axes. A node with
-    # X evidence but no Y evidence is not a fully consistent Y solution.
-    all_nodes = sorted(
-        set(request.nodes)
-        | {
-            node
-            for item in request.constraints
-            for node in (item.start_node, item.end_node)
-        }
-    )
+    # Only explicitly shared nodes are projected onto both axes. The
+    # endpoint IDs of axis-specific imported wall-face dimensions remain
+    # confined to the axis in which they were defined.
     axes = {
         axis: _solve_axis(
-            axis, request.constraints, request.tolerance_mm, all_nodes
+            axis, request.constraints, request.tolerance_mm, request.nodes
         )
         for axis in ("x", "y")
     }
