@@ -589,7 +589,8 @@ async def import_ocr_dataset_archive(
                         shutil.copyfileobj(source, destination)
                     extracted[normalized] = target
 
-            csv_path = extracted[csv_members[0].filename]
+            csv_member_name = PurePosixPath(csv_members[0].filename).as_posix()
+            csv_path = extracted[csv_member_name]
             with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
                 reader = csv.DictReader(handle)
                 if "image" not in (reader.fieldnames or []):
