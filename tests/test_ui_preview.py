@@ -7,6 +7,19 @@ from scripts.build_ui_preview import PAGE_SOURCES, build_preview
 from planline.documentation import discover_documents
 
 
+def test_review_export_binds_dimension_fields_to_detection_ids() -> None:
+    app_js = (Path(__file__).resolve().parents[1] / "web" / "app.js").read_text(encoding="utf-8")
+    start = app_js.index("function buildReviewObject()")
+    end = app_js.index("function exportReviewJson()", start)
+    review_builder = app_js[start:end]
+
+    assert 'document.querySelectorAll(".dimension-text-item")' in review_builder
+    assert 'item.dataset.detectionId === region.id' in review_builder
+    assert '[index]' not in review_builder
+    assert 'querySelector(".dimension-text-verified-input")' in review_builder
+    assert 'querySelector(".dimension-association-verified-input")' in review_builder
+
+
 def test_preview_contains_every_workspace_and_uses_one_stylesheet(tmp_path: Path) -> None:
     output = build_preview(tmp_path / "site")
 
