@@ -45,7 +45,9 @@ def test_solves_consistent_chains_and_overall_dimension_as_one_graph():
 
     result = solve_dimension_constraints(request)
 
-    assert result["status"] == "consistent"
+    assert result["status"] == "needs_review"
+    assert result["underconstrained_axes"] == ["y"]
+    assert result["axes"]["x"]["status"] == "consistent"
     assert result["axes"]["x"]["coordinates_mm_relative"] == {
         "A": "0", "B": "3000", "C": "7500", "D": "10000"
     }
@@ -102,7 +104,37 @@ def test_does_not_use_unverified_numeric_measurement_to_place_nodes():
     assert result["axes"]["x"]["coordinates_mm_relative"] == {}
     assert result["unresolved_constraint_ids"] == ["ab"]
     assert result["unverified_constraint_ids"] == ["ab"]
-    assert result["underconstrained_axes"] == ["x"]
+    assert result["underconstrained_axes"] == ["x", "y"]
+
+
+def test_small_verified_span_is_not_rejected_by_cycle_tolerance():
+    request = DimensionConstraintGraphRequest(
+        constraints=[
+            constraint("missing-ab", "A", "B", None, verified=False),
+            constraint("evidence-ab", "A", "B", "0.3"),
+        ],
+        tolerance_mm=Decimal("0.5"),
+    )
+
+    result = solve_dimension_constraints(request)
+    proposal = next(item for item in result["proposals"] if item["constraint_id"] == "missing-ab")
+
+    assert proposal["available"] is True
+    assert proposal["candidate_value_mm"] == "0.3"
+    assert proposal["supporting_constraint_ids"] == ["evidence-ab"]
+
+
+def test_every_axis_reports_known_nodes_without_measurement_as_underconstrained():
+    request = DimensionConstraintGraphRequest(
+        constraints=[constraint("x-only", "A", "B", "3000", axis="x")]
+    )
+
+    result = solve_dimension_constraints(request)
+
+    assert result["axes"]["x"]["underconstrained"] is False
+    assert result["axes"]["y"]["underconstrained"] is True
+    assert result["underconstrained_axes"] == ["y"]
+    assert result["axes"]["y"]["coordinates_mm_relative"] == {}
 
 
 def test_reports_disconnected_components_as_underconstrained():
@@ -157,7 +189,8 @@ def test_api_endpoint_returns_graph_diagnostics_without_touching_drawing_geometr
 
     assert response.status_code == 200
     payload = response.json()
-    assert payload["status"] == "consistent"
+    assert payload["status"] == "needs_review"
+    assert payload["underconstrained_axes"] == ["y"]
     assert payload["geometry_modified"] is False
     assert payload["available_proposal_count"] == 0
 
