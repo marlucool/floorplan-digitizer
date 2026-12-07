@@ -127,6 +127,36 @@ def _perceptual_hash(image: np.ndarray) -> str | None:
     return f"{value:016x}"
 
 
+def _perceptual_hash_variants(image: np.ndarray) -> list[str]:
+    """Hash a small translation neighbourhood to tolerate 1px crop-boundary shifts."""
+    if image.ndim == 2:
+        grayscale = image
+    elif image.ndim == 3 and image.shape[2] == 3:
+        grayscale = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    else:
+        raise ValueError("Perceptual hashing requires a grayscale or BGR raster image.")
+
+    height, width = grayscale.shape[:2]
+    hashes = {
+        digest
+        for dx in (-1, 0, 1)
+        for dy in (-1, 0, 1)
+        if (
+            digest := _perceptual_hash(
+                cv2.warpAffine(
+                    grayscale,
+                    np.float32([[1, 0, dx], [0, 1, dy]]),
+                    (width, height),
+                    flags=cv2.INTER_NEAREST,
+                    borderMode=cv2.BORDER_CONSTANT,
+                    borderValue=255,
+                )
+            )
+        ) is not None
+    }
+    return sorted(hashes)
+
+
 def _union_near_hashes(
     records: list[tuple[str, str]],
     *,
@@ -402,6 +432,7 @@ def export_review_crops(
         crop_bytes = _encode_png(crop_image)
         crop_sha = _sha256_bytes(crop_bytes)
         crop_perceptual_hash = _perceptual_hash(crop_image)
+        crop_perceptual_hashes = _perceptual_hash_variants(crop_image)
         crop_id = _crop_id(stable_source_id, crop_sha, label.strip(), stable_writer_id, detection_id)
         image_rel = f"images/{crop_id}.png"
         entry = {
@@ -420,6 +451,7 @@ def export_review_crops(
             "crop_bbox": {"x1": x1, "y1": y1, "x2": x2, "y2": y2},
             "crop_sha256": crop_sha,
             "crop_phash": crop_perceptual_hash,
+            "crop_phashes": crop_perceptual_hashes,
             "origin": "planline_review_export",
         }
         new_entries.append((entry, crop_bytes))
@@ -489,6 +521,7 @@ def import_crop_csv(
             crop_bytes = _encode_png(image)
             crop_sha = _sha256_bytes(crop_bytes)
             crop_perceptual_hash = _perceptual_hash(image)
+            crop_perceptual_hashes = _perceptual_hash_variants(image)
             writer_id = _normalise_writer(row.get("writer_id"))
             try:
                 label, stable_source_id, writer_id, style = _validate_annotation_fields(
@@ -523,6 +556,7 @@ def import_crop_csv(
                 "crop_bbox": None,
                 "crop_sha256": crop_sha,
                 "crop_phash": crop_perceptual_hash,
+                "crop_phashes": crop_perceptual_hashes,
                 "origin": "manually_cropped_image",
             }
             new_entries.append((entry, crop_bytes))
@@ -583,6 +617,15 @@ def _validate_dataset_unlocked(dataset_dir: Path, *, validate_splits: bool = Tru
                 or not re.fullmatch(r"[0-9a-f]{16}", perceptual_hash)
             ):
                 raise ValueError(f"Sample {crop_id} has an invalid {hash_field}.")
+        crop_hash_variants = item.get("crop_phashes")
+        if crop_hash_variants is not None and (
+            not isinstance(crop_hash_variants, list)
+            or any(
+                not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{16}", value)
+                for value in crop_hash_variants
+            )
+        ):
+            raise ValueError(f"Sample {crop_id} has invalid crop_phashes.")
         source_sha = item.get("source_sha256")
         if source_sha:
             if not re.fullmatch(r"[0-9a-f]{64}", source_sha):
@@ -710,6 +753,7 @@ def _connected_group_ids(
             source_hashes.append((source_phash, source_key))
 
         crop_phash = item.get("crop_phash")
+        crop_hash_variants = item.get("crop_phashes")
         crop_digest = item.get("crop_sha256")
         image_rel = item.get("image_path")
         image_path: Path | None = None
@@ -728,16 +772,32 @@ def _connected_group_ids(
                     crop_digest = _sha256_file(image_path)
                 except OSError:
                     crop_digest = None
-            if not isinstance(crop_phash, str) or not re.fullmatch(r"[0-9a-f]{16}", crop_phash):
+            if (
+                not isinstance(crop_hash_variants, list)
+                or not crop_hash_variants
+                or any(
+                    not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{16}", value)
+                    for value in crop_hash_variants
+                )
+            ):
                 try:
-                    crop_phash = _perceptual_hash(_decode_raster(image_path))
+                    decoded_image = _decode_raster(image_path)
+                    crop_hash_variants = _perceptual_hash_variants(decoded_image)
+                    if not isinstance(crop_phash, str) or not re.fullmatch(r"[0-9a-f]{16}", crop_phash):
+                        crop_phash = _perceptual_hash(decoded_image)
                 except (OSError, ValueError):
-                    crop_phash = None
+                    crop_hash_variants = []
 
         if isinstance(crop_digest, str) and re.fullmatch(r"[0-9a-f]{64}", crop_digest):
             union(source_key, f"crop:{crop_digest}")
         if isinstance(crop_phash, str) and re.fullmatch(r"[0-9a-f]{16}", crop_phash):
             crop_hashes.append((crop_phash, source_key))
+        if isinstance(crop_hash_variants, list):
+            crop_hashes.extend(
+                (value, source_key)
+                for value in crop_hash_variants
+                if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{16}", value)
+            )
         sample_keys.append((crop_id, source_key))
 
     # Near-identical full drawings are compared conservatively; crop pHashes
@@ -872,6 +932,7 @@ def add_crop_sample(
     crop_bytes = _encode_png(image)
     crop_sha = _sha256_bytes(crop_bytes)
     crop_perceptual_hash = _perceptual_hash(image)
+    crop_perceptual_hashes = _perceptual_hash_variants(image)
     crop_id = _crop_id(stable_source_id, crop_sha, label, stable_writer_id, None)
     entry = {
         "dataset_schema_version": DATASET_SCHEMA,
@@ -889,6 +950,7 @@ def add_crop_sample(
         "crop_bbox": None,
         "crop_sha256": crop_sha,
         "crop_phash": crop_perceptual_hash,
+        "crop_phashes": crop_perceptual_hashes,
         "origin": "desktop_ocr_studio",
     }
     result = _write_entries(dataset_dir, [(entry, crop_bytes)])
