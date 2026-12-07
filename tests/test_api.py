@@ -3,6 +3,8 @@ from __future__ import annotations
 import cv2
 import numpy as np
 import pytest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from fastapi.testclient import TestClient
 
 from planline import api
@@ -179,6 +181,65 @@ def test_analyse_accepts_selected_pdf_page(monkeypatch) -> None:
     assert payload["source"]["page_index"] == 1
     assert payload["source"]["page_count"] == 2
     assert payload["image"]["width"] > payload["image"]["height"]
+
+
+def test_slow_analysis_does_not_block_other_local_requests(monkeypatch) -> None:
+    started = Event()
+    release = Event()
+    original_detect = api.detect_regions
+
+    def slow_detect(*args, **kwargs):
+        started.set()
+        if not release.wait(timeout=5):
+            raise RuntimeError("Test did not release the detector worker.")
+        return original_detect(*args, **kwargs)
+
+    monkeypatch.setattr(api, "get_detector", lambda: FakeDetector())
+    monkeypatch.setattr(api, "detect_regions", slow_detect)
+    client = TestClient(api.app)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        analysis = pool.submit(
+            client.post,
+            "/api/analyze",
+            files={"file": ("plan.png", image_bytes(), "image/png")},
+        )
+        assert started.wait(timeout=2), "analysis never reached detector inference"
+        health = pool.submit(client.get, "/api/health")
+        try:
+            response = health.result(timeout=2)
+        finally:
+            release.set()
+        assert response.status_code == 200
+        assert analysis.result(timeout=5).status_code == 200
+
+
+def test_local_api_rejects_untrusted_hosts_and_cross_site_requests() -> None:
+    client = TestClient(api.app)
+
+    bad_host = client.get("/api/health", headers={"host": "attacker.example"})
+    assert bad_host.status_code == 400
+
+    cross_origin = client.post(
+        "/api/updates/install",
+        headers={"origin": "https://attacker.example"},
+    )
+    assert cross_origin.status_code == 403
+
+    fetch_metadata = client.get(
+        "/api/health",
+        headers={"sec-fetch-site": "cross-site"},
+    )
+    assert fetch_metadata.status_code == 403
+
+
+def test_local_api_accepts_same_origin_browser_requests() -> None:
+    client = TestClient(api.app)
+    response = client.get(
+        "/api/health",
+        headers={"origin": "http://testserver", "sec-fetch-site": "same-origin"},
+    )
+    assert response.status_code == 200
 
 
 def test_dimension_review_crops_are_bounded(monkeypatch) -> None:
