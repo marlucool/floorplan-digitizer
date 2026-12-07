@@ -221,11 +221,11 @@ def test_slow_analysis_does_not_block_other_local_requests(monkeypatch) -> None:
 
 
 def test_local_api_rejects_untrusted_hosts_and_cross_site_requests() -> None:
-    client = TestClient(api.app, base_url="http://attacker.example")
-
-    bad_host = client.get("/api/health")
+    untrusted_client = TestClient(api.app, base_url="http://attacker.example")
+    bad_host = untrusted_client.get("/api/health")
     assert bad_host.status_code == 400
 
+    client = TestClient(api.app)
     cross_origin = client.post(
         "/api/updates/install",
         headers={"origin": "https://attacker.example"},
