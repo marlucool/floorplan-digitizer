@@ -759,10 +759,13 @@ def update_crop_sample(
     *,
     text: str,
     source_id: str,
+    verified: bool,
     writer_id: str | None = None,
     text_style: str = "handwritten",
 ) -> dict[str, Any]:
-    """Correct a sample label or grouping metadata and invalidate old splits."""
+    """Correct a sample label only after the caller explicitly confirms it."""
+    if not verified:
+        raise ValueError("Only explicitly verified transcriptions can be saved as training labels.")
     with _dataset_mutation_lock(dataset_dir):
         label, stable_source_id, stable_writer_id, style = _validate_annotation_fields(
             text, source_id, writer_id, text_style
