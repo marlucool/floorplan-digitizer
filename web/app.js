@@ -3260,18 +3260,26 @@ function restoreProjectReview(review) {
   if (state.ocrDevice && [...$("#ocrDeviceSelect").options].some((option) => option.value === state.ocrDevice)) {
     $("#ocrDeviceSelect").value = state.ocrDevice;
   }
-  entries.forEach((entry, index) => {
-    const textInput = document.querySelectorAll(".dimension-text-value")[index];
-    const styleInput = document.querySelectorAll(".dimension-text-style")[index];
-    const verifiedInput = document.querySelectorAll(".dimension-text-verified-input")[index];
-    const lineSelect = document.querySelectorAll(".dimension-line-select")[index];
-    const spanSelect = document.querySelectorAll(".dimension-wall-span-select")[index];
-    const associationVerified = document.querySelectorAll(".dimension-association-verified-input")[index];
+  const reviewRows = new Map(
+    [...document.querySelectorAll(".dimension-text-item")]
+      .map((row) => [row.dataset.detectionId, row])
+      .filter(([detectionId]) => Boolean(detectionId))
+  );
+  entries.forEach((entry) => {
+    // Review exports can be reordered or edited independently of detector
+    // output. Bind a saved verification only to its stable detection ID.
+    const row = reviewRows.get(entry.detection_id);
+    if (!row) return;
+    const textInput = row.querySelector(".dimension-text-value");
+    const styleInput = row.querySelector(".dimension-text-style");
+    const verifiedInput = row.querySelector(".dimension-text-verified-input");
+    const lineSelect = row.querySelector(".dimension-line-select");
+    const spanSelect = row.querySelector(".dimension-wall-span-select");
+    const associationVerified = row.querySelector(".dimension-association-verified-input");
     if (textInput) textInput.value = entry.raw_text || "";
     if (styleInput) styleInput.value = entry.text_style || "unknown";
     if (verifiedInput) verifiedInput.checked = Boolean(entry.verified);
     if (textInput && entry.parsed_value_mm && entry.dimension_type === "linear") {
-      const row = textInput.closest(".dimension-text-item");
       row.dataset.parsedValueMm = entry.parsed_value_mm;
       row.dataset.dimensionType = "linear";
       if (entry.unit_assumed === true) row.dataset.dimensionUnitAssumed = "true";
@@ -3281,9 +3289,7 @@ function restoreProjectReview(review) {
     }
     if (entry.ocr_suggestion && typeof entry.ocr_suggestion === "object") {
       state.ocrPredictions[entry.detection_id] = entry.ocr_suggestion;
-      const row = [...document.querySelectorAll(".dimension-text-item")]
-        .find((item) => item.dataset.detectionId === entry.detection_id);
-      if (row) showOcrSuggestion(row, entry.ocr_suggestion);
+      showOcrSuggestion(row, entry.ocr_suggestion);
     }
     const association = entry.association || {};
     if (lineSelect && association.dimension_line_id) {
