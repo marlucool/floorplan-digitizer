@@ -71,6 +71,7 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
                     body = request.post_data_buffer or b""
                     assert b"4,200 mm" in body
                     assert b'name="source_id"' in body
+                    assert b'name="verified"' in body and b"true" in body
                     samples.append({"crop_id": "crop-001", "text": "4,200 mm", "text_style": "handwritten",
                                     "source_id": "plan-01", "writer_id": "", "verified": True,
                                     "split": None, "image_url": "/placeholder.png"})
@@ -95,7 +96,10 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
             page.mouse.move(canvas_box["x"] + 250, canvas_box["y"] + 100, steps=4)
             page.mouse.up()
             page.wait_for_function("document.querySelector('#cropSelectionInfo').textContent.includes('px crop')")
+            assert not page.locator("#labelVerified").is_checked(), "New crop labels must require explicit verification."
             page.locator("#sampleText").fill("4,200 mm")
+            assert page.locator("#saveCropButton").is_disabled(), "Typing a label alone must not imply verification."
+            page.locator("#labelVerified").check()
             page.wait_for_function("!document.querySelector('#saveCropButton').disabled")
             page.locator("#saveCropButton").click()
             page.wait_for_selector(".sample-row")
