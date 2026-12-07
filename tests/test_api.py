@@ -539,3 +539,22 @@ def test_dimension_interpreter_api_accepts_declared_drawing_unit() -> None:
         json={"text": "4200", "default_unit": "yd"},
     )
     assert invalid.status_code == 422
+
+def test_all_api_routes_are_documented_in_architecture() -> None:
+    """Keep the architecture API inventory aligned with the mounted FastAPI routes."""
+    documentation = (api.ROOT_DIR / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
+    missing: list[str] = []
+    documented_methods = {"GET", "POST", "PUT", "PATCH", "DELETE"}
+
+    for route in api.app.routes:
+        path = getattr(route, "path", "")
+        if not path.startswith("/api/"):
+            continue
+        methods = getattr(route, "methods", set()) or set()
+        for method in sorted(methods & documented_methods):
+            entry = f"`{method} {path}`"
+            if entry not in documentation:
+                missing.append(entry)
+
+    assert not missing, "Undocumented API routes: " + ", ".join(missing)
+
