@@ -7615,6 +7615,10 @@ body[data-page="settings"] .settings-meta-grid > div > strong {
 body[data-page="settings"] .settings-meta-grid > div > span {
   font-size: 12px;
 }
-body[data-page="settings"] .settings-meta-grid > div > strong {
+body[data-page="settings"] .settings-meta-grid > div > strong,
+body[data-page="settings"] .workspace-links a strong {
   font-size: 13px;
+}
+body[data-page="settings"] .workspace-links a strong {
+  font-family: var(--font-body);
 }
