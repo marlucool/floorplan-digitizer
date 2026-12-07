@@ -221,9 +221,9 @@ def test_slow_analysis_does_not_block_other_local_requests(monkeypatch) -> None:
 
 
 def test_local_api_rejects_untrusted_hosts_and_cross_site_requests() -> None:
-    client = TestClient(api.app)
+    client = TestClient(api.app, base_url="http://attacker.example")
 
-    bad_host = client.get("/api/health", headers={"host": "attacker.example"})
+    bad_host = client.get("/api/health")
     assert bad_host.status_code == 400
 
     cross_origin = client.post(
@@ -271,8 +271,10 @@ def test_chunked_upload_is_capped_before_multipart_parsing(monkeypatch) -> None:
                 "method": "POST",
                 "scheme": "http",
                 "path": "/api/analyze",
-                "headers": [(b"host", b"127.0.0.1")],
+                "headers": [(b"host", b"localhost")],
                 "client": ("127.0.0.1", 8000),
+                "server": ("localhost", 8000),
+                "http_version": "1.1",
             },
             receive,
             send,
@@ -280,7 +282,7 @@ def test_chunked_upload_is_capped_before_multipart_parsing(monkeypatch) -> None:
 
     asyncio.run(run())
     assert reached_app is False
-    assert sent[0]["status"] == 413
+    assert sent[0]["status"] == 413, sent
 
 
 def test_local_api_accepts_same_origin_browser_requests() -> None:
