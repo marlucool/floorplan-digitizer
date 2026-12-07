@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import hashlib
-import io
+import pytest
 import zipfile
 from pathlib import Path
 
@@ -154,7 +154,5 @@ def test_cached_checkpoint_is_rejected_when_hash_does_not_match(
 
 
 def test_training_asset_variant_is_validated(tmp_path: Path) -> None:
-    import pytest
-
     with pytest.raises(ValueError, match="mobile or server"):
         ocr_training_assets.training_assets_status("invalid", root=tmp_path)
