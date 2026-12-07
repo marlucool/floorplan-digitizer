@@ -407,6 +407,15 @@ def import_crop_csv(
             crop_bytes = _encode_png(image)
             crop_sha = _sha256_bytes(crop_bytes)
             writer_id = _normalise_writer(row.get("writer_id"))
+            try:
+                label, stable_source_id, writer_id, style = _validate_annotation_fields(
+                    label,
+                    stable_source_id,
+                    writer_id,
+                    style,
+                )
+            except ValueError as exc:
+                raise ValueError(f"Invalid annotation on CSV row {row_number}: {exc}") from exc
             detection_id = _normalise_writer(row.get("detection_id"))
             crop_id = _crop_id(stable_source_id, crop_sha, label, writer_id, detection_id)
             source_sha = (row.get("source_sha256") or "").strip().lower() or None
