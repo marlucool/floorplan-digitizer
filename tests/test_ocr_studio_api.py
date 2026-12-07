@@ -117,7 +117,7 @@ def test_dataset_archive_import_accepts_normalized_nested_csv_member(
     with zipfile.ZipFile(archive_buffer, "w") as archive:
         archive.writestr(
             "nested//annotations.csv",
-            "image,text,source_id,text_style,verified\\ncrop.png,4200,plan-a,handwritten,true\\n",
+            "image,text,source_id,text_style,verified\ncrop.png,4200,plan-a,handwritten,true\n",
         )
         archive.writestr("nested//crop.png", _png())
 
