@@ -242,12 +242,27 @@ def test_ocr_model_list_includes_base_and_local_fine_tuned_models(tmp_path: Path
     dataset_id = created["dataset_id"]
     inference_dir = root / dataset_id / "training_runs" / "012345abcdef" / "inference"
     inference_dir.mkdir(parents=True)
-    (inference_dir / "inference.pdiparams").write_bytes(b"test")
+    weights = inference_dir / "inference.pdiparams"
+
+    # A file left behind by an interrupted export must not be offered as a model.
+    weights.write_bytes(b"")
     response = client.get("/api/ocr/models")
     assert response.status_code == 200
     models = response.json()["models"]
     assert any(item["model_id"] == "base:PP-OCRv5_mobile_rec" for item in models)
-    assert any(item["model_id"] == f"trained:{dataset_id}:012345abcdef" for item in models)
+    trained_id = f"trained:{dataset_id}:012345abcdef"
+    assert not any(item["model_id"] == trained_id for item in models)
+    dataset_payload = client.get(f"/api/ocr/datasets/{dataset_id}").json()
+    assert dataset_payload["available_models"] == []
+
+    # Once the export has real parameters, it becomes selectable in both views.
+    weights.write_bytes(b"test")
+    response = client.get("/api/ocr/models")
+    assert response.status_code == 200
+    models = response.json()["models"]
+    assert any(item["model_id"] == trained_id for item in models)
+    dataset_payload = client.get(f"/api/ocr/datasets/{dataset_id}").json()
+    assert len(dataset_payload["available_models"]) == 1
 
 
 def test_review_recognition_returns_unverified_crop_predictions(tmp_path, monkeypatch) -> None:
