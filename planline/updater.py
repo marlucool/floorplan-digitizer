@@ -57,8 +57,15 @@ def _read_url(url: str, *, limit: int = 2 * 1024 * 1024) -> bytes:
     try:
         with urllib.request.urlopen(request, timeout=25) as response:
             length = response.headers.get("Content-Length")
-            if length and int(length) > limit:
-                raise UpdateError("The GitHub response is larger than expected.")
+            if length:
+                try:
+                    declared_length = int(length)
+                except (TypeError, ValueError) as exc:
+                    raise UpdateError("GitHub returned an invalid Content-Length header.") from exc
+                if declared_length < 0:
+                    raise UpdateError("GitHub returned an invalid Content-Length header.")
+                if declared_length > limit:
+                    raise UpdateError("The GitHub response is larger than expected.")
             data = response.read(limit + 1)
     except urllib.error.HTTPError as exc:
         if exc.code == 404 and url == RELEASES_API:
@@ -91,13 +98,21 @@ def _release_version(tag_name: str) -> str:
     return version
 
 
+def _parse_release_metadata(payload: bytes) -> dict[str, Any]:
+    """Decode GitHub's release object and reject malformed or unexpected payloads."""
+    try:
+        release = json.loads(payload)
+    except (json.JSONDecodeError, UnicodeDecodeError, TypeError) as exc:
+        raise UpdateError("GitHub returned invalid release metadata.") from exc
+    if not isinstance(release, dict):
+        raise UpdateError("GitHub returned invalid release metadata.")
+    return release
+
+
 def fetch_latest_release() -> dict[str, Any]:
     """Fetch latest stable release metadata, omitting executable URLs from the UI."""
-    try:
-        release = json.loads(_read_url(RELEASES_API))
-    except json.JSONDecodeError as exc:
-        raise UpdateError("GitHub returned invalid release metadata.") from exc
-    if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
+    release = _parse_release_metadata(_read_url(RELEASES_API))
+    if release.get("draft") or release.get("prerelease"):
         raise UpdateError("GitHub did not return a stable Planline release.")
 
     latest_version = _release_version(str(release.get("tag_name", "")))
@@ -151,7 +166,10 @@ def check_for_updates() -> dict[str, Any]:
 
 
 def _checksum_for_installer(payload: bytes) -> str:
-    text = payload.decode("utf-8", errors="strict")
+    try:
+        text = payload.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise UpdateError("GitHub returned a checksum manifest that is not valid UTF-8.") from exc
     pattern = re.compile(
         rf"^([0-9a-fA-F]{{64}})\s+\*?{re.escape(INSTALLER_NAME)}\s*$",
         re.MULTILINE,
@@ -240,7 +258,7 @@ def stage_and_launch_update() -> dict[str, str]:
     release = fetch_latest_release()
     if not release["update_available"] or not release["install_available"]:
         raise UpdateError(release["message"])
-    release_data = json.loads(_read_url(RELEASES_API))
+    release_data = _parse_release_metadata(_read_url(RELEASES_API))
     assets = _asset_map(release_data)
     installer = assets.get(INSTALLER_NAME) or {}
     checksums = assets.get(CHECKSUMS_NAME) or {}
