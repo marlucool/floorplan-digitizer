@@ -220,12 +220,47 @@ def test_slow_analysis_does_not_block_other_local_requests(monkeypatch) -> None:
         assert analysis.result(timeout=5).status_code == 200
 
 
-def test_local_api_rejects_untrusted_hosts_and_cross_site_requests() -> None:
-    untrusted_client = TestClient(api.app, base_url="http://attacker.example")
-    bad_host = untrusted_client.get("/api/health")
-    assert bad_host.status_code == 400
+def test_local_api_rejects_untrusted_host_header_from_loopback_client() -> None:
+    middleware = api.LocalApiRequestGuardMiddleware
+    messages = [{"type": "http.request", "body": b"", "more_body": False}]
+    sent = []
+    reached_app = False
 
+    async def receive():
+        return messages.pop(0)
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        nonlocal reached_app
+        reached_app = True
+
+    async def run():
+        guard = middleware(downstream)
+        await guard(
+            {
+                "type": "http",
+                "method": "GET",
+                "scheme": "http",
+                "path": "/api/health",
+                "headers": [(b"host", b"attacker.example")],
+                "client": ("127.0.0.1", 8000),
+                "server": ("127.0.0.1", 8000),
+                "http_version": "1.1",
+            },
+            receive,
+            send,
+        )
+
+    asyncio.run(run())
+    assert sent[0]["status"] == 400
+    assert reached_app is False
+
+
+def test_local_api_rejects_cross_origin_and_cross_site_requests() -> None:
     client = TestClient(api.app)
+
     cross_origin = client.post(
         "/api/updates/install",
         headers={"origin": "https://attacker.example"},
@@ -237,6 +272,8 @@ def test_local_api_rejects_untrusted_hosts_and_cross_site_requests() -> None:
         headers={"sec-fetch-site": "cross-site"},
     )
     assert fetch_metadata.status_code == 403
+
+
 
 
 def test_chunked_upload_is_capped_before_multipart_parsing(monkeypatch) -> None:
