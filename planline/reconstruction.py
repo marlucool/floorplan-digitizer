@@ -366,8 +366,8 @@ def _opening_candidates(
 
             pair_ids = {first_detection.id, second_detection.id}
             blocked = False
-            for other_detection, other, other_orientation in walls:
-                if other_detection.id in pair_ids or other_orientation != orientation:
+            for other_detection, other, _other_orientation in walls:
+                if other_detection.id in pair_ids:
                     continue
                 if orientation == "horizontal":
                     crosses_gap = other["x1"] < gap_bbox["x2"] and other["x2"] > gap_bbox["x1"]
