@@ -7,7 +7,7 @@ OCR suggestions and unverified dimensions are never converted to CAD.
 from __future__ import annotations
 
 import math
-from typing import Literal
+from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 
