@@ -24,7 +24,7 @@ def test_navigation_and_theme_toggle_stay_inside_header_at_responsive_widths() -
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True)
             page = browser.new_page()
-            for width in (390, 760, 761, 820, 900, 1024, 1180, 1280, 1440):
+            for width in (320, 360, 390, 520, 760, 761, 820, 900, 1024, 1180, 1280, 1440):
                 page.set_viewport_size({"width": width, "height": 900})
                 page.goto(f"http://127.0.0.1:{server.server_port}/dashboard.html")
                 page.wait_for_load_state("domcontentloaded")
@@ -103,7 +103,7 @@ def test_all_primary_pages_have_no_viewport_horizontal_overflow() -> None:
             browser = playwright.chromium.launch(headless=True)
             page = browser.new_page()
             for document in ("dashboard.html", "index.html", "ocr.html", "settings.html"):
-                for width in (390, 768, 1024, 1440):
+                for width in (320, 360, 390, 520, 760, 900, 1024, 1280, 1440):
                     page.set_viewport_size({"width": width, "height": 900})
                     page.goto(f"http://127.0.0.1:{server.server_port}/{document}")
                     page.wait_for_load_state("domcontentloaded")
