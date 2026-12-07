@@ -10,6 +10,8 @@ import pytest
 from PIL import Image
 
 from planline.dataset import (
+    _connected_group_ids,
+    _perceptual_hash,
     add_crop_sample,
     create_grouped_splits,
     export_review_crops,
@@ -356,6 +358,78 @@ def test_identical_crop_images_are_grouped_together_across_sources(tmp_path: Pat
     assert len(duplicate_ids) == 2
     assert len({split["assignments"][crop_id] for crop_id in duplicate_ids}) == 1
     assert all(count > 0 for count in split["sample_counts"].values())
+
+
+def test_perceptual_hash_groups_reencoded_source_and_shifted_crop_copies() -> None:
+    entries = [
+        {
+            "crop_id": "png-copy",
+            "source_id": "sha256:png-bytes",
+            "source_phash": "0000000000000000",
+            "crop_phash": "0000000000000000",
+        },
+        {
+            "crop_id": "jpeg-copy",
+            "source_id": "sha256:jpeg-bytes",
+            "source_phash": "0000000000000007",
+            "crop_phash": "000000000000000f",
+        },
+        {
+            "crop_id": "different-plan",
+            "source_id": "sha256:other-bytes",
+            "source_phash": "ffffffffffffffff",
+            "crop_phash": "ffffffffffffffff",
+        },
+    ]
+
+    components = _connected_group_ids(entries)
+    grouped = next(component for component in components if "png-copy" in component)
+
+    assert set(grouped) == {"png-copy", "jpeg-copy"}
+    assert all("different-plan" not in component for component in components if "png-copy" in component)
+
+
+def test_perceptual_hash_is_stable_across_png_and_jpeg_encodings(tmp_path: Path) -> None:
+    import cv2
+    import numpy as np
+
+    source = np.full((180, 240, 3), 255, dtype=np.uint8)
+    cv2.rectangle(source, (20, 25), (95, 150), (0, 0, 0), 4)
+    cv2.line(source, (20, 80), (95, 80), (0, 0, 0), 4)
+    cv2.line(source, (130, 25), (210, 25), (0, 0, 0), 4)
+    cv2.line(source, (130, 25), (130, 150), (0, 0, 0), 4)
+    cv2.line(source, (130, 150), (210, 150), (0, 0, 0), 4)
+
+    png_path = tmp_path / "plan.png"
+    jpeg_path = tmp_path / "plan.jpg"
+    assert cv2.imwrite(str(png_path), source)
+    assert cv2.imwrite(str(jpeg_path), source, [cv2.IMWRITE_JPEG_QUALITY, 90])
+
+    from planline.dataset import _decode_raster
+    png_hash = _perceptual_hash(_decode_raster(png_path))
+    jpeg_hash = _perceptual_hash(_decode_raster(jpeg_path))
+
+    assert png_hash is not None
+    assert jpeg_hash is not None
+    assert (int(png_hash, 16) ^ int(jpeg_hash, 16)).bit_count() <= 3
+
+
+def test_perceptual_hash_groups_crop_images_shifted_by_one_pixel() -> None:
+    import cv2
+    import numpy as np
+
+    original = np.full((64, 64, 3), 255, dtype=np.uint8)
+    cv2.line(original, (13, 12), (13, 52), (0, 0, 0), 5)
+    cv2.line(original, (13, 12), (44, 12), (0, 0, 0), 5)
+    shifted = np.full_like(original, 255)
+    shifted[:, 1:] = original[:, :-1]
+
+    first_hash = _perceptual_hash(original)
+    second_hash = _perceptual_hash(shifted)
+
+    assert first_hash is not None
+    assert second_hash is not None
+    assert (int(first_hash, 16) ^ int(second_hash, 16)).bit_count() <= 4
 
 
 def test_identical_crop_image_cannot_be_imported_with_conflicting_labels(tmp_path: Path) -> None:
