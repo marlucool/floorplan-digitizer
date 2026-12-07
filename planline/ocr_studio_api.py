@@ -554,8 +554,20 @@ async def import_ocr_dataset_archive(
                     raise ValueError("The archive must contain at least one file.")
                 if sum(item.file_size for item in members) > 250 * 1024 * 1024:
                     raise ValueError("The expanded dataset archive exceeds 250 MB.")
-                if any(item.file_size > 10 * 1024 * 1024 for item in members if item.filename.lower().endswith(".csv")):
-                    raise ValueError("The annotation CSV must be 10 MB or smaller.")
+                for member in members:
+                    normalized_name = PurePosixPath(member.filename).as_posix()
+                    if normalized_name.lower().endswith(".csv") and member.file_size > 10 * 1024 * 1024:
+                        raise ValueError("The annotation CSV must be 10 MB or smaller.")
+                    if normalized_name == MANIFEST_NAME and member.file_size > 50 * 1024 * 1024:
+                        raise ValueError("The native dataset manifest must be 50 MB or smaller.")
+                    if normalized_name == SPLITS_NAME and member.file_size > 10 * 1024 * 1024:
+                        raise ValueError("The native dataset split file must be 10 MB or smaller.")
+                    if (
+                        normalized_name not in {MANIFEST_NAME, SPLITS_NAME}
+                        and not normalized_name.lower().endswith(".csv")
+                        and member.file_size > 25 * 1024 * 1024
+                    ):
+                        raise ValueError("Each crop image must be 25 MB or smaller.")
                 csv_members = [item for item in members if item.filename.lower().endswith(".csv")]
                 manifest_members = [
                     item for item in members
@@ -590,8 +602,6 @@ async def import_ocr_dataset_archive(
                         raise ValueError("Symbolic links are not allowed in dataset archives.")
                     if member.flag_bits & 0x1:
                         raise ValueError("Encrypted dataset archives are not supported.")
-                    if member.file_size > 25 * 1024 * 1024 and not normalized.lower().endswith(".csv"):
-                        raise ValueError("Each crop image must be 25 MB or smaller.")
                     target = (extract_root / Path(*relative.parts)).resolve()
                     if not target.is_relative_to(extract_root):
                         raise ValueError("The archive contains a file outside its extraction folder.")
