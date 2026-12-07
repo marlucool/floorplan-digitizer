@@ -68,55 +68,167 @@ app = FastAPI(
 )
 _model_lock = Lock()
 
-# The API is intentionally unauthenticated and loopback-only. Validate Host
-# before serving *any* response (including GETs) to prevent DNS-rebinding
-# access, then reject cross-origin and cross-site browser requests.
+# This desktop service is intentionally unauthenticated and loopback-only.
+# Its outer ASGI guard rejects DNS-rebinding / cross-origin browser requests and
+# caps request bodies before Starlette's multipart parser can spool file parts.
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+_DEFAULT_REQUEST_BODY_LIMIT = 16 * 1024 * 1024
+_MULTIPART_BODY_OVERHEAD_BYTES = 2 * 1024 * 1024
+_MAX_OCR_ARCHIVE_UPLOAD_BYTES = 100 * 1024 * 1024
 
 
-@app.middleware("http")
-async def enforce_localhost_request_origin(request, call_next):
-    try:
-        host = (request.url.hostname or "").lower().rstrip(".")
-    except ValueError:
-        return Response("Invalid Host header for the local Planline API.", status_code=400)
-    client_host = request.client.host if request.client else ""
-    test_client = host == "testserver" and client_host == "testclient"
+class LocalApiRequestGuardMiddleware:
+    """Validate the local browser boundary and cap streamed request bodies."""
 
-    if host not in _LOOPBACK_HOSTS and not test_client:
-        return Response("Invalid Host header for the local Planline API.", status_code=400)
+    def __init__(self, app: Any) -> None:
+        self.app = app
 
-    host_header = request.headers.get("host", "")
-    origin = request.headers.get("origin")
-    if origin:
+    @staticmethod
+    def _reject(send: Any, status: int, detail: str) -> Any:
+        async def response() -> None:
+            body = detail.encode("utf-8")
+            await send({
+                "type": "http.response.start",
+                "status": status,
+                "headers": [
+                    (b"content-type", b"text/plain; charset=utf-8"),
+                    (b"content-length", str(len(body)).encode("ascii")),
+                    (b"cache-control", b"no-store"),
+                ],
+            })
+            await send({"type": "http.response.body", "body": body, "more_body": False})
+        return response()
+
+    @staticmethod
+    def _body_limit(method: str, path: str) -> int:
+        if method not in {"POST", "PUT", "PATCH"}:
+            return _DEFAULT_REQUEST_BODY_LIMIT
+        if path == "/api/analyze" or path.endswith("/import-review") or path.endswith("/samples"):
+            return MAX_UPLOAD_BYTES + _MULTIPART_BODY_OVERHEAD_BYTES
+        if path.endswith("/import-archive"):
+            return _MAX_OCR_ARCHIVE_UPLOAD_BYTES + _MULTIPART_BODY_OVERHEAD_BYTES
+        return _DEFAULT_REQUEST_BODY_LIMIT
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+
+        raw_headers = {
+            key.lower(): value.decode("latin-1")
+            for key, value in scope.get("headers", [])
+        }
+        host_header = raw_headers.get("host", "")
         try:
-            parsed_origin = urlsplit(origin)
-            origin_host = (parsed_origin.hostname or "").lower().rstrip(".")
+            parsed_host = urlsplit("//" + host_header)
+            host = (parsed_host.hostname or "").lower().rstrip(".")
+            _ = parsed_host.port  # Force validation of malformed/out-of-range ports.
         except ValueError:
-            origin_host = ""
-            parsed_origin = None
+            await self._reject(send, 400, "Invalid Host header for the local Planline API.")
+            return
 
-        origin_allowed_host = origin_host in _LOOPBACK_HOSTS or (
-            test_client and origin_host == "testserver"
-        )
+        client = scope.get("client") or ("", 0)
+        test_client = host == "testserver" and client[0] == "testclient"
         if (
-            parsed_origin is None
-            or not origin_allowed_host
-            or parsed_origin.scheme != request.url.scheme
-            or parsed_origin.netloc.casefold() != host_header.casefold()
-            or parsed_origin.username is not None
-            or parsed_origin.password is not None
-            or parsed_origin.path not in {"", "/"}
-            or parsed_origin.query
-            or parsed_origin.fragment
+            host not in _LOOPBACK_HOSTS and not test_client
+            or not host_header
+            or parsed_host.path
+            or parsed_host.query
+            or parsed_host.fragment
+            or parsed_host.username is not None
+            or parsed_host.password is not None
         ):
-            return Response("Cross-origin requests are not allowed by the local Planline API.", status_code=403)
+            await self._reject(send, 400, "Invalid Host header for the local Planline API.")
+            return
 
-    fetch_site = request.headers.get("sec-fetch-site", "").casefold()
-    if fetch_site and fetch_site not in {"same-origin", "none"}:
-        return Response("Cross-site browser requests are not allowed by the local Planline API.", status_code=403)
+        origin = raw_headers.get("origin")
+        if origin:
+            try:
+                parsed_origin = urlsplit(origin)
+                origin_host = (parsed_origin.hostname or "").lower().rstrip(".")
+                _ = parsed_origin.port
+            except ValueError:
+                parsed_origin = None
+                origin_host = ""
 
-    return await call_next(request)
+            origin_allowed_host = origin_host in _LOOPBACK_HOSTS or (
+                test_client and origin_host == "testserver"
+            )
+            if (
+                parsed_origin is None
+                or not origin_allowed_host
+                or parsed_origin.scheme != scope.get("scheme", "http")
+                or parsed_origin.netloc.casefold() != host_header.casefold()
+                or parsed_origin.username is not None
+                or parsed_origin.password is not None
+                or parsed_origin.path not in {"", "/"}
+                or parsed_origin.query
+                or parsed_origin.fragment
+            ):
+                await self._reject(send, 403, "Cross-origin requests are not allowed by the local Planline API.")
+                return
+
+        fetch_site = raw_headers.get("sec-fetch-site", "").casefold()
+        if fetch_site and fetch_site not in {"same-origin", "none"}:
+            await self._reject(send, 403, "Cross-site browser requests are not allowed by the local Planline API.")
+            return
+
+        body_limit = self._body_limit(scope.get("method", "GET").upper(), scope.get("path", ""))
+        content_length = raw_headers.get("content-length")
+        if content_length is not None:
+            try:
+                declared_length = int(content_length)
+            except ValueError:
+                await self._reject(send, 400, "Invalid Content-Length header.")
+                return
+            if declared_length < 0:
+                await self._reject(send, 400, "Invalid Content-Length header.")
+                return
+            if declared_length > body_limit:
+                await self._reject(send, 413, "Request body exceeds the local Planline API limit.")
+                return
+
+        # Buffer to a bounded spooled file, not an unbounded multipart upload.
+        # The parser may spool individual parts later, but only after the whole
+        # request has passed this aggregate body limit.
+        body_store = tempfile.SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b")
+        body_size = 0
+        try:
+            message_count = 0
+            while True:
+                message = await receive()
+                if message["type"] == "http.disconnect":
+                    return
+                if message["type"] != "http.request":
+                    continue
+                chunk = message.get("body", b"")
+                body_size += len(chunk)
+                message_count += 1
+                if body_size > body_limit or message_count > 100_000:
+                    await self._reject(send, 413, "Request body exceeds the local Planline API limit.")
+                    return
+                body_store.write(chunk)
+                if not message.get("more_body", False):
+                    break
+
+            body_store.seek(0)
+
+            async def replay_receive() -> dict[str, Any]:
+                chunk = body_store.read(64 * 1024)
+                if chunk:
+                    position = body_store.tell()
+                    body_store.seek(0, 2)
+                    more_body = position < body_store.tell()
+                    body_store.seek(position)
+                    return {"type": "http.request", "body": chunk, "more_body": more_body}
+                return await receive()
+
+            await self.app(scope, replay_receive, send)
+        finally:
+            body_store.close()
+
+
+app.add_middleware(LocalApiRequestGuardMiddleware)
 
 
 @lru_cache(maxsize=1)
