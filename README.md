@@ -84,7 +84,7 @@ Your OCR crops and labels are kept outside the application folder at %LOCALAPPDA
 
 The following commands are for contributors running an editable checkout. They are not required for normal Windows installation.
 
-Use Python 3.11 or newer from the repository root:
+Use one of the CI-tested development versions — Python 3.11, 3.12 or 3.13 — from the repository root:
 
 ~~~bash
 python -m pip install -r requirements-web.txt
