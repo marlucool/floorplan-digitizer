@@ -206,12 +206,12 @@ def _dataset_payload(dataset_id: str, dataset_dir: Path) -> dict[str, Any]:
 
 
 def paddle_python_supported(version_info: tuple[int, ...] | Any = sys.version_info) -> bool:
-    """PaddlePaddle's published wheels currently target CPython 3.9 through 3.13."""
+    """Planline's supported runtime matrix is CPython 3.11 through 3.13."""
     try:
         major, minor = int(version_info[0]), int(version_info[1])
     except (TypeError, ValueError, IndexError):
         return False
-    return (major, minor) >= (3, 9) and (major, minor) <= (3, 13)
+    return (major, minor) >= (3, 11) and (major, minor) <= (3, 13)
 
 
 def _paddle_gpu_available() -> bool:
@@ -239,7 +239,7 @@ def _require_supported_paddle_python() -> None:
             status_code=422,
             detail=(
                 f"Planline is running Python {version}; PaddlePaddle wheels are "
-                "supported here only on CPython 3.9–3.13. Install a compatible "
+                "supported here only on CPython 3.11–3.13. Install a compatible "
                 "Planline runtime before starting OCR inference or training."
             ),
         )
