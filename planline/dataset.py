@@ -104,6 +104,77 @@ def _encode_png(image: np.ndarray) -> bytes:
     return encoded.tobytes()
 
 
+def _perceptual_hash(image: np.ndarray) -> str:
+    """Return a compact DCT hash tolerant of lossless/JPEG encoding differences."""
+    if image.ndim == 2:
+        grayscale = image
+    elif image.ndim == 3 and image.shape[2] == 3:
+        grayscale = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    else:
+        raise ValueError("Perceptual hashing requires a grayscale or BGR raster image.")
+    resized = cv2.resize(grayscale, (32, 32), interpolation=cv2.INTER_AREA)
+    coefficients = cv2.dct(np.float32(resized))[:8, :8].reshape(-1)
+    median = float(np.median(coefficients[1:]))
+    value = 0
+    for coefficient in coefficients:
+        value = (value << 1) | int(float(coefficient) > median)
+    return f"{value:016x}"
+
+
+def _union_near_hashes(
+    records: list[tuple[str, str]],
+    *,
+    max_distance: int,
+    union: Any,
+) -> None:
+    """Union sample keys whose 64-bit perceptual hashes are near in Hamming space."""
+    if not records:
+        return
+
+    # A BK-tree keeps neighbour lookup practical as OCR datasets grow. Each
+    # node stores all sample keys with the same 64-bit hash.
+    def distance(left: int, right: int) -> int:
+        return (left ^ right).bit_count()
+
+    root: dict[str, Any] | None = None
+    for digest, sample_key in records:
+        value = int(digest, 16)
+        if root is None:
+            root = {"value": value, "keys": [sample_key], "children": {}}
+            continue
+
+        pending = [root]
+        while pending:
+            node = pending.pop()
+            gap = distance(value, node["value"])
+            if gap <= max_distance:
+                for existing_key in node["keys"]:
+                    union(sample_key, existing_key)
+            lower = max(0, gap - max_distance)
+            upper = gap + max_distance
+            pending.extend(
+                child
+                for edge, child in node["children"].items()
+                if lower <= edge <= upper
+            )
+
+        node = root
+        while True:
+            gap = distance(value, node["value"])
+            if gap == 0:
+                node["keys"].append(sample_key)
+                break
+            child = node["children"].get(gap)
+            if child is None:
+                node["children"][gap] = {
+                    "value": value,
+                    "keys": [sample_key],
+                    "children": {},
+                }
+                break
+            node = child
+
+
 def _normalise_writer(value: Any) -> str | None:
     if value is None:
         return None
@@ -274,6 +345,7 @@ def export_review_crops(
         )
 
     source_sha = _sha256_file(image_path)
+    source_perceptual_hash = _perceptual_hash(image)
     stable_source_id = (source_id or f"sha256:{source_sha}").strip()
     if not stable_source_id:
         raise ValueError("source_id cannot be empty.")
@@ -320,8 +392,10 @@ def export_review_crops(
         if not (0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height):
             raise ValueError(f"Crop bounds for {detection_id} fall outside the source image.")
 
-        crop_bytes = _encode_png(image[y1:y2, x1:x2])
+        crop_image = image[y1:y2, x1:x2]
+        crop_bytes = _encode_png(crop_image)
         crop_sha = _sha256_bytes(crop_bytes)
+        crop_perceptual_hash = _perceptual_hash(crop_image)
         crop_id = _crop_id(stable_source_id, crop_sha, label.strip(), stable_writer_id, detection_id)
         image_rel = f"images/{crop_id}.png"
         entry = {
@@ -333,6 +407,7 @@ def export_review_crops(
             "verified": True,
             "source_id": stable_source_id,
             "source_sha256": source_sha,
+            "source_phash": source_perceptual_hash,
             "source_filename": str(source_filename),
             "detection_id": detection_id,
             "writer_id": stable_writer_id,
@@ -406,6 +481,7 @@ def import_crop_csv(
             image = _decode_raster(crop_path)
             crop_bytes = _encode_png(image)
             crop_sha = _sha256_bytes(crop_bytes)
+            crop_perceptual_hash = _perceptual_hash(image)
             writer_id = _normalise_writer(row.get("writer_id"))
             try:
                 label, stable_source_id, writer_id, style = _validate_annotation_fields(
@@ -421,6 +497,9 @@ def import_crop_csv(
             source_sha = (row.get("source_sha256") or "").strip().lower() or None
             if source_sha is not None and not re.fullmatch(r"[0-9a-f]{64}", source_sha):
                 raise ValueError(f"source_sha256 must be a 64-character SHA-256 hex digest on row {row_number}.")
+            source_perceptual_hash = (row.get("source_phash") or "").strip().lower() or None
+            if source_perceptual_hash is not None and not re.fullmatch(r"[0-9a-f]{16}", source_perceptual_hash):
+                raise ValueError(f"source_phash must be a 16-character perceptual hash on row {row_number}.")
             entry = {
                 "dataset_schema_version": DATASET_SCHEMA,
                 "crop_id": crop_id,
@@ -430,11 +509,13 @@ def import_crop_csv(
                 "verified": True,
                 "source_id": stable_source_id,
                 "source_sha256": source_sha,
+                "source_phash": source_perceptual_hash,
                 "source_filename": (row.get("source_filename") or "").strip() or None,
                 "detection_id": detection_id,
                 "writer_id": writer_id,
                 "crop_bbox": None,
                 "crop_sha256": crop_sha,
+                "crop_phash": crop_perceptual_hash,
                 "origin": "manually_cropped_image",
             }
             new_entries.append((entry, crop_bytes))
@@ -488,6 +569,13 @@ def _validate_dataset_unlocked(dataset_dir: Path, *, validate_splits: bool = Tru
         writer_id = _normalise_writer(item.get("writer_id"))
         if writer_id:
             writers.add(writer_id)
+        for hash_field in ("source_phash", "crop_phash"):
+            perceptual_hash = item.get(hash_field)
+            if perceptual_hash is not None and (
+                not isinstance(perceptual_hash, str)
+                or not re.fullmatch(r"[0-9a-f]{16}", perceptual_hash)
+            ):
+                raise ValueError(f"Sample {crop_id} has an invalid {hash_field}.")
         source_sha = item.get("source_sha256")
         if source_sha:
             if not re.fullmatch(r"[0-9a-f]{64}", source_sha):
@@ -578,7 +666,7 @@ def _connected_group_ids(
     *,
     dataset_dir: Path | None = None,
 ) -> list[list[str]]:
-    """Keep shared sources, writers and byte-identical crops in one split."""
+    """Keep shared sources, writers and identical/near-identical images together."""
     parent: dict[str, str] = {}
 
     def find(key: str) -> str:
@@ -595,6 +683,8 @@ def _connected_group_ids(
 
     root = dataset_dir.resolve() if dataset_dir is not None else None
     sample_keys: list[tuple[str, str]] = []
+    source_hashes: list[tuple[str, str]] = []
+    crop_hashes: list[tuple[str, str]] = []
     for item in entries:
         source_id = item.get("source_id")
         crop_id = item.get("crop_id")
@@ -606,25 +696,47 @@ def _connected_group_ids(
         if writer:
             union(source_key, f"writer:{writer}")
 
-        # Current dataset samples store this canonical PNG digest. For older
-        # valid v1 manifests without it, compute the digest from the image file
-        # when a dataset directory is available.
+        # A drawing re-encoded as PNG/JPEG retains the same perceptual
+        # fingerprint even though the raw SHA-256 and default source_id differ.
+        source_phash = item.get("source_phash")
+        if isinstance(source_phash, str) and re.fullmatch(r"[0-9a-f]{16}", source_phash):
+            source_hashes.append((source_phash, source_key))
+
+        crop_phash = item.get("crop_phash")
         crop_digest = item.get("crop_sha256")
-        if not isinstance(crop_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", crop_digest):
-            crop_digest = None
-            image_rel = item.get("image_path")
-            if root is not None and isinstance(image_rel, str):
-                pure = PurePosixPath(image_rel)
-                if not pure.is_absolute() and ".." not in pure.parts:
-                    image_path = (root / Path(*pure.parts)).resolve()
-                    if image_path.is_relative_to(root) and image_path.is_file():
-                        try:
-                            crop_digest = _sha256_file(image_path)
-                        except OSError:
-                            crop_digest = None
-        if crop_digest:
+        image_rel = item.get("image_path")
+        image_path: Path | None = None
+        if root is not None and isinstance(image_rel, str):
+            pure = PurePosixPath(image_rel)
+            if not pure.is_absolute() and ".." not in pure.parts:
+                candidate = (root / Path(*pure.parts)).resolve()
+                if candidate.is_relative_to(root) and candidate.is_file():
+                    image_path = candidate
+
+        if image_path is not None:
+            # Preserve exact-content identity for old v1 manifests and use a
+            # recomputed fingerprint when no perceptual hash was stored.
+            if not isinstance(crop_digest, str) or not re.fullmatch(r"[0-9a-f]{64}", crop_digest):
+                try:
+                    crop_digest = _sha256_file(image_path)
+                except OSError:
+                    crop_digest = None
+            if not isinstance(crop_phash, str) or not re.fullmatch(r"[0-9a-f]{16}", crop_phash):
+                try:
+                    crop_phash = _perceptual_hash(_decode_raster(image_path))
+                except (OSError, ValueError):
+                    crop_phash = None
+
+        if isinstance(crop_digest, str) and re.fullmatch(r"[0-9a-f]{64}", crop_digest):
             union(source_key, f"crop:{crop_digest}")
+        if isinstance(crop_phash, str) and re.fullmatch(r"[0-9a-f]{16}", crop_phash):
+            crop_hashes.append((crop_phash, source_key))
         sample_keys.append((crop_id, source_key))
+
+    # Near-identical full drawings are compared conservatively; crop pHashes
+    # use a slightly wider threshold to catch 1px crop-boundary differences.
+    _union_near_hashes(source_hashes, max_distance=2, union=union)
+    _union_near_hashes(crop_hashes, max_distance=3, union=union)
 
     components: dict[str, list[str]] = {}
     for crop_id, key in sample_keys:
@@ -666,7 +778,7 @@ def create_grouped_splits(dataset_dir: Path, *, seed: int = 42, force: bool = Fa
         result = {
             "dataset_schema_version": DATASET_SCHEMA,
             "seed": seed,
-            "grouping_policy": "connected components: samples sharing source_id, writer_id or identical crop_sha256 stay in the same split",
+            "grouping_policy": "connected components: samples sharing source_id, writer_id, source-image pHash, exact crop hash or near-identical crop pHash stay in the same split",
             "target_ratios": ratios,
             "sample_counts": counts,
             "group_counts": group_counts,
@@ -752,6 +864,7 @@ def add_crop_sample(
         raise ValueError("Crop image exceeds the configured pixel limit.")
     crop_bytes = _encode_png(image)
     crop_sha = _sha256_bytes(crop_bytes)
+    crop_perceptual_hash = _perceptual_hash(image)
     crop_id = _crop_id(stable_source_id, crop_sha, label, stable_writer_id, None)
     entry = {
         "dataset_schema_version": DATASET_SCHEMA,
@@ -762,11 +875,13 @@ def add_crop_sample(
         "verified": True,
         "source_id": stable_source_id,
         "source_sha256": None,
+        "source_phash": None,
         "source_filename": None,
         "detection_id": None,
         "writer_id": stable_writer_id,
         "crop_bbox": None,
         "crop_sha256": crop_sha,
+        "crop_phash": crop_perceptual_hash,
         "origin": "desktop_ocr_studio",
     }
     result = _write_entries(dataset_dir, [(entry, crop_bytes)])
