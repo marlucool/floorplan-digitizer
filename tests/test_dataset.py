@@ -554,7 +554,7 @@ def test_update_sample_cannot_promote_unverified_label(tmp_path: Path) -> None:
     entries = [json.loads(line) for line in manifest_path.read_text(encoding="utf-8").splitlines()]
     entries[0]["verified"] = False
     manifest_path.write_text(
-        "".join(json.dumps(item, sort_keys=True) + "\\n" for item in entries),
+        "".join(json.dumps(item, sort_keys=True) + "\n" for item in entries),
         encoding="utf-8",
     )
     before = manifest_path.read_text(encoding="utf-8")
