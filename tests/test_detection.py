@@ -108,9 +108,9 @@ def test_partial_wall_boxes_from_overlapping_tiles_are_merged_across_the_seam():
     # otherwise survive as two fragments.
     image = np.zeros((1200, 2200, 3), dtype=np.uint8)
     detector = TileDetector([
-        Result([[900, 300, 1327, 340]], [0], [0.82]),
+        Result([[900, 300, 1275, 340]], [0], [0.82]),
         # The right tile starts at x=1024; map this local box into page pixels.
-        Result([[12, 300, 439, 340]], [0], [0.91]),
+        Result([[0, 300, 375, 340]], [0], [0.91]),
     ])
 
     rows, metadata = detection.detect_regions(detector, image, 0.3, serialize)
@@ -118,8 +118,8 @@ def test_partial_wall_boxes_from_overlapping_tiles_are_merged_across_the_seam():
     assert metadata["strategy"] == "overlapping_tiles"
     assert len(rows) == 1
     assert rows[0]["bbox"] == {
-        "x1": 900.0, "y1": 300.0, "x2": 1463.0, "y2": 340.0,
-        "width": 563.0, "height": 40.0,
+        "x1": 900.0, "y1": 300.0, "x2": 1399.0, "y2": 340.0,
+        "width": 499.0, "height": 40.0,
     }
     assert rows[0]["confidence"] == pytest.approx(0.91)
     assert "_tile_window" not in rows[0]
