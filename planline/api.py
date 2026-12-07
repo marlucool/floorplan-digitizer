@@ -76,7 +76,10 @@ _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 @app.middleware("http")
 async def enforce_localhost_request_origin(request, call_next):
-    host = (request.url.hostname or "").lower().rstrip(".")
+    try:
+        host = (request.url.hostname or "").lower().rstrip(".")
+    except ValueError:
+        return Response("Invalid Host header for the local Planline API.", status_code=400)
     client_host = request.client.host if request.client else ""
     test_client = host == "testserver" and client_host == "testclient"
 
