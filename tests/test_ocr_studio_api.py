@@ -136,6 +136,26 @@ def test_dataset_archive_import_and_export_round_trip(tmp_path: Path, monkeypatc
 
 
 
+def test_dataset_archive_import_rejects_oversized_native_manifest(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", tmp_path / "ocr")
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+    dataset_id = client.post("/api/ocr/datasets", json={"name": "oversized manifest"}).json()["dataset_id"]
+
+    archive_buffer = io.BytesIO()
+    with zipfile.ZipFile(archive_buffer, "w") as archive:
+        archive.writestr("manifest.jsonl", " " * (50 * 1024 * 1024 + 1))
+
+    response = client.post(
+        f"/api/ocr/datasets/{dataset_id}/import-archive",
+        files={"file": ("dataset.zip", archive_buffer.getvalue(), "application/zip")},
+    )
+
+    assert response.status_code == 422
+    assert "manifest must be 50 MB or smaller" in response.json()["detail"]
+
+
 def test_dataset_archive_import_accepts_normalized_nested_csv_member(
     tmp_path: Path, monkeypatch
 ) -> None:
