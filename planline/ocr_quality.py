@@ -61,17 +61,17 @@ def audit_dataset(dataset_dir: Path) -> dict[str, Any]:
         str(item.get("crop_id", "")): crop_image_digest(item)
         for item in entries
     }
-    labels = [str(item.get("text", "")) for item in entries]
+    labels = [item.get("text") if isinstance(item.get("text"), str) else "" for item in entries]
     styles = Counter(str(item.get("text_style", "unknown")) for item in entries)
     sources = Counter(str(item.get("source_id", "")) for item in entries if item.get("source_id"))
     writers = Counter(str(item.get("writer_id", "")) for item in entries if item.get("writer_id"))
     characters = Counter("".join(labels))
     image_labels: dict[str, set[str]] = defaultdict(set)
     image_ids: dict[str, list[str]] = defaultdict(list)
-    for item in entries:
+    for index, item in enumerate(entries):
         crop_id = str(item.get("crop_id", ""))
         digest = image_digest_by_crop_id.get(crop_id, f"unavailable:{crop_id}")
-        image_labels[digest].add(str(item.get("text", "")))
+        image_labels[digest].add(labels[index])
         image_ids[digest].append(crop_id)
 
     exact_duplicate_images = sum(max(0, len(ids) - 1) for ids in image_ids.values())
@@ -86,9 +86,12 @@ def audit_dataset(dataset_dir: Path) -> dict[str, Any]:
             f"{len(conflicting_duplicate_images)} identical crop image(s) have different transcriptions.",
         )
 
-    for item in entries:
-        text = str(item.get("text", ""))
+    for index, item in enumerate(entries):
+        raw_label = item.get("text")
+        text = labels[index]
         crop_id = str(item.get("crop_id", "unknown"))
+        if not isinstance(raw_label, str):
+            warn("invalid_label_type", f"Crop {crop_id} has a label that is not a string.")
         if not text:
             warn("blank_label", f"Crop {crop_id} has an empty label.")
         if text != text.strip():
