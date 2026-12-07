@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import io
 import zipfile
 from pathlib import Path
 
@@ -34,9 +36,23 @@ def test_ensure_training_assets_downloads_pinned_source_and_variant_weights(
 ) -> None:
     downloads: list[str] = []
 
-    def fake_download(url: str, destination: Path, *, max_bytes: int) -> str:
+    expected_mobile = hashlib.sha256(b"w" * ocr_training_assets._MIN_ASSET_BYTES).hexdigest()
+    expected_server = hashlib.sha256(b"w" * ocr_training_assets._MIN_ASSET_BYTES).hexdigest()
+    monkeypatch.setattr(
+        ocr_training_assets,
+        "EXPECTED_WEIGHT_SHA256",
+        {"mobile": expected_mobile, "server": expected_server},
+    )
+
+    def fake_download(
+        url: str,
+        destination: Path,
+        *,
+        max_bytes: int,
+        expected_sha256: str | None = None,
+    ) -> str:
         if destination.is_file() and ocr_training_assets._MIN_ASSET_BYTES <= destination.stat().st_size <= max_bytes:
-            return "cached-sha256"
+            return expected_sha256 or "cached-source-sha256"
         downloads.append(url)
         destination.parent.mkdir(parents=True, exist_ok=True)
         if url.endswith(".zip"):
@@ -59,7 +75,7 @@ def test_ensure_training_assets_downloads_pinned_source_and_variant_weights(
                 )
         else:
             destination.write_bytes(b"w" * ocr_training_assets._MIN_ASSET_BYTES)
-        return "test-sha256"
+        return expected_sha256 or "test-source-sha256"
 
     monkeypatch.setattr(ocr_training_assets, "_download_atomic", fake_download)
     result = ocr_training_assets.ensure_training_assets("server", root=tmp_path)
@@ -68,15 +84,73 @@ def test_ensure_training_assets_downloads_pinned_source_and_variant_weights(
     assert result["model_variant"] == "server"
     assert result["source_version"] == "v3.3.1"
     assert len(downloads) == 2
+    assert ocr_training_assets.PADDLEOCR_COMMIT in ocr_training_assets.SOURCE_URL
+    assert "refs/tags/" not in ocr_training_assets.SOURCE_URL
     assert downloads[0] == ocr_training_assets.SOURCE_URL
     assert downloads[1].endswith("PP-OCRv5_server_rec_pretrained.pdparams")
     assert not (tmp_path.parent / "escape.txt").exists()
     assert (tmp_path / "asset_manifest.json").is_file()
+    manifest = __import__("json").loads((tmp_path / "asset_manifest.json").read_text(encoding="utf-8"))
+    assert manifest["source_commit"] == ocr_training_assets.PADDLEOCR_COMMIT
+    assert manifest["weights_expected_sha256"] == expected_server
 
     # The second call reuses the verified local files instead of downloading again.
     again = ocr_training_assets.ensure_training_assets("server", root=tmp_path)
     assert again["ready"] is True
     assert len(downloads) == 2
+
+
+def test_checkpoint_download_rejects_checksum_mismatch(tmp_path: Path, monkeypatch) -> None:
+    payload = b"x" * ocr_training_assets._MIN_ASSET_BYTES
+
+    class FakeResponse:
+        status = 200
+        headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+        def read(self, _size: int) -> bytes:
+            nonlocal payload
+            result, payload = payload, b""
+            return result
+
+    monkeypatch.setattr(
+        ocr_training_assets.urllib.request,
+        "urlopen",
+        lambda *_args, **_kwargs: FakeResponse(),
+    )
+    destination = tmp_path / "weights.pdparams"
+
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        ocr_training_assets._download_atomic(
+            "https://example.invalid/weights.pdparams",
+            destination,
+            max_bytes=2 * ocr_training_assets._MIN_ASSET_BYTES,
+            expected_sha256="0" * 64,
+        )
+
+    assert not destination.exists()
+    assert not list(tmp_path.glob("*.part"))
+
+
+def test_cached_checkpoint_is_rejected_when_hash_does_not_match(
+    tmp_path: Path, monkeypatch
+) -> None:
+    payload = b"cached" * (ocr_training_assets._MIN_ASSET_BYTES // 6)
+    destination = tmp_path / "weights.pdparams"
+    destination.write_bytes(payload)
+
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        ocr_training_assets._download_atomic(
+            "https://example.invalid/weights.pdparams",
+            destination,
+            max_bytes=2 * ocr_training_assets._MIN_ASSET_BYTES,
+            expected_sha256="0" * 64,
+        )
 
 
 def test_training_asset_variant_is_validated(tmp_path: Path) -> None:
