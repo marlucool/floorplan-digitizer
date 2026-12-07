@@ -101,62 +101,44 @@ class LocalApiRequestGuardMiddleware:
         return response()
 
     @staticmethod
-    def _body_limit(method: str, path: str) -> int:
-        if method not in {"POST", "PUT", "PATCH"}:
-            return _DEFAULT_REQUEST_BODY_LIMIT
-        if path == "/api/analyze" or path.endswith("/import-review") or path.endswith("/samples"):
-            return MAX_UPLOAD_BYTES + _MULTIPART_BODY_OVERHEAD_BYTES
-        if path.endswith("/import-archive"):
-            return _MAX_OCR_ARCHIVE_UPLOAD_BYTES + _MULTIPART_BODY_OVERHEAD_BYTES
-        return _DEFAULT_REQUEST_BODY_LIMIT
-
-    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
-        if scope.get("type") != "http":
-            await self.app(scope, receive, send)
-            return
-
-        raw_headers = {
-            key.lower(): value.decode("latin-1")
-            for key, value in scope.get("headers", [])
-        }
-        # Most HTTP clients send Host explicitly. Derive it from the ASGI
-        # server tuple only for HTTP/1.0-style requests that omit the header.
+    def _request_rejection(
+        scope: dict[str, Any],
+        headers: dict[str, str],
+    ) -> tuple[int, str] | None:
+        """Return a rejection reason for a request outside the local app boundary."""
         server = scope.get("server") or ("", 0)
-        host_header = raw_headers.get("host") or str(server[0])
+        host_header = headers.get("host") or str(server[0])
         try:
             parsed_host = urlsplit("//" + host_header)
             host = (parsed_host.hostname or "").lower().rstrip(".")
-            _ = parsed_host.port  # Force validation of malformed/out-of-range ports.
+            _ = parsed_host.port
         except ValueError:
-            await self._reject(send, 400, "Invalid Host header for the local Planline API.")
-            return
+            return 400, "Invalid Host header for the local Planline API."
 
         client = scope.get("client") or ("", 0)
         client_host = str(client[0]).lower()
         try:
             client_is_loopback = ipaddress.ip_address(client_host).is_loopback
         except ValueError:
-            # Starlette's ASGI test transport uses this reserved synthetic
-            # client together with the reserved synthetic Host.
+            # Starlette's ASGI test transport uses this reserved synthetic peer
+            # together with the reserved synthetic Host.
             client_is_loopback = client_host == "testclient" and host == "testserver"
         if not client_is_loopback:
-            await self._reject(send, 403, "The Planline API accepts connections only from this computer.")
-            return
+            return 403, "The Planline API accepts connections only from this computer."
 
         test_client = host == "testserver" and client_is_loopback
         if (
-            host not in _LOOPBACK_HOSTS and not test_client
-            or not host_header
+            not host_header
+            or (host not in _LOOPBACK_HOSTS and not test_client)
             or parsed_host.path
             or parsed_host.query
             or parsed_host.fragment
             or parsed_host.username is not None
             or parsed_host.password is not None
         ):
-            await self._reject(send, 400, "Invalid Host header for the local Planline API.")
-            return
+            return 400, "Invalid Host header for the local Planline API."
 
-        origin = raw_headers.get("origin")
+        origin = headers.get("origin")
         if origin:
             try:
                 parsed_origin = urlsplit(origin)
@@ -180,12 +162,35 @@ class LocalApiRequestGuardMiddleware:
                 or parsed_origin.query
                 or parsed_origin.fragment
             ):
-                await self._reject(send, 403, "Cross-origin requests are not allowed by the local Planline API.")
-                return
+                return 403, "Cross-origin requests are not allowed by the local Planline API."
 
-        fetch_site = raw_headers.get("sec-fetch-site", "").casefold()
+        fetch_site = headers.get("sec-fetch-site", "").casefold()
         if fetch_site and fetch_site not in {"same-origin", "none"}:
-            await self._reject(send, 403, "Cross-site browser requests are not allowed by the local Planline API.")
+            return 403, "Cross-site browser requests are not allowed by the local Planline API."
+        return None
+
+    @staticmethod
+    def _body_limit(method: str, path: str) -> int:
+        if method not in {"POST", "PUT", "PATCH"}:
+            return _DEFAULT_REQUEST_BODY_LIMIT
+        if path == "/api/analyze" or path.endswith("/import-review") or path.endswith("/samples"):
+            return MAX_UPLOAD_BYTES + _MULTIPART_BODY_OVERHEAD_BYTES
+        if path.endswith("/import-archive"):
+            return _MAX_OCR_ARCHIVE_UPLOAD_BYTES + _MULTIPART_BODY_OVERHEAD_BYTES
+        return _DEFAULT_REQUEST_BODY_LIMIT
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+
+        raw_headers = {
+            key.lower(): value.decode("latin-1")
+            for key, value in scope.get("headers", [])
+        }
+        rejection = self._request_rejection(scope, raw_headers)
+        if rejection is not None:
+            await self._reject(send, *rejection)
             return
 
         body_limit = self._body_limit(scope.get("method", "GET").upper(), scope.get("path", ""))
