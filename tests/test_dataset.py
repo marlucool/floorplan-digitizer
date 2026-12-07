@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import csv
+import io
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 
@@ -8,6 +10,7 @@ import pytest
 from PIL import Image
 
 from planline.dataset import (
+    add_crop_sample,
     create_grouped_splits,
     export_review_crops,
     import_crop_csv,
@@ -159,6 +162,39 @@ def test_import_csv_accepts_manual_crops_and_skips_unverified(tmp_path: Path) ->
     assert rows[0]["source_id"] == "sheet-01"
     assert rows[0]["origin"] == "manually_cropped_image"
     assert validate_dataset(output)["samples"] == 1
+
+
+def test_concurrent_crop_additions_preserve_all_manifest_entries(tmp_path: Path) -> None:
+    dataset_dir = tmp_path / "dataset"
+
+    def add_sample(index: int) -> str:
+        image = io.BytesIO()
+        Image.new(
+            "RGB",
+            (18, 12),
+            (index * 13 % 256, index * 37 % 256, index * 71 % 256),
+        ).save(image, format="PNG")
+        result = add_crop_sample(
+            dataset_dir,
+            image.getvalue(),
+            f"crop-{index}.png",
+            text=f"{index + 1000} mm",
+            source_id=f"plan-{index}",
+            writer_id=f"writer-{index}",
+        )
+        return result["crop_id"]
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        crop_ids = list(pool.map(add_sample, range(24)))
+
+    entries = [
+        json.loads(line)
+        for line in (dataset_dir / "manifest.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert len(entries) == 24
+    assert len({item["crop_id"] for item in entries}) == 24
+    assert set(crop_ids) == {item["crop_id"] for item in entries}
+    assert validate_dataset(dataset_dir)["samples"] == 24
 
 
 def test_grouped_splits_keep_both_sources_and_writers_together(tmp_path: Path) -> None:
