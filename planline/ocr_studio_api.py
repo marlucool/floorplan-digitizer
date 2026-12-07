@@ -35,6 +35,7 @@ from .dataset import (
     update_crop_sample,
 )
 from .ocr_training import (
+    _has_exported_inference_weights,
     cancel_job,
     exported_recognition_model_name,
     get_job,
@@ -191,7 +192,7 @@ def _dataset_payload(dataset_id: str, dataset_dir: Path) -> dict[str, Any]:
     if runs_dir.is_dir():
         for run_dir in sorted(runs_dir.iterdir(), key=lambda path: path.stat().st_mtime, reverse=True):
             model_dir = run_dir / "inference"
-            if model_dir.is_dir() and any(model_dir.glob("*.pdiparams")):
+            if _has_exported_inference_weights(model_dir):
                 available_models.append({
                     "model_dir": str(model_dir.resolve()),
                     "label": run_dir.name,
@@ -334,7 +335,7 @@ def list_ocr_recognition_models() -> dict[str, Any]:
                 continue
             for run_dir in sorted(runs_dir.iterdir(), key=lambda path: path.name):
                 inference_dir = run_dir / "inference"
-                if run_dir.is_dir() and re.fullmatch(r"[a-f0-9]{12}", run_dir.name) and inference_dir.is_dir() and any(inference_dir.glob("*.pdiparams")):
+                if run_dir.is_dir() and re.fullmatch(r"[a-f0-9]{12}", run_dir.name) and _has_exported_inference_weights(inference_dir):
                     models.append({
                         "model_id": f"trained:{dataset_dir.name}:{run_dir.name}",
                         "label": f"{dataset_dir.name} · {run_dir.name}",
@@ -411,7 +412,7 @@ def recognize_review_crops(
             dataset_dir = _dataset_dir(parts[1])
             training_root = (dataset_dir / "training_runs").resolve()
             model_dir = (training_root / parts[2] / "inference").resolve()
-            if not model_dir.is_relative_to(training_root) or not model_dir.is_dir() or not any(model_dir.glob("*.pdiparams")):
+            if not model_dir.is_relative_to(training_root) or not _has_exported_inference_weights(model_dir):
                 raise ValueError("Selected fine-tuned model is missing or is outside this dataset's training_runs folder.")
             model_name = exported_recognition_model_name(model_dir)
         else:
