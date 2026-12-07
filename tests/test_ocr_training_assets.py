@@ -144,6 +144,26 @@ def test_cached_checkpoint_is_rejected_when_hash_does_not_match(
     destination = tmp_path / "weights.pdparams"
     destination.write_bytes(payload)
 
+    class FakeResponse:
+        status = 200
+        headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+        def read(self, _size: int) -> bytes:
+            nonlocal payload
+            result, payload = payload, b""
+            return result
+
+    monkeypatch.setattr(
+        ocr_training_assets.urllib.request,
+        "urlopen",
+        lambda *_args, **_kwargs: FakeResponse(),
+    )
     with pytest.raises(ValueError, match="SHA-256 mismatch"):
         ocr_training_assets._download_atomic(
             "https://example.invalid/weights.pdparams",
@@ -151,6 +171,9 @@ def test_cached_checkpoint_is_rejected_when_hash_does_not_match(
             max_bytes=2 * ocr_training_assets._MIN_ASSET_BYTES,
             expected_sha256="0" * 64,
         )
+
+    assert not destination.exists()
+    assert not list(tmp_path.glob("*.part"))
 
 
 def test_training_asset_variant_is_validated(tmp_path: Path) -> None:
