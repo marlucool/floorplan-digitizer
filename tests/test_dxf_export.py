@@ -74,6 +74,52 @@ def test_dxf_contains_wall_lines_and_closed_room_polylines_in_mm() -> None:
     assert line["11"] == ["30"]
 
 
+def test_dxf_accepts_room_polygon_with_repeated_first_vertex() -> None:
+    request = sample_request(
+        segments=[],
+        rooms=[{
+            "id": "closed-room",
+            "vertices_px": [
+                {"x": 20, "y": 20},
+                {"x": 80, "y": 20},
+                {"x": 80, "y": 70},
+                {"x": 20, "y": 70},
+                {"x": 20, "y": 20},
+            ],
+        }],
+    )
+
+    exported = export_manual_geometry_dxf(request).decode("ascii")
+    pairs = list(zip(exported.splitlines()[0::2], exported.splitlines()[1::2]))
+    polyline = entity_fields(pairs, pairs.index(("0", "LWPOLYLINE")))
+
+    assert polyline["90"] == ["4"]
+    assert polyline["70"] == ["1"]
+
+
+def test_dxf_rejects_dimension_annotation_without_review_attestation() -> None:
+    values = {
+        "source_width": 200,
+        "source_height": 100,
+        "pixels_per_mm": 2,
+        "segments": [],
+        "rooms": [],
+        "dimensions": [{
+            "id": "dimension-det-004",
+            "reviewed": False,
+            "label": "4200 mm",
+            "value_mm": 4200,
+            "axis": "x",
+            "start_px": {"x": 20, "y": 15},
+            "end_px": {"x": 180, "y": 15},
+            "label_px": {"x": 100, "y": 30},
+            "source_detection_id": "det-004",
+        }],
+    }
+    with pytest.raises(ValidationError, match="must be explicitly reviewed"):
+        ManualGeometryDXFRequest(**values)
+
+
 def test_dxf_without_calibration_is_explicitly_unitless_and_flips_y() -> None:
     request = sample_request(pixels_per_mm=None, rooms=[])
     text = export_manual_geometry_dxf(request).decode("ascii")
@@ -266,6 +312,7 @@ def test_dxf_exports_reviewed_dimension_lines_and_text_on_dimensions_layer() -> 
         rooms=[],
         dimensions=[{
             "id": "dimension-det-004",
+            "reviewed": True,
             "label": "Ø 2685 mm",
             "value_mm": 2685,
             "axis": "x",
@@ -296,6 +343,7 @@ def test_dxf_rejects_invalid_reviewed_dimension_annotation() -> None:
             rooms=[],
             dimensions=[{
                 "id": "dimension-det-004",
+            "reviewed": True,
                 "label": "2685 mm",
                 "value_mm": 2685,
                 "axis": "x",
@@ -311,6 +359,7 @@ def test_dxf_rejects_invalid_reviewed_dimension_annotation() -> None:
             rooms=[],
             dimensions=[{
                 "id": "dimension-det-004",
+            "reviewed": True,
                 "label": "2685 mm",
                 "value_mm": 2685,
                 "axis": "x",
@@ -330,6 +379,7 @@ def test_dxf_requires_metric_scale_for_reviewed_dimension_annotations() -> None:
             rooms=[],
             dimensions=[{
                 "id": "dimension-det-004",
+            "reviewed": True,
                 "label": "2685 mm",
                 "value_mm": 2685,
                 "axis": "x",
@@ -402,6 +452,7 @@ def test_generated_dxf_is_readable_by_ezdxf_and_preserves_typed_layers() -> None
     request = sample_request(
         dimensions=[{
             "id": "dimension-det-004",
+            "reviewed": True,
             "label": "2685 mm",
             "value_mm": 2685,
             "axis": "x",
@@ -432,6 +483,7 @@ def test_dxf_adds_explicitly_assumed_drawing_unit_to_dimension_label() -> None:
         rooms=[],
         dimensions=[{
             "id": "dimension-det-004",
+            "reviewed": True,
             "label": "4200",
             "value_mm": 4200,
             "axis": "x",
@@ -474,6 +526,7 @@ def test_dxf_requires_consistent_assumed_unit_provenance(
             rooms=[],
             dimensions=[{
                 "id": "dimension-det-004",
+            "reviewed": True,
                 "label": "4200",
                 "value_mm": 4200,
                 "axis": "x",
