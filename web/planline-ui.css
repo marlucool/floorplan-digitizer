@@ -7605,3 +7605,10 @@ body.architecture-page .top-links .repo-link[aria-current="page"]::after {
     font-size: 11px;
   }
 }
+
+
+/* Keep Settings metadata labels and values on the shared product type system. */
+body[data-page="settings"] .settings-meta-grid > div > span,
+body[data-page="settings"] .settings-meta-grid > div > strong {
+  font-family: var(--font-body);
+}
