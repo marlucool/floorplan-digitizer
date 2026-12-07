@@ -302,7 +302,7 @@
       document.body.append(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
       $("#datasetTransferStatus").textContent = "Dataset ZIP exported. Model checkpoints and training logs are intentionally excluded.";
     } catch (error) {
       $("#datasetTransferStatus").textContent = "Export failed: " + error.message;
