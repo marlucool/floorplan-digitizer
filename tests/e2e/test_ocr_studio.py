@@ -76,6 +76,10 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
                                     "source_id": "plan-01", "writer_id": "", "verified": True,
                                     "split": None, "image_url": "/placeholder.png"})
                     route.fulfill(status=201, json={"added": 1, "dataset": dataset_payload()})
+                elif path.endswith("/samples/crop-001") and request.method == "PATCH":
+                    assert b"4,200 mm (checked)" in (request.post_data_buffer or b"")
+                    samples[0]["text"] = "4,200 mm (checked)"
+                    route.fulfill(json={"dataset": dataset_payload()})
                 else:
                     route.fulfill(status=404, json={"detail": f"Unexpected test route: {path}"})
 
@@ -114,11 +118,23 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
             page.mouse.up()
             page.wait_for_function("document.querySelector('#cropSelectionInfo').textContent.includes('px crop')")
             page.locator("#sampleText").fill("4,200 mm")
+            page.locator("#labelVerified").uncheck()
+            assert page.locator("#saveCropButton").is_disabled(), "Unverified transcriptions must not be saveable."
+            page.locator("#labelVerified").check()
             page.wait_for_function("!document.querySelector('#saveCropButton').disabled")
             page.locator("#saveCropButton").click()
             page.wait_for_selector(".sample-row")
             assert page.locator(".sample-row-info strong").inner_text() == "4,200 mm"
             assert "QUEUE COMPLETE" in page.locator("#queueStatus").inner_text()
+
+            # Existing labels must be editable, and the corrected value must refresh in the sample list.
+            page.locator(".sample-row").click()
+            assert page.locator("#editActions").is_visible()
+            assert page.locator("#savedImagePreview").get_attribute("src") == "/placeholder.png"
+            page.locator("#sampleText").fill("4,200 mm (checked)")
+            page.locator("#saveCorrectionButton").click()
+            page.wait_for_function("document.querySelector('.sample-row-info strong')?.textContent === '4,200 mm (checked)'")
+            assert page.locator("#editActions").is_hidden()
             browser.close()
     finally:
         server.shutdown()
