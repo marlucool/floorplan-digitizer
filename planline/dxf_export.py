@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 from typing import Literal
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class PointPx(BaseModel):
@@ -27,6 +27,24 @@ class RoomPolygonInput(BaseModel):
     id: str = Field(min_length=1, max_length=80)
     vertices_px: list[PointPx] = Field(min_length=3, max_length=10_000)
 
+    @field_validator("vertices_px", mode="before")
+    @classmethod
+    def remove_explicit_closing_vertex(cls, vertices: Any) -> Any:
+        """Accept either an open ring or one with its first point repeated at the end."""
+        if not isinstance(vertices, list) or len(vertices) < 4:
+            return vertices
+
+        def coordinates(point: Any) -> tuple[Any, Any] | None:
+            if isinstance(point, dict):
+                return point.get("x"), point.get("y")
+            if isinstance(point, PointPx):
+                return point.x, point.y
+            return None
+
+        if coordinates(vertices[0]) == coordinates(vertices[-1]):
+            return vertices[:-1]
+        return vertices
+
 
 class OpeningMarkerInput(BaseModel):
     id: str = Field(min_length=1, max_length=80)
@@ -38,6 +56,9 @@ class OpeningMarkerInput(BaseModel):
 
 class DimensionAnnotationInput(BaseModel):
     id: str = Field(min_length=1, max_length=80)
+    # Explicit reviewer attestation that both the complete transcription and
+    # the matching dimension-line/wall-span association were checked.
+    reviewed: bool
     label: str = Field(min_length=1, max_length=80)
     value_mm: float = Field(gt=0, le=1_000_000)
     axis: Literal["x", "y"]
@@ -125,6 +146,10 @@ class ManualGeometryDXFRequest(BaseModel):
                 raise ValueError(f"Opening {opening.id} has zero length.")
 
         for dimension in self.dimensions:
+            if not dimension.reviewed:
+                raise ValueError(
+                    f"Dimension annotation {dimension.id} must be explicitly reviewed before DXF export."
+                )
             if dimension.unit_assumed and dimension.assumed_unit is None:
                 raise ValueError(
                     f"Dimension annotation {dimension.id} records an assumed unit but does not identify it."
