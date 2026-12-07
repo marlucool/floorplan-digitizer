@@ -80,25 +80,60 @@ def test_dataset_archive_import_and_export_round_trip(tmp_path: Path, monkeypatc
     with zipfile.ZipFile(archive_buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(
             "annotations.csv",
-            "image,text,source_id,writer_id,text_style,verified\ncrop.png,4200 mm,plan-a,writer-a,handwritten,true\n",
+            "image,text,source_id,writer_id,text_style,verified\\n"
+            "crop-a.png,4200 mm,plan-a,writer-a,handwritten,true\\n"
+            "crop-b.png,4300 mm,plan-b,writer-b,handwritten,true\\n"
+            "crop-c.png,4400 mm,plan-c,writer-c,handwritten,true\\n",
         )
-        archive.writestr("crop.png", _png())
+        archive.writestr("crop-a.png", _png((30, 60, 90)))
+        archive.writestr("crop-b.png", _png((90, 120, 150)))
+        archive.writestr("crop-c.png", _png((150, 180, 210)))
 
     imported = client.post(
         f"/api/ocr/datasets/{dataset_id}/import-archive",
         files={"file": ("dataset.zip", archive_buffer.getvalue(), "application/zip")},
     )
     assert imported.status_code == 201, imported.text
-    assert imported.json()["added"] == 1
-    assert imported.json()["dataset"]["summary"]["samples"] == 1
+    assert imported.json()["added"] == 3
+    assert imported.json()["dataset"]["summary"]["samples"] == 3
+
+    splits = client.post(
+        f"/api/ocr/datasets/{dataset_id}/splits",
+        json={"seed": 42, "force": True},
+    )
+    assert splits.status_code == 200, splits.text
 
     exported = client.get(f"/api/ocr/datasets/{dataset_id}/export")
     assert exported.status_code == 200
     with zipfile.ZipFile(io.BytesIO(exported.content)) as archive:
         names = set(archive.namelist())
     assert ocr_studio_api.MANIFEST_NAME in names
+    assert ocr_studio_api.SPLITS_NAME in names
     assert any(name.startswith("images/") and name.endswith(".png") for name in names)
     assert not any("training_runs" in name or "benchmarks" in name for name in names)
+
+    restored_id = client.post(
+        "/api/ocr/datasets",
+        json={"name": "restored native archive"},
+    ).json()["dataset_id"]
+    restored = client.post(
+        f"/api/ocr/datasets/{restored_id}/import-archive",
+        files={"file": ("planline-dataset.zip", exported.content, "application/zip")},
+    )
+    assert restored.status_code == 201, restored.text
+    assert restored.json()["added"] == 3
+    assert restored.json()["dataset"]["summary"]["samples"] == 3
+    assert restored.json()["dataset"]["summary"]["splits_present"] is True
+
+    duplicate = client.post(
+        f"/api/ocr/datasets/{restored_id}/import-archive",
+        files={"file": ("planline-dataset.zip", exported.content, "application/zip")},
+    )
+    assert duplicate.status_code == 201, duplicate.text
+    assert duplicate.json()["added"] == 0
+    assert duplicate.json()["dataset"]["summary"]["samples"] == 3
+    assert duplicate.json()["dataset"]["summary"]["splits_present"] is True
+
 
 
 def test_dataset_archive_import_accepts_normalized_nested_csv_member(
