@@ -390,6 +390,39 @@ def test_opening_candidates_ignore_gaps_blocked_by_an_intervening_wall() -> None
     assert candidates == []
 
 
+@pytest.mark.parametrize(
+    "boxes",
+    [
+        [
+            (10, 50, 100, 60),
+            (160, 50, 250, 60),
+            (125, 40, 135, 70),
+        ],
+        [
+            (50, 10, 60, 100),
+            (50, 160, 60, 250),
+            (40, 125, 70, 135),
+        ],
+    ],
+)
+def test_opening_candidates_ignore_gaps_crossed_by_perpendicular_walls(boxes) -> None:
+    walls = [
+        reconstruction.ReconstructionDetection(
+            id=f"det-{index:03d}",
+            class_name="wall",
+            confidence=0.95,
+            bbox={"x1": x1, "y1": y1, "x2": x2, "y2": y2},
+        )
+        for index, (x1, y1, x2, y2) in enumerate(boxes, start=1)
+    ]
+
+    candidates = reconstruction._opening_candidates(
+        walls, pixels_per_mm_x=0.05, pixels_per_mm_y=0.05
+    )
+
+    assert candidates == []
+
+
 def test_opening_candidates_support_vertical_wall_gaps() -> None:
     walls = [
         reconstruction.ReconstructionDetection(
