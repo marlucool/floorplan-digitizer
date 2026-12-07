@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 import shutil
@@ -103,7 +104,7 @@ def _download_atomic(
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.is_file() and _MIN_ASSET_BYTES <= destination.stat().st_size <= max_bytes:
         cached_digest = _sha256_file(destination)
-        if expected_sha256 is None or hashlib.compare_digest(cached_digest, expected_sha256):
+        if expected_sha256 is None or hmac.compare_digest(cached_digest, expected_sha256):
             return cached_digest
         # Never reuse a cached checkpoint whose digest differs from the pin.
         destination.unlink()
@@ -137,7 +138,7 @@ def _download_atomic(
         if total < _MIN_ASSET_BYTES:
             raise OSError(f"Downloaded asset is unexpectedly small ({total} bytes): {url}")
         digest = _sha256_file(temporary)
-        if expected_sha256 is not None and not hashlib.compare_digest(digest, expected_sha256):
+        if expected_sha256 is not None and not hmac.compare_digest(digest, expected_sha256):
             raise ValueError(
                 f"SHA-256 mismatch for downloaded OCR checkpoint {destination.name}; "
                 "the file was discarded."
