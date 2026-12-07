@@ -510,7 +510,7 @@
       image.__queueUrl = url; state.image = image; fitCropCanvas();
       $("#queueStatus").textContent = `${state.queueIndex + 1} / ${state.queue.length} · ${file.name}`;
       $("#cropSelectionInfo").textContent = "Drag to select a complete dimension";
-      $("#sampleText").value = ""; $("#labelVerified").checked = true;
+      $("#sampleText").value = ""; $("#labelVerified").checked = false;
       $("#saveCropButton").textContent = "Save label + next →";
       $("#skipCropButton").disabled = false; $("#useWholeImageButton").disabled = false;
       setBusy(false);
