@@ -106,3 +106,20 @@ def test_drawing_default_does_not_resolve_ambiguous_separator() -> None:
 def test_default_unit_is_validated() -> None:
     with pytest.raises(ValueError, match="default_unit must be"):
         interpret_dimension_text("4200", "yd")
+
+@pytest.mark.parametrize("text", ["4.", "4,", "4. mm", "4, mm"])
+def test_trailing_decimal_separator_is_not_accepted_as_a_complete_dimension(text: str) -> None:
+    result = interpret_dimension_text(text)
+    assert result["status"] == "unrecognized"
+    assert result["value_mm"] is None
+
+
+def test_space_grouping_requires_complete_three_digit_groups() -> None:
+    valid = interpret_dimension_text("4 200 mm")
+    assert valid["status"] == "parsed"
+    assert valid["value_mm"] == "4200"
+
+    invalid = interpret_dimension_text("4 20 mm")
+    assert invalid["status"] == "unrecognized"
+    assert invalid["value_mm"] is None
+
