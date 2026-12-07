@@ -402,7 +402,9 @@ def test_review_recognition_returns_unverified_crop_predictions(tmp_path, monkey
     ("version", "expected"),
     [
         ((3, 8, 20), False),
-        ((3, 9, 0), True),
+        ((3, 9, 0), False),
+        ((3, 10, 0), False),
+        ((3, 11, 0), True),
         ((3, 12, 5), True),
         ((3, 13, 18), True),
         ((3, 14, 0), False),
@@ -496,9 +498,9 @@ def test_ocr_jobs_reject_unsupported_python_before_starting(monkeypatch, tmp_pat
     )
 
     assert training.status_code == 422
-    assert "CPython 3.9" in training.json()["detail"]
+    assert "CPython 3.11" in training.json()["detail"]
     assert benchmark.status_code == 422
-    assert "CPython 3.9" in benchmark.json()["detail"]
+    assert "CPython 3.11" in benchmark.json()["detail"]
 
 
 
