@@ -630,7 +630,7 @@ async def import_ocr_dataset_archive(
                         raise ValueError("Native Planline archive is missing a referenced crop image.")
                     import_entries.append((entry, source_image.read_bytes()))
 
-                target_was_empty = not (dataset_dir / MANIFEST_NAME).is_file()
+                target_was_empty = not _read_manifest(dataset_dir)
                 result = _write_entries(dataset_dir, import_entries)
                 archived_splits = extract_root / SPLITS_NAME
                 if target_was_empty and archived_splits.is_file() and result["added"] == len(entries):
