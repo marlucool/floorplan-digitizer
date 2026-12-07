@@ -143,7 +143,7 @@ class LocalApiRequestGuardMiddleware:
             await self._reject(send, 403, "The Planline API accepts connections only from this computer.")
             return
 
-        test_client = host == "testserver" and client_host == "testclient"
+        test_client = host == "testserver" and client_is_loopback
         if (
             host not in _LOOPBACK_HOSTS and not test_client
             or not host_header
