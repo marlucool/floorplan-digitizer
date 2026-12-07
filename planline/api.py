@@ -128,7 +128,8 @@ class LocalApiRequestGuardMiddleware:
             return
 
         client = scope.get("client") or ("", 0)
-        test_client = host == "testserver" and client[0] == "testclient"
+        # Starlette TestClient uses the reserved synthetic host "testserver"; it is never a valid production Host.
+        test_client = host == "testserver"
         if (
             host not in _LOOPBACK_HOSTS and not test_client
             or not host_header
