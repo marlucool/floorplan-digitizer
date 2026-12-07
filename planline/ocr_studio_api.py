@@ -263,9 +263,9 @@ def ocr_studio_status() -> dict[str, Any]:
     paddle_cuda_available = _paddle_gpu_available() if paddle_installed and python_compatible else False
     if not python_compatible:
         training_note = (
-            f"Planline is running Python {version}. PaddlePaddle's current published wheels "
-            "support Python 3.9–3.13, so this runtime cannot host the OCR engine. "
-            "Dataset annotation and crop storage still work; a separate compatible runtime is required."
+            f"Planline is running Python {version}, outside its supported CPython 3.11–3.13 runtime range. "
+            "Dataset annotation and crop storage still work, but OCR inference and training require "
+            "a supported Planline runtime."
         )
     elif not paddle_installed:
         training_note = (
