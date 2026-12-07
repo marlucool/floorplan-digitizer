@@ -40,7 +40,7 @@ Training orchestration and asset provisioning are implemented, but a successful 
 
 ## Build and distribution
 
-The GitHub Actions workflow at .github/workflows/windows-installer.yml builds the installer for win-x64 whenever this branch is updated, on pull requests targeting main, and on manual workflow dispatch. It uploads a Planline-Setup-windows-x64 artifact.
+The GitHub Actions workflow at `.github/workflows/windows-installer.yml` runs on pushes to `main` and `feature/desktop-ocr-studio`, pull requests targeting `main`, `planline-v*` tag pushes, published releases and manual dispatch. A push to `main` only builds the installer when the commit message contains `[release v0.1.2]`; ordinary main pushes do not produce installer artifacts. Successful builds upload a `Planline-Setup-windows-x64` artifact.
 
 Pushing a version tag such as planline-v0.1.0 runs the same build and attaches Planline-Setup.exe to a GitHub Release. No release is created by ordinary branch pushes.
 
