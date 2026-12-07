@@ -2,8 +2,9 @@
 
 The dataset is kept separate from the source repository by default. Each sample
 stores the exact transcription, crop image, source drawing group and optional
-writer group. Splits also keep byte-identical crop images together so duplicates
-cannot leak between training, validation and held-out evaluation.
+writer group. Splits keep identical and perceptually near-identical source/crop
+images together to reduce train/test leakage from re-encoded or slightly shifted
+copies.
 """
 from __future__ import annotations
 
@@ -104,7 +105,7 @@ def _encode_png(image: np.ndarray) -> bytes:
     return encoded.tobytes()
 
 
-def _perceptual_hash(image: np.ndarray) -> str:
+def _perceptual_hash(image: np.ndarray) -> str | None:
     """Return a compact DCT hash tolerant of lossless/JPEG encoding differences."""
     if image.ndim == 2:
         grayscale = image
@@ -112,6 +113,11 @@ def _perceptual_hash(image: np.ndarray) -> str:
         grayscale = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     else:
         raise ValueError("Perceptual hashing requires a grayscale or BGR raster image.")
+    # Uniform/near-empty crops have no useful perceptual identity. Treating
+    # their identical low-frequency hashes as duplicates would collapse
+    # unrelated samples and make their train/test split uninformative.
+    if float(np.std(grayscale)) < 4.0:
+        return None
     resized = cv2.resize(grayscale, (32, 32), interpolation=cv2.INTER_AREA)
     coefficients = cv2.dct(np.float32(resized))[:8, :8].reshape(-1)
     median = float(np.median(coefficients[1:]))
@@ -413,6 +419,7 @@ def export_review_crops(
             "writer_id": stable_writer_id,
             "crop_bbox": {"x1": x1, "y1": y1, "x2": x2, "y2": y2},
             "crop_sha256": crop_sha,
+            "crop_phash": crop_perceptual_hash,
             "origin": "planline_review_export",
         }
         new_entries.append((entry, crop_bytes))
@@ -735,8 +742,8 @@ def _connected_group_ids(
 
     # Near-identical full drawings are compared conservatively; crop pHashes
     # use a slightly wider threshold to catch 1px crop-boundary differences.
-    _union_near_hashes(source_hashes, max_distance=2, union=union)
-    _union_near_hashes(crop_hashes, max_distance=3, union=union)
+    _union_near_hashes(source_hashes, max_distance=3, union=union)
+    _union_near_hashes(crop_hashes, max_distance=4, union=union)
 
     components: dict[str, list[str]] = {}
     for crop_id, key in sample_keys:
