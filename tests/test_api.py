@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
+from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
 from planline import api
@@ -195,7 +196,11 @@ def test_slow_analysis_does_not_block_other_local_requests(monkeypatch) -> None:
             raise RuntimeError("Test did not release the detector worker.")
         return original_detect(*args, **kwargs)
 
-    monkeypatch.setattr(api, "get_detector", lambda: FakeDetector())
+    def detector_factory():
+        return FakeDetector()
+
+    detector_factory.cache_info = lambda: SimpleNamespace(currsize=0)  # type: ignore[attr-defined]
+    monkeypatch.setattr(api, "get_detector", detector_factory)
     monkeypatch.setattr(api, "detect_regions", slow_detect)
     client = TestClient(api.app)
 
