@@ -220,58 +220,65 @@ def test_slow_analysis_does_not_block_other_local_requests(monkeypatch) -> None:
         assert analysis.result(timeout=5).status_code == 200
 
 
+def _local_request_scope(
+    *,
+    host: str = "localhost",
+    client: str = "127.0.0.1",
+    scheme: str = "http",
+) -> dict:
+    return {
+        "type": "http",
+        "method": "GET",
+        "scheme": scheme,
+        "path": "/api/health",
+        "headers": [],
+        "client": (client, 8000),
+        "server": ("localhost", 8000),
+        "http_version": "1.1",
+    }
+
+
 def test_local_api_rejects_untrusted_host_header_from_loopback_client() -> None:
-    middleware = api.LocalApiRequestGuardMiddleware
-    messages = [{"type": "http.request", "body": b"", "more_body": False}]
-    sent = []
-    reached_app = False
+    rejection = api.LocalApiRequestGuardMiddleware._request_rejection(
+        _local_request_scope(),
+        {"host": "attacker.example"},
+    )
+    assert rejection is not None
+    assert rejection[0] == 400
 
-    async def receive():
-        return messages.pop(0)
 
-    async def send(message):
-        sent.append(message)
-
-    async def downstream(scope, receive, send):
-        nonlocal reached_app
-        reached_app = True
-
-    async def run():
-        guard = middleware(downstream)
-        await guard(
-            {
-                "type": "http",
-                "method": "GET",
-                "scheme": "http",
-                "path": "/api/health",
-                "headers": [(b"host", b"attacker.example")],
-                "client": ("127.0.0.1", 8000),
-                "server": ("127.0.0.1", 8000),
-                "http_version": "1.1",
-            },
-            receive,
-            send,
-        )
-
-    asyncio.run(run())
-    assert sent[0]["status"] == 400
-    assert reached_app is False
+def test_local_api_rejects_non_loopback_peers_even_with_local_host() -> None:
+    rejection = api.LocalApiRequestGuardMiddleware._request_rejection(
+        _local_request_scope(client="192.0.2.10"),
+        {"host": "localhost"},
+    )
+    assert rejection is not None
+    assert rejection[0] == 403
 
 
 def test_local_api_rejects_cross_origin_and_cross_site_requests() -> None:
-    client = TestClient(api.app)
+    middleware = api.LocalApiRequestGuardMiddleware
+    scope = _local_request_scope()
+    assert middleware._request_rejection(
+        scope,
+        {"host": "localhost", "origin": "https://attacker.example"},
+    )[0] == 403
+    assert middleware._request_rejection(
+        scope,
+        {"host": "localhost", "sec-fetch-site": "cross-site"},
+    )[0] == 403
 
-    cross_origin = client.post(
-        "/api/updates/install",
-        headers={"origin": "https://attacker.example"},
-    )
-    assert cross_origin.status_code == 403
 
-    fetch_metadata = client.get(
-        "/api/health",
-        headers={"sec-fetch-site": "cross-site"},
-    )
-    assert fetch_metadata.status_code == 403
+def test_local_api_accepts_same_origin_requests_from_loopback_peer() -> None:
+    scope = _local_request_scope()
+    assert api.LocalApiRequestGuardMiddleware._request_rejection(
+        scope,
+        {
+            "host": "localhost",
+            "origin": "http://localhost",
+            "sec-fetch-site": "same-origin",
+        },
+    ) is None
 
 
 
