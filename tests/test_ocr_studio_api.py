@@ -101,6 +101,36 @@ def test_dataset_archive_import_and_export_round_trip(tmp_path: Path, monkeypatc
     assert not any("training_runs" in name or "benchmarks" in name for name in names)
 
 
+def test_dataset_archive_import_accepts_normalized_nested_csv_member(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", tmp_path / "ocr")
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+    dataset_id = client.post(
+        "/api/ocr/datasets",
+        json={"name": "normalized nested archive"},
+    ).json()["dataset_id"]
+
+    archive_buffer = io.BytesIO()
+    with zipfile.ZipFile(archive_buffer, "w") as archive:
+        archive.writestr(
+            "nested//annotations.csv",
+            "image,text,source_id,text_style,verified\\ncrop.png,4200,plan-a,handwritten,true\\n",
+        )
+        archive.writestr("nested//crop.png", _png())
+
+    response = client.post(
+        f"/api/ocr/datasets/{dataset_id}/import-archive",
+        files={"file": ("dataset.zip", archive_buffer.getvalue(), "application/zip")},
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["added"] == 1
+    assert response.json()["dataset"]["summary"]["samples"] == 1
+
+
 def test_dataset_archive_import_rejects_csv_path_traversal(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", tmp_path / "ocr")
     app = FastAPI()
