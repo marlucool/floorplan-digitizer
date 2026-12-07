@@ -33,6 +33,7 @@ from .dataset import (
     import_crop_csv,
     validate_dataset,
     update_crop_sample,
+    _write_entries,
 )
 from .ocr_training import (
     cancel_job,
@@ -529,7 +530,7 @@ async def import_ocr_dataset_archive(
     file: UploadFile = File(...),
     text_style: str = Form("handwritten"),
 ) -> dict[str, Any]:
-    """Import verified pre-cropped samples from a ZIP containing one annotation CSV."""
+    """Import a native Planline dataset archive or a ZIP with one annotation CSV."""
     dataset_dir = _dataset_dir(dataset_id)
     if file.size is not None and file.size > 100 * 1024 * 1024:
         await file.close()
@@ -556,8 +557,18 @@ async def import_ocr_dataset_archive(
                 if any(item.file_size > 10 * 1024 * 1024 for item in members if item.filename.lower().endswith(".csv")):
                     raise ValueError("The annotation CSV must be 10 MB or smaller.")
                 csv_members = [item for item in members if item.filename.lower().endswith(".csv")]
-                if len(csv_members) != 1:
-                    raise ValueError("Include exactly one annotation CSV in the dataset archive.")
+                manifest_members = [
+                    item for item in members
+                    if PurePosixPath(item.filename).as_posix() == MANIFEST_NAME
+                ]
+                if len(manifest_members) > 1:
+                    raise ValueError("The archive contains more than one Planline manifest.")
+                if manifest_members and csv_members:
+                    raise ValueError("Choose either a native Planline archive or a CSV-based archive, not both.")
+                if not manifest_members and len(csv_members) != 1:
+                    raise ValueError(
+                        "Include a native manifest.jsonl or exactly one annotation CSV in the dataset archive."
+                    )
 
                 extracted: dict[str, Path] = {}
                 seen: set[str] = set()
@@ -589,21 +600,55 @@ async def import_ocr_dataset_archive(
                         shutil.copyfileobj(source, destination)
                     extracted[normalized] = target
 
-            csv_member_name = PurePosixPath(csv_members[0].filename).as_posix()
-            csv_path = extracted[csv_member_name]
-            with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
-                reader = csv.DictReader(handle)
-                if "image" not in (reader.fieldnames or []):
-                    raise ValueError("The annotation CSV must include an image column.")
-                for row_number, row in enumerate(reader, start=2):
-                    raw_image = (row.get("image") or "").strip()
-                    image_path = Path(raw_image)
-                    if not raw_image or image_path.is_absolute():
-                        raise ValueError(f"CSV image path must be relative on row {row_number}.")
-                    resolved_image = (csv_path.parent / image_path).resolve()
-                    if not resolved_image.is_relative_to(extract_root) or not resolved_image.is_file():
-                        raise ValueError(f"CSV image on row {row_number} is missing or outside the archive.")
-            result = import_crop_csv(csv_path, dataset_dir, text_style=text_style)
+            if manifest_members:
+                # Native archives produced by /export contain a complete,
+                # validated manifest + crop images (and optionally splits).
+                # Validate the archive before moving any of its content into
+                # the user's active dataset.
+                validate_dataset(extract_root)
+                entries = _read_manifest(extract_root)
+                import_entries: list[tuple[dict[str, Any], bytes]] = []
+                for entry in entries:
+                    image_rel = entry.get("image_path")
+                    if not isinstance(image_rel, str):
+                        raise ValueError("Native Planline manifest contains an invalid image_path.")
+                    pure = PurePosixPath(image_rel)
+                    if pure.is_absolute() or ".." in pure.parts or not pure.parts:
+                        raise ValueError("Native Planline manifest contains an unsafe image_path.")
+                    source_image = (extract_root / Path(*pure.parts)).resolve()
+                    if not source_image.is_relative_to(extract_root) or not source_image.is_file():
+                        raise ValueError("Native Planline archive is missing a referenced crop image.")
+                    import_entries.append((entry, source_image.read_bytes()))
+
+                target_was_empty = not (dataset_dir / MANIFEST_NAME).is_file()
+                result = _write_entries(dataset_dir, import_entries)
+                archived_splits = extract_root / SPLITS_NAME
+                if target_was_empty and archived_splits.is_file() and result["added"] == len(entries):
+                    temporary_splits = dataset_dir / (SPLITS_NAME + ".tmp")
+                    temporary_splits.write_bytes(archived_splits.read_bytes())
+                    os.replace(temporary_splits, dataset_dir / SPLITS_NAME)
+                    validate_dataset(dataset_dir)
+                result.update({
+                    "skipped_unverified": 0,
+                    "skipped_style": 0,
+                    "skipped_blank": 0,
+                })
+            else:
+                csv_member_name = PurePosixPath(csv_members[0].filename).as_posix()
+                csv_path = extracted[csv_member_name]
+                with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
+                    reader = csv.DictReader(handle)
+                    if "image" not in (reader.fieldnames or []):
+                        raise ValueError("The annotation CSV must include an image column.")
+                    for row_number, row in enumerate(reader, start=2):
+                        raw_image = (row.get("image") or "").strip()
+                        image_path = Path(raw_image)
+                        if not raw_image or image_path.is_absolute():
+                            raise ValueError(f"CSV image path must be relative on row {row_number}.")
+                        resolved_image = (csv_path.parent / image_path).resolve()
+                        if not resolved_image.is_relative_to(extract_root) or not resolved_image.is_file():
+                            raise ValueError(f"CSV image on row {row_number} is missing or outside the archive.")
+                result = import_crop_csv(csv_path, dataset_dir, text_style=text_style)
     except (OSError, ValueError, zipfile.BadZipFile, csv.Error) as exc:
         raise HTTPException(status_code=422, detail=f"Dataset archive could not be imported: {exc}") from exc
 
