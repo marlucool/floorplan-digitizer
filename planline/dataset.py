@@ -754,16 +754,16 @@ def add_crop_sample(
 
 
 def update_crop_sample(
+    dataset_dir: Path,
+    crop_id: str,
+    *,
+    text: str,
+    source_id: str,
+    writer_id: str | None = None,
+    text_style: str = "handwritten",
+) -> dict[str, Any]:
+    """Correct a sample label or grouping metadata and invalidate old splits."""
     with _dataset_mutation_lock(dataset_dir):
-        dataset_dir: Path,
-        crop_id: str,
-        *,
-        text: str,
-        source_id: str,
-        writer_id: str | None = None,
-        text_style: str = "handwritten",
-    ) -> dict[str, Any]:
-        """Correct a sample label or grouping metadata and invalidate old splits."""
         label, stable_source_id, stable_writer_id, style = _validate_annotation_fields(
             text, source_id, writer_id, text_style
         )
@@ -781,7 +781,7 @@ def update_crop_sample(
         # crop with identical pixels. Validate before writing the modified manifest.
         _existing_crop_image_labels(dataset_dir, entries)
 
-        source_hashes: dict[str, set[str]] = {};
+        source_hashes: dict[str, set[str]] = {}
         for item in entries:
             source_sha = item.get("source_sha256")
             if source_sha:
