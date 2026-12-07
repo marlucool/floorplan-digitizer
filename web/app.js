@@ -3086,13 +3086,15 @@ function buildReviewObject() {
     manual_rooms: state.geometry.rooms.map((room) => ({ ...room })),
     manual_openings: state.geometry.openings.map((opening) => ({ ...opening })),
     reconstruction: state.reconstruction ? { ...state.reconstruction } : null,
-    manual_dimension_text_review: (result.dimension_regions || []).map((region, index) => {
-      const textInputs = document.querySelectorAll(".dimension-text-value");
-      const verifiedInputs = document.querySelectorAll(".dimension-text-verified-input");
+    manual_dimension_text_review: (result.dimension_regions || []).map((region) => {
+      const row = [...document.querySelectorAll(".dimension-text-item")]
+        .find((item) => item.dataset.detectionId === region.id);
+      const textInput = row?.querySelector(".dimension-text-value");
+      const verifiedInput = row?.querySelector(".dimension-text-verified-input");
       const association = region.association || { status: "unmatched", candidate_lines: [] };
-      const lineSelect = document.querySelectorAll(".dimension-line-select")[index];
-      const spanSelect = document.querySelectorAll(".dimension-wall-span-select")[index];
-      const associationVerified = document.querySelectorAll(".dimension-association-verified-input")[index];
+      const lineSelect = row?.querySelector(".dimension-line-select");
+      const spanSelect = row?.querySelector(".dimension-wall-span-select");
+      const associationVerified = row?.querySelector(".dimension-association-verified-input");
       const selectedLine = (association.candidate_lines || []).find(
         (candidate) => candidate.dimension_line_id === lineSelect?.value
       );
@@ -3101,12 +3103,12 @@ function buildReviewObject() {
         : null;
       return {
         detection_id: region.id,
-        raw_text: textInputs[index]?.value || "",
-        parsed_value_mm: textInputs[index]?.closest(".dimension-text-item")?.dataset.parsedValueMm || null,
-        dimension_type: textInputs[index]?.closest(".dimension-text-item")?.dataset.dimensionType || null,
-        unit_assumed: textInputs[index]?.closest(".dimension-text-item")?.dataset.dimensionUnitAssumed === "true",
-        text_style: document.querySelectorAll(".dimension-text-style")[index]?.value || "unknown",
-        verified: verifiedInputs[index]?.checked || false,
+        raw_text: textInput?.value || "",
+        parsed_value_mm: row?.dataset.parsedValueMm || null,
+        dimension_type: row?.dataset.dimensionType || null,
+        unit_assumed: row?.dataset.dimensionUnitAssumed === "true",
+        text_style: row?.querySelector(".dimension-text-style")?.value || "unknown",
+        verified: verifiedInput?.checked || false,
         detector_confidence: region.confidence,
         bbox: region.bbox,
         crop_bbox: region.crop_bbox || null,
@@ -3142,6 +3144,7 @@ function buildReviewObject() {
           }))
         }
       };
+
     }),
     limitations: [
       Object.keys(state.ocrPredictions).length
