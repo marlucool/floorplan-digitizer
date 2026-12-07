@@ -142,9 +142,12 @@ def test_ocr_mobile_workflow_labels_and_footer_remain_readable() -> None:
                 page.wait_for_load_state("domcontentloaded")
                 workflow = page.locator(".studio-workflow")
                 workflow.evaluate("(el) => el.classList.remove('hidden')")
+                for link in workflow.locator("a").all():
+                    assert link.evaluate("(el) => getComputedStyle(el).flexDirection") == "column"
                 for label in workflow.locator("strong").all():
                     box = label.bounding_box()
                     assert box and box["width"] > 0
+                    assert float(label.evaluate("(el) => parseFloat(getComputedStyle(el).fontSize)")) >= 12
                     assert label.evaluate(
                         "(el) => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) + 1"
                     ), f"OCR workflow label wrapped at {width}px: {label.inner_text()}"
