@@ -45,8 +45,8 @@ def test_solves_consistent_chains_and_overall_dimension_as_one_graph():
 
     result = solve_dimension_constraints(request)
 
-    assert result["status"] == "needs_review"
-    assert result["underconstrained_axes"] == ["y"]
+    assert result["status"] == "consistent"
+    assert result["underconstrained_axes"] == []
     assert result["axes"]["x"]["status"] == "consistent"
     assert result["axes"]["x"]["coordinates_mm_relative"] == {
         "A": "0", "B": "3000", "C": "7500", "D": "10000"
@@ -104,7 +104,7 @@ def test_does_not_use_unverified_numeric_measurement_to_place_nodes():
     assert result["axes"]["x"]["coordinates_mm_relative"] == {}
     assert result["unresolved_constraint_ids"] == ["ab"]
     assert result["unverified_constraint_ids"] == ["ab"]
-    assert result["underconstrained_axes"] == ["x", "y"]
+    assert result["underconstrained_axes"] == ["x"]
 
 
 def test_small_verified_span_is_not_rejected_by_cycle_tolerance():
@@ -155,6 +155,20 @@ def test_reports_disconnected_components_as_underconstrained():
     ]
 
 
+def test_single_declared_shared_node_without_an_axis_measurement_is_underconstrained():
+    request = DimensionConstraintGraphRequest(
+        nodes=["shared-point"],
+        constraints=[constraint("x-span", "shared-point", "x-face", "3000", axis="x")],
+    )
+
+    result = solve_dimension_constraints(request)
+
+    assert result["axes"]["x"]["underconstrained"] is False
+    assert result["axes"]["y"]["underconstrained"] is True
+    assert result["underconstrained_axes"] == ["y"]
+    assert result["axes"]["y"]["coordinates_mm_relative"] == {}
+
+
 def test_solves_x_and_y_coordinates_independently_and_respects_direction():
     request = DimensionConstraintGraphRequest(
         nodes=["A", "B", "C"],
@@ -189,8 +203,8 @@ def test_api_endpoint_returns_graph_diagnostics_without_touching_drawing_geometr
 
     assert response.status_code == 200
     payload = response.json()
-    assert payload["status"] == "needs_review"
-    assert payload["underconstrained_axes"] == ["y"]
+    assert payload["status"] == "consistent"
+    assert payload["underconstrained_axes"] == []
     assert payload["geometry_modified"] is False
     assert payload["available_proposal_count"] == 0
 
