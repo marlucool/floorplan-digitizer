@@ -122,7 +122,7 @@ def _crop_id(
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
 
 
-def _read_manifest(dataset_dir: Path) -> list[dict[str, Any]]:
+def _read_manifest_unlocked(dataset_dir: Path) -> list[dict[str, Any]]:
     manifest = dataset_dir / MANIFEST_NAME
     if not manifest.exists():
         return []
@@ -139,6 +139,12 @@ def _read_manifest(dataset_dir: Path) -> list[dict[str, Any]]:
                 raise ValueError(f"Manifest line {line_number} must be a JSON object.")
             entries.append(item)
     return entries
+
+
+def _read_manifest(dataset_dir: Path) -> list[dict[str, Any]]:
+    """Read the manifest under the same lock used by all dataset mutations."""
+    with _dataset_mutation_lock(dataset_dir):
+        return _read_manifest_unlocked(dataset_dir)
 
 
 def _existing_crop_image_labels(
