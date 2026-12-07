@@ -186,7 +186,7 @@ def test_settings_metadata_uses_shared_product_typography() -> None:
                 page.wait_for_load_state("domcontentloaded")
                 typography = page.locator(".settings-meta-grid > div").first.evaluate("""(el) => {
                     const bodyFont = getComputedStyle(document.body).fontFamily;
-                    const labels = [...el.querySelectorAll('span, strong')].map((node) => ({
+                    const labels = [...document.querySelectorAll('.settings-meta-grid span, .settings-meta-grid strong, .workspace-links a strong')].map((node) => ({
                         text: node.textContent.trim(),
                         font: getComputedStyle(node).fontFamily,
                         size: parseFloat(getComputedStyle(node).fontSize)
