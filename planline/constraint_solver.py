@@ -88,27 +88,30 @@ def _verified_path(
     adjacency: dict[str, list[tuple[str, Decimal, str]]],
     start: str,
     end: str,
-) -> list[str]:
-    """Return one deterministic verified path between two graph nodes."""
-    parents: dict[str, tuple[str, str] | None] = {start: None}
+) -> tuple[list[str], Decimal] | None:
+    """Return one deterministic verified path and its signed start-to-end sum."""
+    parents: dict[str, tuple[str, str, Decimal] | None] = {start: None}
     queue: deque[str] = deque([start])
     while queue and end not in parents:
         current = queue.popleft()
-        for neighbour, _delta, constraint_id in adjacency[current]:
+        for neighbour, delta, constraint_id in adjacency[current]:
             if neighbour in parents:
                 continue
-            parents[neighbour] = (current, constraint_id)
+            parents[neighbour] = (current, constraint_id, delta)
             queue.append(neighbour)
     if end not in parents:
-        return []
+        return None
+
     path: list[str] = []
+    path_value = Decimal(0)
     current = end
     while parents[current] is not None:
-        previous, constraint_id = parents[current]
+        previous, constraint_id, delta = parents[current]
         path.append(constraint_id)
+        path_value += delta
         current = previous
     path.reverse()
-    return path
+    return path, path_value
 
 
 def _solve_axis(
@@ -208,25 +211,26 @@ def _solve_axis(
         elif start_component is None or end_component is None or start_component != end_component:
             proposal["reason"] = "The endpoints are not connected by an independent verified path."
         else:
-            signed_value = coordinates[item.end_node] - coordinates[item.start_node]
-            directed_value = signed_value if item.direction == "forward" else -signed_value
-            if directed_value <= tolerance:
-                proposal["reason"] = (
-                    "The verified path does not establish a positive span in the selected direction."
-                )
+            evidence_path = _verified_path(adjacency, item.start_node, item.end_node)
+            if evidence_path is None:
+                proposal["reason"] = "No verified path could be reconstructed between the endpoints."
             else:
-                supporting_ids = _verified_path(adjacency, item.start_node, item.end_node)
-                if not supporting_ids:
-                    proposal["reason"] = "No verified path could be reconstructed between the endpoints."
-                    proposals.append(proposal)
-                    continue
-                proposal["candidate_value_mm"] = _decimal_text(directed_value)
-                proposal["supporting_constraint_ids"] = supporting_ids
-                proposal["available"] = True
-                proposal["reason"] = (
-                    "Calculated from an independent path of verified dimensions; "
-                    "confirm it against the source drawing before use."
-                )
+                supporting_ids, path_value = evidence_path
+                directed_value = path_value if item.direction == "forward" else -path_value
+                if directed_value <= 0:
+                    proposal["reason"] = (
+                        "The verified path does not establish a positive span in the selected direction."
+                    )
+                else:
+                    # The candidate is calculated from the same ordered path
+                    # whose IDs are reported as its supporting evidence.
+                    proposal["candidate_value_mm"] = _decimal_text(directed_value)
+                    proposal["supporting_constraint_ids"] = supporting_ids
+                    proposal["available"] = True
+                    proposal["reason"] = (
+                        "Calculated from an independent path of verified dimensions; "
+                        "confirm it against the source drawing before use."
+                    )
         proposals.append(proposal)
 
     conflicts = sorted(
@@ -268,9 +272,19 @@ def solve_dimension_constraints(
     request: DimensionConstraintGraphRequest,
 ) -> dict[str, Any]:
     """Solve independent X/Y measurement graphs without guessing missing data."""
+    # Every known endpoint must be considered on both axes. A node with
+    # X evidence but no Y evidence is not a fully consistent Y solution.
+    all_nodes = sorted(
+        set(request.nodes)
+        | {
+            node
+            for item in request.constraints
+            for node in (item.start_node, item.end_node)
+        }
+    )
     axes = {
         axis: _solve_axis(
-            axis, request.constraints, request.tolerance_mm, request.nodes
+            axis, request.constraints, request.tolerance_mm, all_nodes
         )
         for axis in ("x", "y")
     }
