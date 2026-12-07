@@ -66,6 +66,36 @@ def test_no_release_is_a_non_error_settings_state(monkeypatch: pytest.MonkeyPatc
     assert result["update_available"] is False
 
 
+def test_release_check_handles_non_utf8_and_non_object_responses(monkeypatch: pytest.MonkeyPatch) -> None:
+    for payload in (b"\\xff", b"[]", b"null", b"{"):
+        monkeypatch.setattr(updater, "_read_url", lambda _url, _kwargs=None, **kwargs: payload)
+        with pytest.raises(updater.UpdateError, match="invalid release metadata"):
+            updater.fetch_latest_release()
+
+
+def test_read_url_handles_malformed_content_length(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Response:
+        headers = {"Content-Length": "not-a-number"}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+        def read(self, _size: int) -> bytes:
+            return b"{}"
+
+    monkeypatch.setattr(updater.urllib.request, "urlopen", lambda *_args, **_kwargs: Response())
+    with pytest.raises(updater.UpdateError, match="invalid Content-Length"):
+        updater._read_url("https://api.github.com/test")
+
+
+def test_checksum_parser_handles_non_utf8_data_as_update_error() -> None:
+    with pytest.raises(updater.UpdateError, match="not valid UTF-8"):
+        updater._checksum_for_installer(b"\\xff\\xfe")
+
+
 def test_checksum_parser_requires_the_exact_installer_filename() -> None:
     digest = "a" * 64
     assert updater._checksum_for_installer(f"{digest}  Planline-Setup.exe\n".encode()) == digest
