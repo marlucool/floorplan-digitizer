@@ -80,6 +80,9 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
                     assert b"4,200 mm (checked)" in (request.post_data_buffer or b"")
                     samples[0]["text"] = "4,200 mm (checked)"
                     route.fulfill(json={"dataset": dataset_payload()})
+                elif path.endswith("/samples/crop-001") and request.method == "DELETE":
+                    samples.clear()
+                    route.fulfill(json={"dataset": dataset_payload()})
                 else:
                     route.fulfill(status=404, json={"detail": f"Unexpected test route: {path}"})
 
@@ -131,10 +134,27 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
             page.locator(".sample-row").click()
             assert page.locator("#editActions").is_visible()
             assert page.locator("#savedImagePreview").get_attribute("src") == "/placeholder.png"
+            page.locator("#sampleText").fill("discard this edit")
+            page.keyboard.press("Escape")
+            assert page.locator("#editActions").is_hidden()
+            assert page.locator(".sample-row-info strong").inner_text() == "4,200 mm"
+
+            # Ctrl+Enter must save a correction using the same action as the visible button.
+            page.locator(".sample-row").click()
             page.locator("#sampleText").fill("4,200 mm (checked)")
-            page.locator("#saveCorrectionButton").click()
+            page.keyboard.press("Control+Enter")
             page.wait_for_function("document.querySelector('.sample-row-info strong')?.textContent === '4,200 mm (checked)'")
             assert page.locator("#editActions").is_hidden()
+
+            # Deletion requires explicit confirmation and refreshes the empty dataset state.
+            page.locator(".sample-row").click()
+            page.once("dialog", lambda dialog: dialog.dismiss())
+            page.locator("#deleteSampleButton").click()
+            assert page.locator(".sample-row").count() == 1
+            page.once("dialog", lambda dialog: dialog.accept())
+            page.locator("#deleteSampleButton").click()
+            page.wait_for_function("document.querySelectorAll('.sample-row').length === 0")
+            assert "No saved crops yet" in page.locator("#sampleList").inner_text()
             browser.close()
     finally:
         server.shutdown()
