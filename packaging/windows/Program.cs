@@ -276,6 +276,17 @@ internal static class InstallerMaintenance
             return 0;
         }
 
+        if (SetupForm.IsPlanlineRunning(installDirectory))
+        {
+            MessageBox.Show(
+                "Close Planline before uninstalling it.",
+                "Uninstall Planline",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning
+            );
+            return 1;
+        }
+
         bool removeData = MessageBox.Show(
             "Do you also want to delete your local Planline data, including saved OCR crops and labels?\n\n" +
             "Choose No to keep your datasets.",
@@ -302,11 +313,13 @@ internal static class InstallerMaintenance
 
         var commands = new List<string>
         {
-            "Start-Sleep -Seconds 2",
+            // The current uninstaller exits immediately after Process.Start.
+            // Wait for that process handle before removing its executable folder.
+            $"Wait-Process -Id {Environment.ProcessId} -ErrorAction Stop",
             $"Remove-Item -LiteralPath {PsLiteral(desktopShortcut)} -Force -ErrorAction SilentlyContinue",
             $"Remove-Item -LiteralPath {PsLiteral(startMenuFolder)} -Recurse -Force -ErrorAction SilentlyContinue",
             "Remove-Item -Path 'Registry::HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Planline' -Recurse -Force -ErrorAction SilentlyContinue",
-            $"Remove-Item -LiteralPath {PsLiteral(installDirectory)} -Recurse -Force -ErrorAction SilentlyContinue",
+            $"Remove-Item -LiteralPath {PsLiteral(installDirectory)} -Recurse -Force -ErrorAction Stop",
         };
 
         if (removeData)
@@ -337,7 +350,7 @@ internal static class InstallerMaintenance
         catch (Exception exception)
         {
             MessageBox.Show(
-                $"The uninstaller could not start the cleanup process.\n\n{exception.Message}",
+                $"The uninstaller could not start the cleanup process.\\n\\n{exception.Message}",
                 "Uninstall Planline",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error
@@ -360,6 +373,8 @@ internal sealed class SetupForm : Form
         "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
     private const string TorchCudaIndex = "https://download.pytorch.org/whl/cu126";
     private const string TorchCpuIndex = "https://download.pytorch.org/whl/cpu";
+    private const string TorchVersion = "2.10.0";
+    private const string TorchvisionVersion = "0.25.0";
     private const string PaddleVersion = "3.3.0";
     private const string PaddleGpuIndex = "https://www.paddlepaddle.org.cn/packages/stable/cu126/";
     private const string PaddleCpuIndex = "https://www.paddlepaddle.org.cn/packages/stable/cpu/";
@@ -995,6 +1010,10 @@ internal sealed class SetupForm : Form
         bool useGpu = _gpuOption.Checked;
         bool cpuFallback = false;
         string ocrAccelerator = "not-installed";
+        string tempDirectory = Path.Combine(
+            Path.GetTempPath(),
+            $"PlanlineSetup-{Environment.ProcessId}-{Guid.NewGuid():N}"
+        );
 
         try
         {
@@ -1044,7 +1063,6 @@ internal sealed class SetupForm : Form
                 "installer-cache"
             );
             Directory.CreateDirectory(cacheDirectory);
-            string tempDirectory = Path.Combine(Path.GetTempPath(), "PlanlineSetup");
             Directory.CreateDirectory(tempDirectory);
             // Keep the verified Python bootstrapper across installer runs and reinstalls.
             string pythonInstaller = Path.Combine(cacheDirectory, $"python-{PythonVersion}-amd64.exe");
@@ -1110,6 +1128,8 @@ internal sealed class SetupForm : Form
             {
                 await SetStatusAsync("Downloading Microsoft WebView2…");
                 await DownloadFileAsync(WebView2BootstrapperUrl, webViewInstaller);
+                await SetStatusAsync("Verifying Microsoft WebView2 signature…");
+                await VerifyMicrosoftAuthenticodeSignatureAsync(webViewInstaller, installDirectory);
                 await SetStatusAsync("Installing Microsoft WebView2…");
                 await RunProcessAsync(webViewInstaller, new[] { "/silent", "/install" }, installDirectory);
                 if (!IsWebView2Installed())
@@ -1277,6 +1297,10 @@ internal sealed class SetupForm : Form
                 },
                 appDirectory
             );
+            await VerifyTorchRuntimeAsync(
+                python,
+                expectCuda: useGpu && !cpuFallback
+            );
 
             // Swap the staged runtime and app as one recoverable transaction.
             // The journal lets the next installer run roll back both folders if
@@ -1424,6 +1448,23 @@ internal sealed class SetupForm : Form
             _installPath.Enabled = true;
             _workPanel.Visible = false;
             _setupOptions.Visible = true;
+        }
+        finally
+        {
+            try
+            {
+                DeleteDirectoryIfExists(tempDirectory);
+            }
+            catch (Exception cleanupException)
+            {
+                MessageBox.Show(
+                    $"Planline installed or setup stopped, but temporary installer files could not be removed. " +
+                    $"Delete this folder manually after closing setup:\\n{tempDirectory}\\n\\n{cleanupException.Message}",
+                    "Planline Setup",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+            }
         }
     }
 
@@ -1677,11 +1718,51 @@ internal sealed class SetupForm : Form
                 "--progress-bar", "on",
                 "--disable-pip-version-check",
                 "--index-url", indexUrl,
-                "torch==2.10.0",
-                "torchvision==0.25.0",
+                $"torch=={TorchVersion}",
+                $"torchvision=={TorchvisionVersion}",
             },
             Path.GetDirectoryName(python)!
         );
+    }
+
+    private async Task VerifyTorchRuntimeAsync(string python, bool expectCuda)
+    {
+        const string probe =
+            "import torch, torchvision; " +
+            "print('PLANLINE_TORCH=' + torch.__version__); " +
+            "print('PLANLINE_TORCHVISION=' + torchvision.__version__); " +
+            "print('PLANLINE_CUDA=' + str(torch.version.cuda or 'cpu')); " +
+            "print('PLANLINE_CUDA_AVAILABLE=' + str(torch.cuda.is_available()))";
+        string output = await RunProcessAsync(
+            python,
+            new[] { "-c", probe },
+            Path.GetDirectoryName(python)!
+        );
+
+        if (!output.Contains("PLANLINE_TORCH=" + TorchVersion, StringComparison.Ordinal) ||
+            !output.Contains("PLANLINE_TORCHVISION=" + TorchvisionVersion, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "The application dependency installation replaced the PyTorch runtime selected by Planline Setup. " +
+                $"Expected torch {TorchVersion} and torchvision {TorchvisionVersion}. Output: {output}"
+            );
+        }
+
+        bool cudaAvailable = output.Contains("PLANLINE_CUDA_AVAILABLE=True", StringComparison.Ordinal);
+        bool cuda126 = output.Contains("PLANLINE_CUDA=12.6", StringComparison.Ordinal);
+        if (expectCuda && (!cudaAvailable || !cuda126))
+        {
+            throw new InvalidOperationException(
+                "The final installed PyTorch runtime is not the verified CUDA 12.6 build. " +
+                "The installer will not report GPU acceleration for this environment."
+            );
+        }
+        if (!expectCuda && (cudaAvailable || !output.Contains("PLANLINE_CUDA=cpu", StringComparison.Ordinal)))
+        {
+            throw new InvalidOperationException(
+                "The final installed PyTorch runtime does not match the selected CPU installation mode."
+            );
+        }
     }
 
     private Task SetStatusAsync(string message)
@@ -1997,6 +2078,33 @@ internal sealed class SetupForm : Form
         }
     }
 
+    private async Task VerifyMicrosoftAuthenticodeSignatureAsync(
+        string executablePath,
+        string workingDirectory
+    )
+    {
+        string powershell = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.System),
+            "WindowsPowerShell",
+            "v1.0",
+            "powershell.exe"
+        );
+        string pathLiteral = "'" + Path.GetFullPath(executablePath).Replace("'", "''") + "'";
+        string script =
+            "$ErrorActionPreference = 'Stop'; " +
+            "$signature = Get-AuthenticodeSignature -LiteralPath " + pathLiteral + "; " +
+            "if ($signature.Status -ne 'Valid') { throw 'The WebView2 bootstrapper has no valid trusted Authenticode signature.' }; " +
+            "if ($null -eq $signature.SignerCertificate -or $signature.SignerCertificate.Subject -notlike '*O=Microsoft Corporation*') { " +
+            "throw 'The WebView2 bootstrapper is not signed by Microsoft Corporation.' }; " +
+            "Write-Output 'Verified Microsoft Corporation Authenticode signature.'";
+
+        await RunProcessAsync(
+            powershell,
+            new[] { "-NoProfile", "-NonInteractive", "-Command", script },
+            workingDirectory
+        );
+    }
+
     private static bool IsWebView2Installed()
     {
         string[] roots =
@@ -2013,7 +2121,7 @@ internal sealed class SetupForm : Form
         );
     }
 
-    private static bool IsPlanlineRunning(string installDirectory)
+    internal static bool IsPlanlineRunning(string installDirectory)
     {
         foreach (Process process in Process.GetProcessesByName("Planline"))
         {
