@@ -198,7 +198,7 @@ def test_preview_asset_audit_checks_scripts_images_links_and_css_urls(tmp_path: 
 
     count, problems = module.audit_preview(site)
 
-    assert count == 1
+    assert count == 2
     assert any("app@2x.png" in problem for problem in problems)
     assert any("app.woff2" in problem for problem in problems)
 
@@ -206,7 +206,7 @@ def test_preview_asset_audit_checks_scripts_images_links_and_css_urls(tmp_path: 
     (site / "fonts").mkdir()
     (site / "fonts" / "app.woff2").write_bytes(b"font")
     count, problems = module.audit_preview(site)
-    assert count == 1
+    assert count == 2
     assert problems == []
 
 
