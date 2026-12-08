@@ -89,8 +89,8 @@ class TrainingAssetsRequest(BaseModel):
 
 
 class StartTrainingRequest(BaseModel):
-    paddleocr_dir: str | None = Field(default=None, min_length=1, max_length=2048)
-    pretrained_model: str | None = Field(default=None, min_length=1, max_length=2048)
+    # Source and checkpoint paths are deliberately not request fields. The
+    # route resolves the pinned, hash-verified assets from the managed cache.
     model_variant: str = "mobile"
     epochs: int = Field(default=30, ge=1, le=500)
     batch_size: int = Field(default=8, ge=1, le=32)
@@ -823,16 +823,17 @@ def start_ocr_training(dataset_id: str, request: StartTrainingRequest) -> dict[s
     _require_supported_paddle_python()
     if request.use_gpu and not _paddle_gpu_available():
         raise HTTPException(status_code=422, detail="PaddlePaddle GPU support is not available in this installation; uncheck Use NVIDIA GPU.")
-    if bool(request.paddleocr_dir) != bool(request.pretrained_model):
-        raise HTTPException(status_code=422, detail="Provide both training asset paths or leave both empty for automatic setup.")
     try:
-        if request.paddleocr_dir and request.pretrained_model:
-            paddleocr_dir = Path(request.paddleocr_dir)
-            pretrained_model = Path(request.pretrained_model)
-        else:
-            assets = ensure_training_assets(request.model_variant)
-            paddleocr_dir = Path(assets["paddleocr_dir"])
-            pretrained_model = Path(assets["pretrained_model"])
+        # Never execute a caller-supplied training script or deserialize a
+        # caller-supplied checkpoint. Assets come only from the managed cache,
+        # where the immutable source archive and checkpoint hashes are checked.
+        assets = ensure_training_assets(request.model_variant)
+        paddleocr_dir = Path(assets["paddleocr_dir"]).resolve()
+        pretrained_model = Path(assets["pretrained_model"]).resolve()
+        managed_source = Path(assets["paddleocr_dir"]).resolve()
+        managed_checkpoint = Path(assets["pretrained_model"]).resolve()
+        if paddleocr_dir != managed_source or pretrained_model != managed_checkpoint:
+            raise ValueError("Prepared training assets did not resolve to their managed cache paths.")
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Could not prepare official PaddleOCR training assets: {exc}") from exc
 
