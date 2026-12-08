@@ -25,6 +25,18 @@ def test_windows_installer_provisions_a_verified_paddleocr_runtime() -> None:
 
 
 
+def test_webview2_bootstrapper_requires_microsoft_authenticode_and_temp_cleanup() -> None:
+    root = Path(__file__).resolve().parents[1]
+    installer = (root / "packaging" / "windows" / "Program.cs").read_text(encoding="utf-8")
+    assert "VerifyMicrosoftAuthenticodeSignatureAsync(webViewInstaller, installDirectory)" in installer
+    assert "Get-AuthenticodeSignature -LiteralPath" in installer
+    assert "$signature.Status -ne 'Valid'" in installer
+    assert "$signature.SignerCertificate.Subject -notlike '*O=Microsoft Corporation*'" in installer
+    assert 'Path.GetTempPath(),\n            $"PlanlineSetup-{Environment.ProcessId}-{Guid.NewGuid():N}"' in installer
+    assert "DeleteDirectoryIfExists(tempDirectory);" in installer
+    assert "finally" in installer
+
+
 def test_uninstaller_waits_for_its_process_and_checks_planline_is_closed() -> None:
     root = Path(__file__).resolve().parents[1]
     installer = (root / "packaging" / "windows" / "Program.cs").read_text(encoding="utf-8")
