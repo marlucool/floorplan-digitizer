@@ -226,9 +226,9 @@ jobs:
             if (active && sameRepository && process.env.BUILD_RESULT === 'success') {
               body = `${marker}
             ## Planline preview
-            [Download the isolated interactive preview artifact from this workflow run]( ${runUrl} ).
+            [Download the isolated interactive preview artifact from this workflow run](${runUrl}).
 
-            Open the run's **Artifacts** section, download `Planline-PR-${pr.number}-preview`, extract it and open `index.html`. The preview is static: uploads, OCR, model inference and backend operations are disabled.
+            Open the run's **Artifacts** section, download Planline-PR-${pr.number}-preview, extract it and open `index.html`. The preview is static: uploads, OCR, model inference and backend operations are disabled.
 
             **Security:** PR-controlled HTML and JavaScript are not published to the production GitHub Pages origin.`;
             } else if (active && !sameRepository) {
@@ -238,11 +238,11 @@ jobs:
             } else if (active) {
               body = `${marker}
             ## Planline preview
-            The isolated preview artifact did not build successfully. [Open this workflow run for the build log]( ${runUrl} ). The main website deployment is independent of this PR preview.`;
+            The isolated preview artifact did not build successfully. [Open this workflow run for the build log](${runUrl}). The main website deployment is independent of this PR preview.`;
             } else {
               body = `${marker}
             ## Planline preview
-            This preview is no longer generated because the `preview` label was removed or the pull request was closed.`;
+            This preview is no longer generated because the preview label was removed or the pull request was closed.`;
             }
 
             const comments = await github.paginate(github.rest.issues.listComments, {
