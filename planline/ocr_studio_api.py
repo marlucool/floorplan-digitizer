@@ -953,8 +953,9 @@ def start_ocr_training(dataset_id: str, request: StartTrainingRequest) -> dict[s
         raise HTTPException(status_code=422, detail="PaddlePaddle GPU support is not available in this installation; uncheck Use NVIDIA GPU.")
     try:
         # Never execute a caller-supplied training script or deserialize a
-        # caller-supplied checkpoint. Assets come only from the managed cache,
-        # where the immutable source archive and checkpoint hashes are checked.
+        # caller-supplied checkpoint. The source revision is pinned and its
+        # cached archive is re-verified before extraction; checkpoint hashes
+        # are checked against fixed pins, including on cache hits.
         assets = ensure_training_assets(request.model_variant)
         paddleocr_dir = Path(assets["paddleocr_dir"]).resolve()
         pretrained_model = Path(assets["pretrained_model"]).resolve()

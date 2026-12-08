@@ -52,7 +52,7 @@ def test_ensure_training_assets_downloads_pinned_source_and_variant_weights(
         expected_sha256: str | None = None,
     ) -> str:
         if destination.is_file() and ocr_training_assets._MIN_ASSET_BYTES <= destination.stat().st_size <= max_bytes:
-            return expected_sha256 or "cached-source-sha256"
+            return expected_sha256 or ocr_training_assets._sha256_file(destination)
         downloads.append(url)
         destination.parent.mkdir(parents=True, exist_ok=True)
         if url.endswith(".zip"):
@@ -75,7 +75,7 @@ def test_ensure_training_assets_downloads_pinned_source_and_variant_weights(
                 )
         else:
             destination.write_bytes(b"w" * ocr_training_assets._MIN_ASSET_BYTES)
-        return expected_sha256 or "test-source-sha256"
+        return expected_sha256 or ocr_training_assets._sha256_file(destination)
 
     monkeypatch.setattr(ocr_training_assets, "_download_atomic", fake_download)
     result = ocr_training_assets.ensure_training_assets("server", root=tmp_path)
@@ -94,10 +94,23 @@ def test_ensure_training_assets_downloads_pinned_source_and_variant_weights(
     assert manifest["source_commit"] == ocr_training_assets.PADDLEOCR_COMMIT
     assert manifest["weights_expected_sha256"] == expected_server
 
-    # The second call reuses the verified local files instead of downloading again.
+    # The cache archive is checked against the prior manifest and the extracted
+    # source tree is restored, so an edited training entry point is never reused.
+    train_entry = source / "tools" / "train.py"
+    train_entry.write_text("raise RuntimeError('tampered cache')", encoding="utf-8")
     again = ocr_training_assets.ensure_training_assets("server", root=tmp_path)
     assert again["ready"] is True
+    assert train_entry.read_text(encoding="utf-8") == "print('train')"
     assert len(downloads) == 2
+
+    # A changed cached ZIP must be discarded and fetched again from the immutable
+    # source commit before extraction.
+    archive_path = ocr_training_assets._paths(tmp_path, "server")["archive_path"]
+    archive_path.write_bytes(archive_path.read_bytes() + b"tampered")
+    repaired = ocr_training_assets.ensure_training_assets("server", root=tmp_path)
+    assert repaired["ready"] is True
+    assert len(downloads) == 3
+    assert train_entry.read_text(encoding="utf-8") == "print('train')"
 
 
 def test_source_extraction_rejects_too_many_archive_entries(tmp_path: Path, monkeypatch) -> None:

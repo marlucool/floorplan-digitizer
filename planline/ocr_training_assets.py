@@ -38,7 +38,7 @@ _MAX_SOURCE_EXTRACTED_BYTES = 300 * 1024 * 1024
 _MAX_SOURCE_ENTRIES = 5000
 _MAX_SOURCE_MEMBER_BYTES = 64 * 1024 * 1024
 _MAX_WEIGHT_BYTES = 1024 * 1024 * 1024
-_PROVISION_LOCK = threading.Lock()
+_PROVISION_LOCK = threading.RLock()
 
 
 def training_assets_root() -> Path:
@@ -68,23 +68,27 @@ def _paths(root: Path, model_variant: str) -> dict[str, Path]:
 
 def training_assets_status(model_variant: str = "mobile", *, root: Path | None = None) -> dict[str, Any]:
     paths = _paths(root or training_assets_root(), model_variant)
-    source_ready = (paths["source_dir"] / "tools" / "train.py").is_file()
-    config_ready = paths["config_path"].is_file()
-    weights_ready = paths["weights_path"].is_file() and paths["weights_path"].stat().st_size >= _MIN_ASSET_BYTES
-    missing = []
-    if not source_ready or not config_ready:
-        missing.append("source")
-    if not weights_ready:
-        missing.append("weights")
-    return {
-        "ready": not missing,
-        "model_variant": model_variant,
-        "source_version": PADDLEOCR_VERSION,
-        "paddleocr_dir": str(paths["source_dir"]) if source_ready else "",
-        "config_path": str(paths["config_path"]) if config_ready else "",
-        "pretrained_model": str(paths["weights_path"]) if weights_ready else "",
-        "missing": missing,
-    }
+    with _PROVISION_LOCK:
+        source_ready = (paths["source_dir"] / "tools" / "train.py").is_file()
+        config_ready = paths["config_path"].is_file()
+        weights_ready = (
+            paths["weights_path"].is_file()
+            and paths["weights_path"].stat().st_size >= _MIN_ASSET_BYTES
+        )
+        missing = []
+        if not source_ready or not config_ready:
+            missing.append("source")
+        if not weights_ready:
+            missing.append("weights")
+        return {
+            "ready": not missing,
+            "model_variant": model_variant,
+            "source_version": PADDLEOCR_VERSION,
+            "paddleocr_dir": str(paths["source_dir"]) if source_ready else "",
+            "config_path": str(paths["config_path"]) if config_ready else "",
+            "pretrained_model": str(paths["weights_path"]) if weights_ready else "",
+            "missing": missing,
+        }
 
 
 def _sha256_file(path: Path) -> str:
@@ -222,6 +226,52 @@ def _extract_paddleocr_source(archive_path: Path, destination: Path) -> None:
         raise
 
 
+def _cached_source_archive_digest(paths: dict[str, Path]) -> str | None:
+    """Return the prior provisioned archive digest only for the pinned source commit."""
+    manifest_path = paths["root"] / "asset_manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(manifest, dict) or manifest.get("source_commit") != PADDLEOCR_COMMIT:
+        return None
+    digest = manifest.get("source_archive_sha256")
+    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        return None
+    return digest
+
+
+def _prepare_pinned_source(paths: dict[str, Path]) -> str:
+    """Re-verify the cached archive and restore source files from the pinned commit."""
+    archive_path = paths["archive_path"]
+    expected_cached_digest = _cached_source_archive_digest(paths)
+    source_archive_sha256: str | None = None
+
+    if archive_path.is_file() and expected_cached_digest:
+        cached_digest = _sha256_file(archive_path)
+        if hmac.compare_digest(cached_digest, expected_cached_digest):
+            source_archive_sha256 = cached_digest
+
+    if source_archive_sha256 is None:
+        archive_path.unlink(missing_ok=True)
+        source_archive_sha256 = _download_atomic(
+            SOURCE_URL, archive_path, max_bytes=_MAX_SOURCE_BYTES
+        )
+
+    try:
+        # Re-extract on every training start. This repairs modified or partially
+        # deleted files in the extracted cache instead of executing them.
+        _extract_paddleocr_source(archive_path, paths["source_dir"])
+    except zipfile.BadZipFile:
+        archive_path.unlink(missing_ok=True)
+        source_archive_sha256 = _download_atomic(
+            SOURCE_URL, archive_path, max_bytes=_MAX_SOURCE_BYTES
+        )
+        _extract_paddleocr_source(archive_path, paths["source_dir"])
+
+    return source_archive_sha256
+
+
 def ensure_training_assets(
     model_variant: str = "mobile",
     *,
@@ -231,20 +281,7 @@ def ensure_training_assets(
     paths = _paths(root or training_assets_root(), model_variant)
     with _PROVISION_LOCK:
         paths["root"].mkdir(parents=True, exist_ok=True)
-        source_archive_sha256 = None
-        if not (paths["source_dir"] / "tools" / "train.py").is_file() or not paths["config_path"].is_file():
-            source_archive_sha256 = _download_atomic(
-                SOURCE_URL, paths["archive_path"], max_bytes=_MAX_SOURCE_BYTES
-            )
-            try:
-                _extract_paddleocr_source(paths["archive_path"], paths["source_dir"])
-            except zipfile.BadZipFile:
-                # A truncated cached archive must not poison every future retry.
-                paths["archive_path"].unlink(missing_ok=True)
-                source_archive_sha256 = _download_atomic(
-                    SOURCE_URL, paths["archive_path"], max_bytes=_MAX_SOURCE_BYTES
-                )
-                _extract_paddleocr_source(paths["archive_path"], paths["source_dir"])
+        source_archive_sha256 = _prepare_pinned_source(paths)
 
         weight_url = f"{WEIGHT_BASE_URL}/PP-OCRv5_{model_variant}_rec_pretrained.pdparams"
         expected_weight_sha256 = EXPECTED_WEIGHT_SHA256[model_variant]
