@@ -226,8 +226,8 @@ def _extract_paddleocr_source(archive_path: Path, destination: Path) -> None:
         raise
 
 
-def _cached_source_archive_digest(paths: dict[str, Path]) -> str | None:
-    """Return the prior provisioned archive digest only for the pinned source commit."""
+def _cached_source_manifest_value(paths: dict[str, Path], key: str) -> str | None:
+    """Read one pinned-source cache digest from the provisioning record."""
     manifest_path = paths["root"] / "asset_manifest.json"
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -235,21 +235,39 @@ def _cached_source_archive_digest(paths: dict[str, Path]) -> str | None:
         return None
     if not isinstance(manifest, dict) or manifest.get("source_commit") != PADDLEOCR_COMMIT:
         return None
-    digest = manifest.get("source_archive_sha256")
+    digest = manifest.get(key)
     if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
         return None
     return digest
 
 
-def _prepare_pinned_source(paths: dict[str, Path]) -> str:
-    """Re-verify the cached archive and restore source files from the pinned commit."""
+def _source_tree_sha256(source_dir: Path) -> str | None:
+    """Fingerprint every extracted source file and its relative path."""
+    if not source_dir.is_dir():
+        return None
+    digest = hashlib.sha256()
+    for path in sorted(source_dir.rglob("*"), key=lambda item: item.relative_to(source_dir).as_posix()):
+        if path.is_symlink():
+            raise ValueError(f"PaddleOCR source cache contains a symbolic link: {path.name}")
+        if not path.is_file():
+            continue
+        relative = path.relative_to(source_dir).as_posix().encode("utf-8")
+        digest.update(len(relative).to_bytes(4, "big"))
+        digest.update(relative)
+        digest.update(bytes.fromhex(_sha256_file(path)))
+    return digest.hexdigest()
+
+
+def _prepare_pinned_source(paths: dict[str, Path]) -> tuple[str, str]:
+    """Verify the cached source archive and extracted tree before training."""
     archive_path = paths["archive_path"]
-    expected_cached_digest = _cached_source_archive_digest(paths)
+    expected_archive_digest = _cached_source_manifest_value(paths, "source_archive_sha256")
+    expected_tree_digest = _cached_source_manifest_value(paths, "source_tree_sha256")
     source_archive_sha256: str | None = None
 
-    if archive_path.is_file() and expected_cached_digest:
+    if archive_path.is_file() and expected_archive_digest:
         cached_digest = _sha256_file(archive_path)
-        if hmac.compare_digest(cached_digest, expected_cached_digest):
+        if hmac.compare_digest(cached_digest, expected_archive_digest):
             source_archive_sha256 = cached_digest
 
     if source_archive_sha256 is None:
@@ -258,9 +276,13 @@ def _prepare_pinned_source(paths: dict[str, Path]) -> str:
             SOURCE_URL, archive_path, max_bytes=_MAX_SOURCE_BYTES
         )
 
+    source_tree_sha256 = _source_tree_sha256(paths["source_dir"])
+    if expected_tree_digest and source_tree_sha256 and hmac.compare_digest(
+        source_tree_sha256, expected_tree_digest
+    ):
+        return source_archive_sha256, source_tree_sha256
+
     try:
-        # Re-extract on every training start. This repairs modified or partially
-        # deleted files in the extracted cache instead of executing them.
         _extract_paddleocr_source(archive_path, paths["source_dir"])
     except zipfile.BadZipFile:
         archive_path.unlink(missing_ok=True)
@@ -269,7 +291,10 @@ def _prepare_pinned_source(paths: dict[str, Path]) -> str:
         )
         _extract_paddleocr_source(archive_path, paths["source_dir"])
 
-    return source_archive_sha256
+    source_tree_sha256 = _source_tree_sha256(paths["source_dir"])
+    if source_tree_sha256 is None:
+        raise OSError("PaddleOCR source tree could not be fingerprinted after extraction.")
+    return source_archive_sha256, source_tree_sha256
 
 
 def ensure_training_assets(
@@ -281,7 +306,7 @@ def ensure_training_assets(
     paths = _paths(root or training_assets_root(), model_variant)
     with _PROVISION_LOCK:
         paths["root"].mkdir(parents=True, exist_ok=True)
-        source_archive_sha256 = _prepare_pinned_source(paths)
+        source_archive_sha256, source_tree_sha256 = _prepare_pinned_source(paths)
 
         weight_url = f"{WEIGHT_BASE_URL}/PP-OCRv5_{model_variant}_rec_pretrained.pdparams"
         expected_weight_sha256 = EXPECTED_WEIGHT_SHA256[model_variant]
@@ -308,6 +333,7 @@ def ensure_training_assets(
             "config_path": status["config_path"],
             "pretrained_model": status["pretrained_model"],
             "source_archive_sha256": source_archive_sha256,
+            "source_tree_sha256": source_tree_sha256,
             "weights_sha256": _sha256_file(paths["weights_path"]),
         }
         manifest_path = paths["root"] / "asset_manifest.json"
