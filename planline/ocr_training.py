@@ -214,7 +214,7 @@ def _restore_job(job_id: str) -> dict[str, Any] | None:
     return None
 
 
-def list_jobs(limit: int = 25) -> list[dict[str, Any]]:
+def _restore_persisted_jobs() -> None:
     for root in _job_roots():
         if not root.is_dir():
             continue
@@ -227,9 +227,21 @@ def list_jobs(limit: int = 25) -> list[dict[str, Any]]:
                     continue
                 if isinstance(job_id, str) and job_id not in _JOBS:
                     _restore_job(job_id)
+
+
+def count_jobs() -> int:
+    _restore_persisted_jobs()
+    with _JOB_LOCK:
+        return len(_JOBS)
+
+
+def list_jobs(limit: int = 25, offset: int = 0) -> list[dict[str, Any]]:
+    _restore_persisted_jobs()
     with _JOB_LOCK:
         jobs = sorted(_JOBS.values(), key=lambda item: item.get("created_at", ""), reverse=True)
-        return [_public_job(job) for job in jobs[:max(1, min(limit, 100))]]
+        start = max(0, offset)
+        end = start + max(1, min(limit, 100))
+        return [_public_job(job) for job in jobs[start:end]]
 
 
 def get_job(job_id: str) -> dict[str, Any] | None:
