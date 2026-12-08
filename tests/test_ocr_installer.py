@@ -42,6 +42,19 @@ def test_windows_installer_provisions_a_verified_paddleocr_runtime() -> None:
     assert "paddleocr==3.7.0" in requirements
 
 
+def test_release_publishing_action_is_pinned_to_an_immutable_commit() -> None:
+    root = Path(__file__).resolve().parents[1]
+    workflow = (root / ".github" / "workflows" / "windows-installer.yml").read_text(encoding="utf-8")
+    line = next(
+        line.strip()
+        for line in workflow.splitlines()
+        if "uses: softprops/action-gh-release@" in line
+    )
+    revision = line.split("@", 1)[1].split(" ", 1)[0]
+    assert len(revision) == 40
+    assert all(character in "0123456789abcdef" for character in revision)
+
+
 def test_installer_reports_the_separate_ocr_accelerator() -> None:
     root = Path(__file__).resolve().parents[1]
     installer = (root / "packaging" / "windows" / "Program.cs").read_text(encoding="utf-8")
