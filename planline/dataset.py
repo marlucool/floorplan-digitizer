@@ -372,11 +372,11 @@ def _write_entries(dataset_dir: Path, new_entries: list[tuple[dict[str, Any], by
 
         if added:
             manifest_path = dataset_dir / MANIFEST_NAME
-            temporary = manifest_path.with_suffix(".jsonl.tmp")
-            with temporary.open("w", encoding="utf-8", newline="\n") as handle:
-                for item in existing:
-                    handle.write(json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n")
-            os.replace(temporary, manifest_path)
+            manifest_content = "".join(
+                json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n"
+                for item in existing
+            )
+            _atomic_write_text(manifest_path, manifest_content)
             # Any previous split no longer describes the complete dataset.
             (dataset_dir / SPLITS_NAME).unlink(missing_ok=True)
 

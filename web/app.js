@@ -3491,7 +3491,24 @@ async function openProjectFile(file) {
     if (!project.source?.filename || !project.source?.data_base64) validationFailures.push("missing embedded source drawing");
     if (!project.analysis_result?.image || !Array.isArray(project.analysis_result.detections) ||
         !project.analysis_result.preview_data_url) validationFailures.push("missing analysis image, detections or preview");
-    if (!project.review || !Array.isArray(project.review.manual_dimension_text_review)) validationFailures.push("invalid review data");
+    if (!project.review || !Array.isArray(project.review.manual_dimension_text_review)) {
+      validationFailures.push("invalid review data");
+    } else if (Array.isArray(project.analysis_result?.dimension_regions)) {
+      // A saved review must describe every detected dimension region exactly
+      // once. Silently skipping missing/unknown IDs would restore a misleading,
+      // partially reviewed project.
+      const expectedIds = project.analysis_result.dimension_regions.map((region) => region?.id);
+      const savedIds = project.review.manual_dimension_text_review.map((entry) => entry?.detection_id);
+      const validIds = (ids) => ids.every((id) => typeof id === "string" && id.length > 0) &&
+        new Set(ids).size === ids.length;
+      if (!validIds(expectedIds) || !validIds(savedIds) ||
+          expectedIds.length !== savedIds.length ||
+          expectedIds.some((id) => !new Set(savedIds).has(id))) {
+        validationFailures.push("review dimension IDs do not match the analysed drawing");
+      }
+    } else {
+      validationFailures.push("analysis is missing dimension-region IDs");
+    }
     if (project.analysis_result?.image && !isValidProjectGeometry(project)) validationFailures.push("invalid editable geometry");
     if (project.dimension_constraint_graph !== undefined && !isValidDimensionGraph(project.dimension_constraint_graph)) validationFailures.push("invalid dimension constraint graph");
     if (!isValidDimensionNetworkAdjustment(project.dimension_network_adjustment, project)) validationFailures.push("invalid dimension-network adjustment snapshot");
