@@ -26,8 +26,13 @@ def release(version: str = "0.1.3") -> dict:
 
 def test_application_version_matches_windows_installer_version() -> None:
     root = Path(__file__).resolve().parents[1]
+    version = (root / "VERSION").read_text(encoding="utf-8").strip()
     project = (root / "packaging" / "windows" / "Planline.Setup.csproj").read_text(encoding="utf-8")
-    assert f"<Version>{updater.__version__}</Version>" in project
+    program = (root / "packaging" / "windows" / "Program.cs").read_text(encoding="utf-8")
+    assert updater.__version__ == version
+    assert "$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/../../VERSION').Trim())" in project
+    assert "internal static string Version =>" in program
+    assert "internal const string Version =" not in program
 
 
 def test_release_check_detects_newer_verified_installer(monkeypatch: pytest.MonkeyPatch) -> None:
