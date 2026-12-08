@@ -143,15 +143,41 @@ def test_nested_pr_preview_contains_dashboard_and_drawing_entry_points(tmp_path:
     assert (output / "docs" / "rysunek.png").is_file()
 
 
-def test_trusted_pages_workflow_adapts_legacy_renderer_stylesheet_for_new_ui() -> None:
+def test_pr_previews_are_artifacts_not_production_pages_content() -> None:
     root = Path(__file__).resolve().parents[1]
     workflow = (root / ".github" / "workflows" / "desktop-ui-preview.yml").read_text(encoding="utf-8")
-    audit = (root / "scripts" / "audit_preview_stylesheets.py").read_text(encoding="utf-8")
-    assert 'if [[ -s "$tmp/web/planline-ui.css" ]]; then' in workflow
-    assert "sed -i 's/styles[.]css/planline-ui.css/g'" in workflow
-    assert 'python scripts/audit_preview_stylesheets.py "$destination"' in workflow
-    assert "Verified stylesheet links on" in audit
-    assert 'root.rglob("*.html")' in audit
-    assert "name: Preview not requested" in workflow
-    assert "github.event_name == 'pull_request_target'" in workflow
-    assert "!contains(github.event.pull_request.labels.*.name, 'preview')" in workflow
+    readme = (root / "README.md").read_text(encoding="utf-8")
+
+    assert "pull_request_target:" in workflow
+    assert "types: [opened, reopened, synchronize, labeled, unlabeled, closed]" in workflow
+    assert "build-main-site:" in workflow
+    assert "deploy-main-site:" in workflow
+    assert "build-pr-preview-artifact:" in workflow
+    assert "actions/upload-artifact@v6" in workflow
+    assert "Planline-PR-${{ github.event.pull_request.number }}-preview" in workflow
+    assert 'path: _site' in workflow
+    assert "path: pr-preview/" in workflow
+    assert "actions/upload-pages-artifact@v5" in workflow
+    assert "actions/deploy-pages@v5" in workflow
+    assert "PR-controlled HTML and JavaScript are not published to the production GitHub Pages origin." in workflow
+    assert "github.event.pull_request.head.repo.full_name == github.repository" in workflow
+    assert "marlucool.github.io/floorplan-digitizer/pr-preview/" not in workflow
+    assert "downloaded and opened locally" in readme
+    assert "cannot block the main website deployment" in readme
+
+
+def test_pr_preview_build_checks_every_page_and_script_without_deploying_it() -> None:
+    root = Path(__file__).resolve().parents[1]
+    workflow = (root / ".github" / "workflows" / "desktop-ui-preview.yml").read_text(encoding="utf-8")
+    preview_job = workflow.split("  build-pr-preview-artifact:", 1)[1].split(
+        "  update-pr-preview-comment:", 1
+    )[0]
+
+    assert 'python scripts/audit_preview_stylesheets.py "$GITHUB_WORKSPACE/pr-preview"' in preview_job
+    assert 'git archive --format=tar FETCH_HEAD web docs' in preview_job
+    assert 'for script in pr-preview/*.js; do' in preview_job
+    assert "node --check" in preview_job
+    assert "upload-artifact@v6" not in preview_job
+    assert "deploy-pages" not in preview_job
+
+
