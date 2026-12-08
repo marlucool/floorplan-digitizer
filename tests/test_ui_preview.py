@@ -153,6 +153,20 @@ def test_preview_navigation_opens_dashboard_and_keeps_pages_separate(tmp_path: P
     assert 'ocr-studio.css' not in ocr
 
 
+def test_scorecard_workflow_has_no_dead_pull_request_condition_and_uses_v4_upload() -> None:
+    root = Path(__file__).resolve().parents[1]
+    workflow = (root / ".github" / "workflows" / "scorecard.yml").read_text(encoding="utf-8")
+
+    assert "github.event_name == 'pull_request'" not in workflow
+    assert "if: github.event.repository.default_branch == github.ref_name" in workflow
+    assert "publish_results: true" in workflow
+    assert "permissions: read-all" in workflow
+    assert "security-events: write" in workflow
+    assert "id-token: write" in workflow
+    assert "github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4" in workflow
+    assert "github/codeql-action/upload-sarif@v3" not in workflow
+
+
 def test_ci_runs_recursive_python_and_browser_suites_with_concurrency_controls() -> None:
     root = Path(__file__).resolve().parents[1]
     matrix = (root / ".github" / "workflows" / "planline-tests.yml").read_text(encoding="utf-8")
