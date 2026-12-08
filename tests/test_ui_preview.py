@@ -177,7 +177,8 @@ def test_pr_preview_build_checks_every_page_and_script_without_deploying_it() ->
     assert 'git archive --format=tar FETCH_HEAD web docs' in preview_job
     assert 'for script in pr-preview/*.js; do' in preview_job
     assert "node --check" in preview_job
-    assert "upload-artifact@v6" not in preview_job
+    assert "actions/upload-artifact@v6" in preview_job
+    assert "upload-pages-artifact" not in preview_job
     assert "deploy-pages" not in preview_job
 
 
