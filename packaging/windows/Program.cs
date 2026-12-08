@@ -1010,6 +1010,10 @@ internal sealed class SetupForm : Form
         bool useGpu = _gpuOption.Checked;
         bool cpuFallback = false;
         string ocrAccelerator = "not-installed";
+        string tempDirectory = Path.Combine(
+            Path.GetTempPath(),
+            $"PlanlineSetup-{Environment.ProcessId}-{Guid.NewGuid():N}"
+        );
 
         try
         {
@@ -1059,7 +1063,6 @@ internal sealed class SetupForm : Form
                 "installer-cache"
             );
             Directory.CreateDirectory(cacheDirectory);
-            string tempDirectory = Path.Combine(Path.GetTempPath(), "PlanlineSetup");
             Directory.CreateDirectory(tempDirectory);
             // Keep the verified Python bootstrapper across installer runs and reinstalls.
             string pythonInstaller = Path.Combine(cacheDirectory, $"python-{PythonVersion}-amd64.exe");
@@ -1125,6 +1128,8 @@ internal sealed class SetupForm : Form
             {
                 await SetStatusAsync("Downloading Microsoft WebView2…");
                 await DownloadFileAsync(WebView2BootstrapperUrl, webViewInstaller);
+                await SetStatusAsync("Verifying Microsoft WebView2 signature…");
+                await VerifyMicrosoftAuthenticodeSignatureAsync(webViewInstaller, installDirectory);
                 await SetStatusAsync("Installing Microsoft WebView2…");
                 await RunProcessAsync(webViewInstaller, new[] { "/silent", "/install" }, installDirectory);
                 if (!IsWebView2Installed())
@@ -1443,6 +1448,23 @@ internal sealed class SetupForm : Form
             _installPath.Enabled = true;
             _workPanel.Visible = false;
             _setupOptions.Visible = true;
+        }
+        finally
+        {
+            try
+            {
+                DeleteDirectoryIfExists(tempDirectory);
+            }
+            catch (Exception cleanupException)
+            {
+                MessageBox.Show(
+                    $"Planline installed or setup stopped, but temporary installer files could not be removed. " +
+                    $"Delete this folder manually after closing setup:\\n{tempDirectory}\\n\\n{cleanupException.Message}",
+                    "Planline Setup",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning
+                );
+            }
         }
     }
 
@@ -2054,6 +2076,33 @@ internal sealed class SetupForm : Form
         {
             return string.Join(Environment.NewLine, output);
         }
+    }
+
+    private async Task VerifyMicrosoftAuthenticodeSignatureAsync(
+        string executablePath,
+        string workingDirectory
+    )
+    {
+        string powershell = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.System),
+            "WindowsPowerShell",
+            "v1.0",
+            "powershell.exe"
+        );
+        string pathLiteral = "'" + Path.GetFullPath(executablePath).Replace("'", "''") + "'";
+        string script =
+            "$ErrorActionPreference = 'Stop'; " +
+            "$signature = Get-AuthenticodeSignature -LiteralPath " + pathLiteral + "; " +
+            "if ($signature.Status -ne 'Valid') { throw 'The WebView2 bootstrapper has no valid trusted Authenticode signature.' }; " +
+            "if ($null -eq $signature.SignerCertificate -or $signature.SignerCertificate.Subject -notlike '*O=Microsoft Corporation*') { " +
+            "throw 'The WebView2 bootstrapper is not signed by Microsoft Corporation.' }; " +
+            "Write-Output 'Verified Microsoft Corporation Authenticode signature.'";
+
+        await RunProcessAsync(
+            powershell,
+            new[] { "-NoProfile", "-NonInteractive", "-Command", script },
+            workingDirectory
+        );
     }
 
     private static bool IsWebView2Installed()
