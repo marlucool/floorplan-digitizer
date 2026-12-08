@@ -40,9 +40,9 @@ Training orchestration and asset provisioning are implemented, but a successful 
 
 ## Build and distribution
 
-The GitHub Actions workflow at `.github/workflows/windows-installer.yml` runs on pushes to `main` and `feature/desktop-ocr-studio`, pull requests targeting `main`, `planline-v*` tag pushes, published releases and manual dispatch. A push to `main` only builds the installer when the commit message contains `[release v0.1.2]`; ordinary main pushes do not produce installer artifacts. Successful builds upload a `Planline-Setup-windows-x64` artifact.
+The GitHub Actions workflow at `.github/workflows/windows-installer.yml` runs on pushes to `main` and `feature/desktop-ocr-studio`, pull requests targeting `main`, `planline-v*` tag pushes, published releases and manual dispatch. A push to `main` only builds the installer when the commit message contains `[release v0.1.2]`; ordinary unmarked main pushes do not produce installer artifacts. Successful builds upload a `Planline-Setup-windows-x64` artifact.
 
-Pushing a version tag such as planline-v0.1.0 runs the same build and attaches Planline-Setup.exe to a GitHub Release. No release is created by ordinary branch pushes.
+A main-branch push carrying `[release v0.1.2]` also creates or updates the `planline-v0.1.2` GitHub Release and attaches `Planline-Setup.exe` plus `checksums.txt`. Pushing a version tag such as `planline-v0.1.0` runs the same build and creates or updates the matching GitHub Release. Ordinary branch pushes without the release marker do not create a release.
 
 Build prerequisites for maintainers: Windows runner, .NET 10 SDK and the tracked project source. The workflow creates a ZIP source snapshot and embeds it into a self-contained .NET installer; end users do not need .NET installed.
 

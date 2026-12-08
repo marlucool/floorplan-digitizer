@@ -544,15 +544,16 @@ def test_all_api_routes_are_documented_in_architecture() -> None:
     """Keep the architecture API inventory aligned with the mounted FastAPI routes."""
     documentation = (api.ROOT_DIR / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
     missing: list[str] = []
-    documented_methods = {"GET", "POST", "PUT", "PATCH", "DELETE"}
+    documented_methods = {"get", "post", "put", "patch", "delete"}
 
-    for route in api.app.routes:
-        path = getattr(route, "path", "")
+    # Resolve the complete mounted route table through OpenAPI. FastAPI's
+    # newer included-router representation does not expose .path/.methods
+    # directly on every route object, which can silently omit OCR endpoints.
+    for path, path_item in api.app.openapi()["paths"].items():
         if not path.startswith("/api/"):
             continue
-        methods = getattr(route, "methods", set()) or set()
-        for method in sorted(methods & documented_methods):
-            entry = f"`{method} {path}`"
+        for method in sorted(set(path_item) & documented_methods):
+            entry = f"`{method.upper()} {path}`"
             if entry not in documentation:
                 missing.append(entry)
 
