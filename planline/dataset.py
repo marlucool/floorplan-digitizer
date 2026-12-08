@@ -684,6 +684,29 @@ def _validate_dataset_unlocked(dataset_dir: Path, *, validate_splits: bool = Tru
         if set(assignments) != current_ids:
             raise ValueError("splits.json is stale; regenerate splits after changing the manifest.")
         allowed_splits = {"train", "validation", "test"}
+        achieved_ratios = split_data.get("achieved_ratios")
+        if achieved_ratios is not None:
+            if not isinstance(achieved_ratios, dict) or set(achieved_ratios) != allowed_splits:
+                raise ValueError("splits.json achieved_ratios must contain train, validation and test.")
+            total_samples = len(entries)
+            for split_name in allowed_splits:
+                actual_ratio = achieved_ratios[split_name]
+                expected_ratio = sum(
+                    1 for item in entries if assignments.get(item["crop_id"]) == split_name
+                ) / total_samples
+                if (
+                    isinstance(actual_ratio, bool)
+                    or not isinstance(actual_ratio, (int, float))
+                    or not np.isfinite(actual_ratio)
+                    or abs(float(actual_ratio) - expected_ratio) > 0.00001
+                ):
+                    raise ValueError("splits.json achieved_ratios do not match its sample assignments.")
+        warnings_out = split_data.get("warnings")
+        if warnings_out is not None and (
+            not isinstance(warnings_out, list)
+            or any(not isinstance(warning, str) for warning in warnings_out)
+        ):
+            raise ValueError("splits.json warnings must be a list of strings.")
         if any(
             not isinstance(split, str) or split not in allowed_splits
             for split in assignments.values()
@@ -848,11 +871,31 @@ def create_grouped_splits(dataset_dir: Path, *, seed: int = 42, force: bool = Fa
             for crop_id in component:
                 assignments[crop_id] = selected
 
+        total_samples = sum(counts.values())
+        achieved_ratios = {
+            name: round(counts[name] / total_samples, 6)
+            for name in ratios
+        }
+        warnings_out: list[str] = []
+        ratio_tolerance = 0.10
+        if any(
+            abs(achieved_ratios[name] - ratios[name]) > ratio_tolerance
+            for name in ratios
+        ):
+            warnings_out.append(
+                "Achieved split ratios differ materially from the 80/10/10 targets because "
+                "source, writer and near-duplicate groups are indivisible; samples were not "
+                "separated to force the target proportions."
+            )
+
         result = {
             "dataset_schema_version": DATASET_SCHEMA,
             "seed": seed,
             "grouping_policy": "connected components: samples sharing source_id, writer_id, source-image pHash, exact crop hash or near-identical crop pHash stay in the same split",
             "target_ratios": ratios,
+            "achieved_ratios": achieved_ratios,
+            "ratio_tolerance": ratio_tolerance,
+            "warnings": warnings_out,
             "sample_counts": counts,
             "group_counts": group_counts,
             "assignments": assignments,
@@ -1027,8 +1070,25 @@ def delete_crop_sample(dataset_dir: Path, crop_id: str) -> dict[str, Any]:
         if not image_path.is_relative_to(dataset_dir.resolve()):
             raise ValueError("Sample image path escapes the dataset directory.")
         remaining = [item for item in entries if item.get("crop_id") != crop_id]
+        # Older/imported manifests may legitimately reference the same image
+        # path from multiple samples. Keep the shared file while any remaining
+        # row still points to it.
+        image_is_referenced = False
+        for item in remaining:
+            other_rel = item.get("image_path")
+            if not isinstance(other_rel, str):
+                continue
+            other_pure = PurePosixPath(other_rel)
+            if other_pure.is_absolute() or ".." in other_pure.parts:
+                continue
+            other_path = (dataset_dir / Path(*other_pure.parts)).resolve()
+            if other_path.is_relative_to(dataset_dir.resolve()) and other_path == image_path:
+                image_is_referenced = True
+                break
+
         _write_manifest_atomic(dataset_dir, remaining)
-        image_path.unlink(missing_ok=True)
+        if not image_is_referenced:
+            image_path.unlink(missing_ok=True)
         return {"deleted": crop_id, "samples": len(remaining)}
 
 
