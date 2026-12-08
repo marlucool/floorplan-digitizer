@@ -14,10 +14,10 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-PADDLEOCR_VERSION = "v3.3.1"
-# The v3.3.1 tag resolves to this signed upstream commit. Use the immutable
-# commit archive rather than a mutable tag URL.
-PADDLEOCR_COMMIT = "a040ff0a8bc90ae95d730d3005d190787ff32d6d"
+PADDLEOCR_VERSION = "v3.7.0"
+# The v3.7.0 tag resolves to this GitHub-verified signed upstream commit.
+# Use the immutable commit archive rather than a mutable tag URL.
+PADDLEOCR_COMMIT = "b03f46425e8ff4442b268ce449e3eef758146cd4"
 SOURCE_URL = f"https://github.com/PaddlePaddle/PaddleOCR/archive/{PADDLEOCR_COMMIT}.zip"
 
 # SHA-256 pins for the exact official .pdparams URLs below. These are

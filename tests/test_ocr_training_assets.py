@@ -82,7 +82,7 @@ def test_ensure_training_assets_downloads_pinned_source_and_variant_weights(
 
     assert result["ready"] is True
     assert result["model_variant"] == "server"
-    assert result["source_version"] == "v3.3.1"
+    assert result["source_version"] == "v3.7.0"
     assert len(downloads) == 2
     assert ocr_training_assets.PADDLEOCR_COMMIT in ocr_training_assets.SOURCE_URL
     assert "refs/tags/" not in ocr_training_assets.SOURCE_URL

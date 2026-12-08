@@ -78,7 +78,7 @@ The installer is built automatically by the Windows installer workflow. The late
 
 Your OCR crops and labels are kept outside the application folder at %LOCALAPPDATA%/Planline/ocr. Normal updates and uninstalling Planline keep this data; the uninstaller asks separately before deleting it.
 
-**OCR training note:** the Windows installer provisions PaddlePaddle and PaddleOCR automatically. OCR Studio can also download the pinned PaddleOCR v3.3.1 source checkout and the matching official mobile/server pretrained checkpoint; you no longer need to locate those files manually.
+**OCR training note:** the Windows installer provisions PaddlePaddle and PaddleOCR automatically. OCR Studio can also download the pinned PaddleOCR v3.7.0 source checkout and the matching official mobile/server pretrained checkpoint; you no longer need to locate those files manually.
 
 ## Run from source (development only)
 
