@@ -75,6 +75,7 @@ def test_installer_recovery_selftest_preserves_failure_diagnostic() -> None:
 
     assert "catch (Exception exception)" in method
     assert "Console.Error.WriteLine(exception.ToString())" in method
+    assert '"PlanlineRecoverySelfTest.failure.log"' in method
     assert "catch\n        {\n            return 1;" not in method
 
 
