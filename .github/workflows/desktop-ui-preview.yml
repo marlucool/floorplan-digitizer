@@ -3,7 +3,7 @@ name: Desktop UI preview
 on:
   push:
     branches: [main]
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, labeled, unlabeled, closed]
   workflow_dispatch:
 
@@ -13,8 +13,8 @@ permissions:
 
 # Keep main-site deployments independent from per-PR preview builds.
 concurrency:
-  group: ${{ github.event_name == 'pull_request_target' && format('planline-pr-preview-{0}', github.event.pull_request.number) || 'planline-pages-main' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request_target' }}
+  group: ${{ github.event_name == 'pull_request' && format('planline-pr-preview-{0}', github.event.pull_request.number) || 'planline-pages-main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ensure-preview-label:
@@ -33,7 +33,7 @@ jobs:
           fi
 
   build-main-site:
-    if: github.event_name != 'pull_request_target'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -115,7 +115,7 @@ jobs:
   build-pr-preview-artifact:
     name: Build isolated PR preview artifact
     if: >-
-      github.event_name == 'pull_request_target' &&
+      github.event_name == 'pull_request' &&
       github.event.action != 'closed' &&
       contains(github.event.pull_request.labels.*.name, 'preview') &&
       github.event.pull_request.head.repo.full_name == github.repository
@@ -194,79 +194,3 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  update-pr-preview-comment:
-    if: >-
-      always() &&
-      github.event_name == 'pull_request_target' &&
-      (
-        contains(github.event.pull_request.labels.*.name, 'preview') ||
-        github.event.action == 'closed' ||
-        (github.event.action == 'unlabeled' && github.event.label.name == 'preview')
-      )
-    needs: build-pr-preview-artifact
-    runs-on: ubuntu-latest
-    permissions:
-      issues: write
-      pull-requests: write
-    steps:
-      - name: Add or update the isolated PR preview link
-        uses: actions/github-script@v7
-        env:
-          BUILD_RESULT: ${{ needs.build-pr-preview-artifact.result }}
-        with:
-          script: |
-            const marker = '<!-- planline-pr-preview -->';
-            const pr = context.payload.pull_request;
-            const labels = (pr.labels || []).map(label => label.name);
-            const sameRepository = pr.head?.repo?.full_name === `${context.repo.owner}/${context.repo.repo}`;
-            const active = context.payload.action !== 'closed' && labels.includes('preview');
-            const runUrl = `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-            let body;
-
-            if (active && sameRepository && process.env.BUILD_RESULT === 'success') {
-              body = `${marker}
-            ## Planline preview
-            [Download the isolated interactive preview artifact from this workflow run](${runUrl}).
-
-            Open the run's **Artifacts** section, download Planline-PR-${pr.number}-preview, extract it and open index.html. The preview is static: uploads, OCR, model inference and backend operations are disabled.
-
-            **Security:** PR-controlled HTML and JavaScript are not published to the production GitHub Pages origin.`;
-            } else if (active && !sameRepository) {
-              body = `${marker}
-            ## Planline preview
-            A preview artifact is only generated for branches in this repository. Fork PRs are not published to the production Pages origin.`;
-            } else if (active) {
-              body = `${marker}
-            ## Planline preview
-            The isolated preview artifact did not build successfully. [Open this workflow run for the build log](${runUrl}). The main website deployment is independent of this PR preview.`;
-            } else {
-              body = `${marker}
-            ## Planline preview
-            This preview is no longer generated because the preview label was removed or the pull request was closed.`;
-            }
-
-            const comments = await github.paginate(github.rest.issues.listComments, {
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: pr.number,
-              per_page: 100
-            });
-            const existing = comments.find(comment =>
-              comment.user?.type === 'Bot' && comment.body?.includes(marker)
-            );
-
-            if (existing) {
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: existing.id,
-                body
-              });
-            } else if (active) {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: pr.number,
-                body
-              });
-            }
