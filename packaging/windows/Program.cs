@@ -311,22 +311,28 @@ internal static class InstallerMaintenance
 
         static string PsLiteral(string value) => "'" + value.Replace("'", "''") + "'";
 
+        // The PowerShell process runs outside the install directory. It waits
+        // for this uninstaller process to exit instead of guessing how long
+        // Windows will need to release the executable and its loaded files.
+        int uninstallerPid = Environment.ProcessId;
         var commands = new List<string>
         {
-            // The current uninstaller exits immediately after Process.Start.
-            // Wait for that process handle before removing its executable folder.
-            $"Wait-Process -Id {Environment.ProcessId} -ErrorAction Stop",
-            $"Remove-Item -LiteralPath {PsLiteral(desktopShortcut)} -Force -ErrorAction SilentlyContinue",
-            $"Remove-Item -LiteralPath {PsLiteral(startMenuFolder)} -Recurse -Force -ErrorAction SilentlyContinue",
-            "Remove-Item -Path 'Registry::HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Planline' -Recurse -Force -ErrorAction SilentlyContinue",
-            $"Remove-Item -LiteralPath {PsLiteral(installDirectory)} -Recurse -Force -ErrorAction Stop",
+            `$uninstallerPid = ${uninstallerPid}`,
+            "while (Get-Process -Id $uninstallerPid -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 200 }",
+            "try {",
+            `  Remove-Item -LiteralPath ${PsLiteral(desktopShortcut)} -Force -ErrorAction SilentlyContinue`,
+            `  Remove-Item -LiteralPath ${PsLiteral(startMenuFolder)} -Recurse -Force -ErrorAction SilentlyContinue`,
+            "  Remove-Item -Path 'Registry::HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Planline' -Recurse -Force -ErrorAction SilentlyContinue",
+            ...(removeData
+                ? [`  Remove-Item -LiteralPath ${PsLiteral(dataDirectory)} -Recurse -Force -ErrorAction Stop`]
+                : []),
+            `  Remove-Item -LiteralPath ${PsLiteral(installDirectory)} -Recurse -Force -ErrorAction Stop`,
+            "} catch {",
+            "  $logPath = Join-Path $env:TEMP 'Planline-uninstall-error.log'",
+            "  $_ | Out-String | Set-Content -LiteralPath $logPath -Encoding UTF8",
+            "  exit 1",
+            "}",
         };
-
-        if (removeData)
-        {
-            commands.Insert(4,
-                $"Remove-Item -LiteralPath {PsLiteral(dataDirectory)} -Recurse -Force -ErrorAction SilentlyContinue");
-        }
 
         var startInfo = new ProcessStartInfo
         {
@@ -340,7 +346,7 @@ internal static class InstallerMaintenance
         startInfo.ArgumentList.Add("-WindowStyle");
         startInfo.ArgumentList.Add("Hidden");
         startInfo.ArgumentList.Add("-Command");
-        startInfo.ArgumentList.Add(string.Join("; ", commands));
+        startInfo.ArgumentList.Add(string.Join(Environment.NewLine, commands));
 
         try
         {
@@ -350,7 +356,7 @@ internal static class InstallerMaintenance
         catch (Exception exception)
         {
             MessageBox.Show(
-                $"The uninstaller could not start the cleanup process.\n\n{exception.Message}",
+                $"The uninstaller could not start the cleanup process.\\n\\n{exception.Message}",
                 "Uninstall Planline",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error
