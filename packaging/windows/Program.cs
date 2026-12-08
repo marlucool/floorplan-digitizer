@@ -866,6 +866,17 @@ internal sealed class SetupForm : Form
             // reason in the process output instead of reducing it to exit 1.
             Console.Error.WriteLine("Planline installer recovery self-test failed:");
             Console.Error.WriteLine(exception.ToString());
+            try
+            {
+                File.WriteAllText(
+                    Path.Combine(Path.GetTempPath(), "PlanlineRecoverySelfTest.failure.log"),
+                    exception.ToString()
+                );
+            }
+            catch (Exception diagnosticException)
+            {
+                Console.Error.WriteLine("Could not persist the recovery self-test diagnostic: " + diagnosticException.Message);
+            }
             return 1;
         }
         finally
