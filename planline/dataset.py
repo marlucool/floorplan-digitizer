@@ -22,10 +22,12 @@ import threading
 import warnings
 from collections import Counter
 from pathlib import Path, PurePosixPath
+from functools import lru_cache
 from typing import Any
 
 import cv2
 import numpy as np
+from jsonschema import Draft202012Validator, FormatChecker
 from PIL import Image, UnidentifiedImageError
 
 DATASET_SCHEMA = "planline-handwriting-crops/v1"
@@ -356,6 +358,57 @@ def _write_entries(dataset_dir: Path, new_entries: list[tuple[dict[str, Any], by
         return {"added": added, "skipped_duplicates": skipped, "total": len(existing)}
 
 
+@lru_cache(maxsize=1)
+def _review_export_validator() -> Draft202012Validator:
+    """Load the published v1 contract once for review-import validation."""
+    schema_path = Path(__file__).resolve().parents[1] / "schemas" / "planline-detection-review-v1.schema.json"
+    try:
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        Draft202012Validator.check_schema(schema)
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        raise RuntimeError(f"Planline review schema is unavailable or invalid: {schema_path}") from exc
+    return Draft202012Validator(schema, format_checker=FormatChecker())
+
+
+def _validate_review_export(review: dict[str, Any]) -> None:
+    validator = _review_export_validator()
+    errors = sorted(
+        validator.iter_errors(review),
+        key=lambda error: (list(map(str, error.absolute_path)), error.message),
+    )
+    if errors:
+        first = errors[0]
+        location = "/".join(map(str, first.absolute_path)) or "$"
+        raise ValueError(f"Review JSON does not match the Planline review schema at {location}: {first.message}")
+
+    detections = {detection["id"]: detection for detection in review["detections"]}
+    coordinate_keys = ("x1", "y1", "x2", "y2")
+    for item in review["manual_dimension_text_review"]:
+        detection_id = item["detection_id"]
+        detection = detections.get(detection_id)
+        if detection is None:
+            raise ValueError(f"Review dimension {detection_id} is not present in the detector output.")
+        region_bbox = item["bbox"]
+        detection_bbox = detection["bbox"]
+        if any(
+            abs(float(region_bbox[key]) - float(detection_bbox[key])) > 0.01
+            for key in coordinate_keys
+        ):
+            raise ValueError(
+                f"Review dimension {detection_id} has a bounding box that does not match its detector region."
+            )
+        crop_bbox = item["crop_bbox"]
+        if crop_bbox is None:
+            continue
+        if (
+            float(crop_bbox["x1"]) > float(region_bbox["x1"])
+            or float(crop_bbox["y1"]) > float(region_bbox["y1"])
+            or float(crop_bbox["x2"]) < float(region_bbox["x2"])
+            or float(crop_bbox["y2"]) < float(region_bbox["y2"])
+        ):
+            raise ValueError(f"Crop bounds for {detection_id} do not contain its detector region.")
+
+
 def export_review_crops(
     review_path: Path,
     image_path: Path,
@@ -372,6 +425,7 @@ def export_review_crops(
         raise ValueError(f"Review file is not valid JSON: {review_path}") from exc
     if not isinstance(review, dict) or review.get("schema_version") != REVIEW_SCHEMA:
         raise ValueError(f"Review must use {REVIEW_SCHEMA}.")
+    _validate_review_export(review)
     if text_style not in {"handwritten", "printed", "all"}:
         raise ValueError("text_style must be handwritten, printed or all.")
 
@@ -419,6 +473,15 @@ def export_review_crops(
         if not isinstance(label, str) or not label.strip():
             skipped_blank += 1
             continue
+        try:
+            label, stable_source_id, stable_writer_id, style = _validate_annotation_fields(
+                label,
+                stable_source_id,
+                stable_writer_id,
+                style,
+            )
+        except ValueError as exc:
+            raise ValueError(f"Invalid review transcription: {exc}") from exc
         detection_id = item.get("detection_id")
         if not isinstance(detection_id, str) or not detection_id:
             skipped_no_crop += 1
