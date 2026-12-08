@@ -98,7 +98,7 @@ def test_ensure_training_assets_downloads_pinned_source_and_variant_weights(
 
     # The cache archive is checked against the prior manifest and the extracted
     # source tree is restored, so an edited training entry point is never reused.
-    train_entry = source / "tools" / "train.py"
+    train_entry = source_dir / "tools" / "train.py"
     train_entry.write_text("raise RuntimeError('tampered cache')", encoding="utf-8")
     again = ocr_training_assets.ensure_training_assets("server", root=tmp_path)
     assert again["ready"] is True
