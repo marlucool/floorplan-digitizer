@@ -58,7 +58,7 @@ def _review(width: int = 40, height: int = 30) -> dict:
             "text_style": style,
             "verified": verified,
             "detector_confidence": 0.98,
-            "bbox": detector_bbox,
+            "bbox": dict(detector_bbox),
             "crop_bbox": {
                 **crop_bbox,
                 "width": crop_bbox["x2"] - crop_bbox["x1"],
