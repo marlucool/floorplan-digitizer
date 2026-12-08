@@ -129,7 +129,7 @@ jobs:
           sha256sum Planline-Setup.exe > checksums.txt
 
       - name: Publish the installer
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           tag_name: ${{ github.ref == 'refs/heads/main' && 'planline-v0.1.2' || github.ref_name }}
           name: ${{ github.ref == 'refs/heads/main' && 'Planline v0.1.2' || github.ref_name }}
