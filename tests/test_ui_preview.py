@@ -270,7 +270,7 @@ def test_trusted_pages_workflow_adapts_legacy_renderer_stylesheet_for_new_ui() -
     assert 'if [[ -s "$tmp/web/planline-ui.css" ]]; then' in workflow
     assert "sed -i 's/styles[.]css/planline-ui.css/g'" in workflow
     assert 'python scripts/audit_preview_stylesheets.py "$destination"' in workflow
-    assert "Verified stylesheet links on" in audit
+    assert "Verified local assets and links on" in audit
     assert 'root.rglob("*.html")' in audit
     assert "name: Preview not requested" in workflow
     assert "github.event_name == 'pull_request_target'" in workflow
