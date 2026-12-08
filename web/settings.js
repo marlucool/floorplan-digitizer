@@ -38,7 +38,10 @@ async function checkUpdates() {
     if (!response.ok) throw new Error(result.detail || "GitHub could not be checked.");
     latest = result;
     $("#currentVersion").textContent = "v" + result.current_version;
-    $("#viewRelease").href = result.release_url || "https://github.com/marlucool/floorplan-digitizer/releases";
+    const releaseUrl = typeof result.release_url === "string" ? result.release_url : "";
+    $("#viewRelease").href = /^https:\/\//i.test(releaseUrl)
+      ? releaseUrl
+      : "https://github.com/marlucool/floorplan-digitizer/releases";
     $("#viewRelease").classList.remove("hidden");
     showReleaseNotes(result.release_notes || "");
     if (result.status === "update_available" && result.install_available) {
