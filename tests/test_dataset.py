@@ -32,43 +32,58 @@ def _write_source(path: Path, size: tuple[int, int] = (40, 30)) -> None:
 
 
 def _review(width: int = 40, height: int = 30) -> dict:
+    entries = [
+        ("det-001", " 4,200 mm ", "handwritten", True, {"x1": 4, "y1": 5, "x2": 16, "y2": 15}),
+        ("det-002", "2500", "handwritten", False, {"x1": 1, "y1": 1, "x2": 10, "y2": 10}),
+        ("det-003", "3000", "printed", True, {"x1": 1, "y1": 1, "x2": 10, "y2": 10}),
+        ("det-004", "", "handwritten", True, {"x1": 1, "y1": 1, "x2": 10, "y2": 10}),
+    ]
+    detections = []
+    review_items = []
+    for detection_id, raw_text, style, verified, crop_bbox in entries:
+        detector_bbox = (
+            {"x1": 5, "y1": 6, "x2": 15, "y2": 14, "width": 10, "height": 8}
+            if detection_id == "det-001"
+            else {"x1": 2, "y1": 2, "x2": 9, "y2": 9, "width": 7, "height": 7}
+        )
+        detections.append({
+            "id": detection_id,
+            "class_name": "dimension_value",
+            "confidence": 0.98,
+            "bbox": detector_bbox,
+        })
+        review_items.append({
+            "detection_id": detection_id,
+            "raw_text": raw_text,
+            "text_style": style,
+            "verified": verified,
+            "detector_confidence": 0.98,
+            "bbox": detector_bbox,
+            "crop_bbox": {
+                **crop_bbox,
+                "width": crop_bbox["x2"] - crop_bbox["x1"],
+                "height": crop_bbox["y2"] - crop_bbox["y1"],
+            },
+        })
     return {
         "schema_version": "planline-detection-review/v1",
+        "generated_at": "2026-12-08T00:00:00Z",
         "source": {
             "filename": "survey.png",
             "image_width_px": width,
             "image_height_px": height,
+            "page_index": 0,
         },
-        "manual_dimension_text_review": [
-            {
-                "detection_id": "det-001",
-                "raw_text": " 4,200 mm ",
-                "text_style": "handwritten",
-                "verified": True,
-                "crop_bbox": {"x1": 4, "y1": 5, "x2": 16, "y2": 15},
-            },
-            {
-                "detection_id": "det-002",
-                "raw_text": "2500",
-                "text_style": "handwritten",
-                "verified": False,
-                "crop_bbox": {"x1": 1, "y1": 1, "x2": 10, "y2": 10},
-            },
-            {
-                "detection_id": "det-003",
-                "raw_text": "3000",
-                "text_style": "printed",
-                "verified": True,
-                "crop_bbox": {"x1": 1, "y1": 1, "x2": 10, "y2": 10},
-            },
-            {
-                "detection_id": "det-004",
-                "raw_text": "",
-                "text_style": "handwritten",
-                "verified": True,
-                "crop_bbox": {"x1": 1, "y1": 1, "x2": 10, "y2": 10},
-            },
-        ],
+        "analysis": {
+            "model": "test-detector",
+            "confidence_threshold": 0.25,
+            "status": "candidate_detection_only",
+            "coordinate_system": "source-image pixels",
+        },
+        "counts": {"wall": 0, "dimension_line": 0, "dimension_value": 4},
+        "detections": detections,
+        "limitations": ["Test review export contains candidate detections only."],
+        "manual_dimension_text_review": review_items,
     }
 
 
@@ -95,6 +110,44 @@ def test_export_review_uses_only_verified_handwritten_full_strings(tmp_path: Pat
     assert rows[0]["origin"] == "planline_review_export"
     assert (output / rows[0]["image_path"]).is_file()
     assert validate_dataset(output)["samples"] == 1
+
+
+def test_review_export_rejects_crop_that_does_not_contain_detector_region(tmp_path: Path) -> None:
+    source = tmp_path / "survey.png"
+    review_path = tmp_path / "review.json"
+    payload = _review()
+    payload["manual_dimension_text_review"][0]["crop_bbox"] = {
+        "x1": 7, "y1": 7, "x2": 16, "y2": 15, "width": 9, "height": 8
+    }
+    _write_source(source)
+    review_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="do not contain its detector region"):
+        export_review_crops(review_path, source, tmp_path / "dataset")
+
+
+def test_review_export_rejects_bbox_not_matching_detector_output(tmp_path: Path) -> None:
+    source = tmp_path / "survey.png"
+    review_path = tmp_path / "review.json"
+    payload = _review()
+    payload["manual_dimension_text_review"][0]["bbox"]["x1"] = 8
+    _write_source(source)
+    review_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="does not match its detector region"):
+        export_review_crops(review_path, source, tmp_path / "dataset")
+
+
+def test_review_export_rejects_transcription_that_violates_dataset_label_rules(tmp_path: Path) -> None:
+    source = tmp_path / "survey.png"
+    review_path = tmp_path / "review.json"
+    payload = _review()
+    payload["manual_dimension_text_review"][0]["raw_text"] = "4200\\n4800"
+    _write_source(source)
+    review_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="one line, at most 128 characters"):
+        export_review_crops(review_path, source, tmp_path / "dataset")
 
 
 def test_export_review_requires_exact_source_dimensions(tmp_path: Path) -> None:
