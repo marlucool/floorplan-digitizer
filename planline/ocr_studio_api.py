@@ -16,7 +16,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from starlette.background import BackgroundTask
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -40,6 +40,7 @@ from .ocr_training import (
     exported_recognition_model_name,
     get_job,
     list_jobs,
+    count_jobs,
     start_benchmark_job,
     start_training_job,
 )
@@ -116,6 +117,7 @@ def _dataset_dir(dataset_id: str, *, must_exist: bool = True) -> Path:
 
 
 def _dataset_summary(dataset_dir: Path) -> dict[str, Any]:
+    """Return inexpensive manifest statistics; full image validation is opt-in."""
     entries = _read_manifest(dataset_dir)
     summary: dict[str, Any] = {
         "samples": len(entries),
@@ -123,21 +125,18 @@ def _dataset_summary(dataset_dir: Path) -> dict[str, Any]:
         "writers": len({item.get("writer_id") for item in entries if item.get("writer_id")}),
         "by_text_style": {},
         "splits_present": (dataset_dir / SPLITS_NAME).is_file(),
-        "independent_groups": len(_connected_group_ids(entries, dataset_dir=dataset_dir)) if entries else 0,
+        # Only use fingerprints already recorded in the manifest here. Legacy
+        # rows without hashes are fully compared when the user builds splits
+        # or runs an explicit quality audit, not on every screen refresh.
+        "independent_groups": len(_connected_group_ids(entries)) if entries else 0,
+        "independent_groups_basis": "stored source/writer/image fingerprints",
         "verified_samples": sum(item.get("verified") is True for item in entries),
+        "valid": None if entries else True,
+        "validation_status": "not_checked" if entries else "empty",
     }
     for item in entries:
         style = item.get("text_style", "unknown")
         summary["by_text_style"][style] = summary["by_text_style"].get(style, 0) + 1
-    if entries:
-        try:
-            validate_dataset(dataset_dir)
-            summary["valid"] = True
-        except (OSError, ValueError) as exc:
-            summary["valid"] = False
-            summary["validation_error"] = str(exc)
-    else:
-        summary["valid"] = True
     if summary["splits_present"]:
         try:
             split_data = json.loads((dataset_dir / SPLITS_NAME).read_text(encoding="utf-8"))
@@ -145,19 +144,30 @@ def _dataset_summary(dataset_dir: Path) -> dict[str, Any]:
                 raise ValueError(f"{SPLITS_NAME} must contain a JSON object.")
             summary["split_counts"] = split_data.get("sample_counts", {})
             summary["split_group_counts"] = split_data.get("group_counts", {})
+            summary["achieved_ratios"] = split_data.get("achieved_ratios", {})
+            summary["split_warnings"] = split_data.get("warnings", [])
         except (OSError, json.JSONDecodeError, ValueError) as exc:
             summary["split_counts"] = {}
             summary["split_group_counts"] = {}
             summary["split_error"] = str(exc)
             summary["valid"] = False
-            summary.setdefault("validation_error", str(exc))
+            summary["validation_status"] = "invalid_split_metadata"
+            summary["validation_error"] = str(exc)
     else:
         summary["split_counts"] = {}
         summary["split_group_counts"] = {}
+        summary["achieved_ratios"] = {}
+        summary["split_warnings"] = []
     return summary
 
 
-def _dataset_payload(dataset_id: str, dataset_dir: Path) -> dict[str, Any]:
+def _dataset_payload(
+    dataset_id: str,
+    dataset_dir: Path,
+    *,
+    sample_limit: int = 100,
+    sample_offset: int = 0,
+) -> dict[str, Any]:
     entries = _read_manifest(dataset_dir)
     split_data: dict[str, Any] = {}
     split_path = dataset_dir / SPLITS_NAME
@@ -171,12 +181,13 @@ def _dataset_payload(dataset_id: str, dataset_dir: Path) -> dict[str, Any]:
     assignments = split_data.get("assignments", {})
     if not isinstance(assignments, dict):
         assignments = {}
-    samples = []
-    for item in entries:
+
+    sample_rows = []
+    for item in entries[sample_offset:sample_offset + sample_limit]:
         crop_id = item.get("crop_id")
         if not isinstance(crop_id, str):
             continue
-        samples.append({
+        sample_rows.append({
             "crop_id": crop_id,
             "text": item.get("text", ""),
             "text_style": item.get("text_style", "unknown"),
@@ -201,7 +212,13 @@ def _dataset_payload(dataset_id: str, dataset_dir: Path) -> dict[str, Any]:
         "dataset_id": dataset_id,
         "dataset_dir": str(dataset_dir),
         "summary": _dataset_summary(dataset_dir),
-        "samples": samples,
+        "samples": sample_rows,
+        "sample_pagination": {
+            "limit": sample_limit,
+            "offset": sample_offset,
+            "total": len(entries),
+            "has_more": sample_offset + len(sample_rows) < len(entries),
+        },
         "available_models": available_models,
     }
 
@@ -482,9 +499,59 @@ def create_ocr_dataset(request: CreateDatasetRequest) -> dict[str, Any]:
 
 
 @router.get("/datasets/{dataset_id}")
-def get_ocr_dataset(dataset_id: str) -> dict[str, Any]:
+def get_ocr_dataset(
+    dataset_id: str,
+    limit: int = Query(default=100, ge=1, le=250),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
     dataset_dir = _dataset_dir(dataset_id)
-    return _dataset_payload(dataset_id, dataset_dir)
+    return _dataset_payload(dataset_id, dataset_dir, sample_limit=limit, sample_offset=offset)
+
+
+@router.get("/datasets/{dataset_id}/samples")
+def list_ocr_dataset_samples(
+    dataset_id: str,
+    limit: int = Query(default=100, ge=1, le=250),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    dataset_dir = _dataset_dir(dataset_id)
+    entries = _read_manifest(dataset_dir)
+    split_data: dict[str, Any] = {}
+    split_path = dataset_dir / SPLITS_NAME
+    if split_path.is_file():
+        try:
+            split_data = json.loads(split_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            split_data = {}
+    if not isinstance(split_data, dict):
+        split_data = {}
+    assignments = split_data.get("assignments", {})
+    if not isinstance(assignments, dict):
+        assignments = {}
+    samples = [
+        {
+            "crop_id": item["crop_id"],
+            "text": item.get("text", ""),
+            "text_style": item.get("text_style", "unknown"),
+            "source_id": item.get("source_id", ""),
+            "writer_id": item.get("writer_id") or "",
+            "verified": item.get("verified") is True,
+            "split": assignments.get(item["crop_id"]),
+            "image_url": f"/api/ocr/datasets/{dataset_id}/samples/{item['crop_id']}/image",
+            "origin": item.get("origin", ""),
+        }
+        for item in entries[offset:offset + limit]
+        if isinstance(item.get("crop_id"), str)
+    ]
+    return {
+        "samples": samples,
+        "pagination": {
+            "limit": limit,
+            "offset": offset,
+            "total": len(entries),
+            "has_more": offset + len(samples) < len(entries),
+        },
+    }
 
 @router.get("/datasets/{dataset_id}/export")
 def export_ocr_dataset(dataset_id: str) -> FileResponse:
@@ -871,8 +938,21 @@ def start_ocr_benchmark(dataset_id: str, request: StartBenchmarkRequest) -> dict
 
 
 @router.get("/jobs")
-def list_ocr_jobs() -> dict[str, Any]:
-    return {"jobs": list_jobs()}
+def list_ocr_jobs(
+    limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    total = count_jobs()
+    jobs = list_jobs(limit=limit, offset=offset)
+    return {
+        "jobs": jobs,
+        "pagination": {
+            "limit": limit,
+            "offset": offset,
+            "total": total,
+            "has_more": offset + len(jobs) < total,
+        },
+    }
 
 
 @router.get("/jobs/{job_id}")
