@@ -360,6 +360,8 @@ internal sealed class SetupForm : Form
         "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
     private const string TorchCudaIndex = "https://download.pytorch.org/whl/cu126";
     private const string TorchCpuIndex = "https://download.pytorch.org/whl/cpu";
+    private const string TorchVersion = "2.10.0";
+    private const string TorchvisionVersion = "0.25.0";
     private const string PaddleVersion = "3.3.0";
     private const string PaddleGpuIndex = "https://www.paddlepaddle.org.cn/packages/stable/cu126/";
     private const string PaddleCpuIndex = "https://www.paddlepaddle.org.cn/packages/stable/cpu/";
@@ -1277,6 +1279,10 @@ internal sealed class SetupForm : Form
                 },
                 appDirectory
             );
+            await VerifyTorchRuntimeAsync(
+                python,
+                expectCuda: useGpu && !cpuFallback
+            );
 
             // Swap the staged runtime and app as one recoverable transaction.
             // The journal lets the next installer run roll back both folders if
@@ -1677,11 +1683,51 @@ internal sealed class SetupForm : Form
                 "--progress-bar", "on",
                 "--disable-pip-version-check",
                 "--index-url", indexUrl,
-                "torch==2.10.0",
-                "torchvision==0.25.0",
+                $"torch=={TorchVersion}",
+                $"torchvision=={TorchvisionVersion}",
             },
             Path.GetDirectoryName(python)!
         );
+    }
+
+    private async Task VerifyTorchRuntimeAsync(string python, bool expectCuda)
+    {
+        const string probe =
+            "import torch, torchvision; " +
+            "print('PLANLINE_TORCH=' + torch.__version__); " +
+            "print('PLANLINE_TORCHVISION=' + torchvision.__version__); " +
+            "print('PLANLINE_CUDA=' + str(torch.version.cuda or 'cpu')); " +
+            "print('PLANLINE_CUDA_AVAILABLE=' + str(torch.cuda.is_available()))";
+        string output = await RunProcessAsync(
+            python,
+            new[] { "-c", probe },
+            Path.GetDirectoryName(python)!
+        );
+
+        if (!output.Contains("PLANLINE_TORCH=" + TorchVersion, StringComparison.Ordinal) ||
+            !output.Contains("PLANLINE_TORCHVISION=" + TorchvisionVersion, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                "The application dependency installation replaced the PyTorch runtime selected by Planline Setup. " +
+                $"Expected torch {TorchVersion} and torchvision {TorchvisionVersion}. Output: {output}"
+            );
+        }
+
+        bool cudaAvailable = output.Contains("PLANLINE_CUDA_AVAILABLE=True", StringComparison.Ordinal);
+        bool cuda126 = output.Contains("PLANLINE_CUDA=12.6", StringComparison.Ordinal);
+        if (expectCuda && (!cudaAvailable || !cuda126))
+        {
+            throw new InvalidOperationException(
+                "The final installed PyTorch runtime is not the verified CUDA 12.6 build. " +
+                "The installer will not report GPU acceleration for this environment."
+            );
+        }
+        if (!expectCuda && (cudaAvailable || !output.Contains("PLANLINE_CUDA=cpu", StringComparison.Ordinal)))
+        {
+            throw new InvalidOperationException(
+                "The final installed PyTorch runtime does not match the selected CPU installation mode."
+            );
+        }
     }
 
     private Task SetStatusAsync(string message)
