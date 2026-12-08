@@ -148,7 +148,8 @@ def test_pr_previews_are_artifacts_not_production_pages_content() -> None:
     workflow = (root / ".github" / "workflows" / "desktop-ui-preview.yml").read_text(encoding="utf-8")
     readme = (root / "README.md").read_text(encoding="utf-8")
 
-    assert "pull_request_target:" in workflow
+    assert "pull_request:" in workflow
+    assert "pull_request_target" not in workflow
     assert "types: [opened, reopened, synchronize, labeled, unlabeled, closed]" in workflow
     assert "build-main-site:" in workflow
     assert "deploy-main-site:" in workflow
@@ -160,9 +161,10 @@ def test_pr_previews_are_artifacts_not_production_pages_content() -> None:
     assert "actions/upload-pages-artifact@v5" in workflow
     assert "actions/deploy-pages@v5" in workflow
     assert "PR-controlled HTML and JavaScript are not published to the production GitHub Pages origin." in workflow
+    assert "update-pr-preview-comment:" not in workflow
     assert "github.event.pull_request.head.repo.full_name == github.repository" in workflow
     assert "marlucool.github.io/floorplan-digitizer/pr-preview/" not in workflow
-    assert "downloaded and opened locally" in readme
+    assert "download it from the **Artifacts** section" in readme
     assert "cannot block the main website deployment" in readme
 
 
