@@ -25,6 +25,19 @@ def test_windows_installer_provisions_a_verified_paddleocr_runtime() -> None:
 
 
 
+def test_uninstaller_waits_for_its_process_and_checks_planline_is_closed() -> None:
+    root = Path(__file__).resolve().parents[1]
+    installer = (root / "packaging" / "windows" / "Program.cs").read_text(encoding="utf-8")
+    uninstall_start = installer.index("public static int Uninstall(string installDirectory)")
+    uninstall_end = installer.index("\n    }\n}", uninstall_start)
+    uninstall = installer[uninstall_start:uninstall_end]
+
+    assert "SetupForm.IsPlanlineRunning(installDirectory)" in uninstall
+    assert "Wait-Process -Id {Environment.ProcessId} -ErrorAction Stop" in uninstall
+    assert "Start-Sleep -Seconds 2" not in uninstall
+    assert "Remove-Item -LiteralPath {PsLiteral(installDirectory)} -Recurse -Force -ErrorAction Stop" in uninstall
+
+
 def test_windows_installer_keeps_the_selected_torch_build_after_requirements_install() -> None:
     root = Path(__file__).resolve().parents[1]
     installer = (root / "packaging" / "windows" / "Program.cs").read_text(encoding="utf-8")
