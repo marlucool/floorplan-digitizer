@@ -107,8 +107,6 @@
       const assets = await api(`/api/ocr/training-assets?model_variant=${encodeURIComponent(variant)}`);
       if (requestId !== state.trainingAssetsRequestId || variant !== $("#modelVariant").value) return;
       state.trainingAssets = assets;
-      $("#paddleSourcePath").value = assets.paddleocr_dir || "";
-      $("#pretrainedPath").value = assets.pretrained_model || "";
       $("#prepareTrainingAssetsButton").disabled = state.busy || assets.ready || !state.paddleReady;
       $("#trainingAssetsStatus").textContent = assets.ready
         ? `Official PaddleOCR ${assets.source_version} source and ${variant} checkpoint are ready locally.`
@@ -758,7 +756,6 @@
 
   $("#trainButton").addEventListener("click", async () => {
     const payload = {
-      paddleocr_dir: $("#paddleSourcePath").value.trim(), pretrained_model: $("#pretrainedPath").value.trim(),
       model_variant: $("#modelVariant").value, epochs: Number($("#trainingEpochs").value),
       batch_size: Number($("#trainingBatch").value), use_gpu: $("#useGpu").checked
     };
