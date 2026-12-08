@@ -34,6 +34,9 @@ WEIGHT_BASE_URL = (
 MODEL_VARIANTS = {"mobile", "server"}
 _MIN_ASSET_BYTES = 1024 * 1024
 _MAX_SOURCE_BYTES = 250 * 1024 * 1024
+_MAX_SOURCE_EXTRACTED_BYTES = 300 * 1024 * 1024
+_MAX_SOURCE_ENTRIES = 5000
+_MAX_SOURCE_MEMBER_BYTES = 64 * 1024 * 1024
 _MAX_WEIGHT_BYTES = 1024 * 1024 * 1024
 _PROVISION_LOCK = threading.Lock()
 
@@ -155,10 +158,31 @@ def _extract_paddleocr_source(archive_path: Path, destination: Path) -> None:
     temporary_root = Path(tempfile.mkdtemp(prefix="paddleocr-extract-", dir=destination.parent))
     try:
         with zipfile.ZipFile(archive_path) as archive:
+            # Check central-directory metadata before testzip() reads and
+            # decompresses every entry. Compressed-size limits alone do not
+            # stop a ZIP bomb from exhausting disk or CPU during extraction.
+            members = archive.infolist()
+            if not members or len(members) > _MAX_SOURCE_ENTRIES:
+                raise zipfile.BadZipFile(
+                    f"PaddleOCR source archive must contain at most {_MAX_SOURCE_ENTRIES} entries."
+                )
+            file_members = [member for member in members if not member.is_dir()]
+            expanded_bytes = sum(member.file_size for member in file_members)
+            if any(member.file_size < 0 for member in file_members):
+                raise zipfile.BadZipFile("PaddleOCR source archive contains an invalid entry size.")
+            if expanded_bytes > _MAX_SOURCE_EXTRACTED_BYTES:
+                raise zipfile.BadZipFile(
+                    "PaddleOCR source archive exceeds the permitted expanded size."
+                )
+            if any(member.file_size > _MAX_SOURCE_MEMBER_BYTES for member in file_members):
+                raise zipfile.BadZipFile(
+                    "PaddleOCR source archive contains an oversized file."
+                )
+
             bad_member = archive.testzip()
             if bad_member is not None:
                 raise zipfile.BadZipFile(f"Corrupt source archive member: {bad_member}")
-            names = archive.namelist()
+            names = [member.filename for member in members]
             prefix = next(
                 (
                     PurePosixPath(name).parts[0]

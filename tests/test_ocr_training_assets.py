@@ -100,6 +100,44 @@ def test_ensure_training_assets_downloads_pinned_source_and_variant_weights(
     assert len(downloads) == 2
 
 
+def test_source_extraction_rejects_too_many_archive_entries(tmp_path: Path, monkeypatch) -> None:
+    archive_path = tmp_path / "source.zip"
+    destination = tmp_path / "PaddleOCR"
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        archive.writestr("PaddleOCR/tools/train.py", "print('train')")
+        archive.writestr("PaddleOCR/README.md", "readme")
+
+    monkeypatch.setattr(ocr_training_assets, "_MAX_SOURCE_ENTRIES", 1)
+
+    with pytest.raises(zipfile.BadZipFile, match="at most 1 entries"):
+        ocr_training_assets._extract_paddleocr_source(archive_path, destination)
+
+    assert not destination.exists()
+
+
+def test_source_extraction_rejects_excessive_expanded_size_before_reading_entries(
+    tmp_path: Path, monkeypatch
+) -> None:
+    archive_path = tmp_path / "source.zip"
+    destination = tmp_path / "PaddleOCR"
+    with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("PaddleOCR/tools/train.py", "print('train')")
+        archive.writestr("PaddleOCR/README.md", "x" * 256)
+
+    monkeypatch.setattr(ocr_training_assets, "_MAX_SOURCE_ENTRIES", 10)
+    monkeypatch.setattr(ocr_training_assets, "_MAX_SOURCE_EXTRACTED_BYTES", 128)
+    monkeypatch.setattr(
+        zipfile.ZipFile,
+        "testzip",
+        lambda _self: (_ for _ in ()).throw(AssertionError("testzip ran before size validation")),
+    )
+
+    with pytest.raises(zipfile.BadZipFile, match="expanded size"):
+        ocr_training_assets._extract_paddleocr_source(archive_path, destination)
+
+    assert not destination.exists()
+
+
 def test_checkpoint_download_rejects_checksum_mismatch(tmp_path: Path, monkeypatch) -> None:
     payload = b"x" * ocr_training_assets._MIN_ASSET_BYTES
 
