@@ -229,19 +229,26 @@ def _restore_persisted_jobs() -> None:
                     _restore_job(job_id)
 
 
-def count_jobs() -> int:
-    _restore_persisted_jobs()
-    with _JOB_LOCK:
-        return len(_JOBS)
-
-
-def list_jobs(limit: int = 25, offset: int = 0) -> list[dict[str, Any]]:
+def list_jobs_page(
+    limit: int = 25,
+    offset: int = 0,
+) -> tuple[list[dict[str, Any]], int]:
+    """Restore persisted jobs once and return one page plus the total count."""
     _restore_persisted_jobs()
     with _JOB_LOCK:
         jobs = sorted(_JOBS.values(), key=lambda item: item.get("created_at", ""), reverse=True)
+        total = len(jobs)
         start = max(0, offset)
         end = start + max(1, min(limit, 100))
-        return [_public_job(job) for job in jobs[start:end]]
+        return [_public_job(job) for job in jobs[start:end]], total
+
+
+def count_jobs() -> int:
+    return list_jobs_page(limit=1, offset=0)[1]
+
+
+def list_jobs(limit: int = 25, offset: int = 0) -> list[dict[str, Any]]:
+    return list_jobs_page(limit=limit, offset=offset)[0]
 
 
 def get_job(job_id: str) -> dict[str, Any] | None:
