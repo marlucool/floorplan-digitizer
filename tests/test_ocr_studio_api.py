@@ -115,7 +115,7 @@ def test_ocr_job_list_paginates_and_reports_total(tmp_path: Path, monkeypatch) -
         job_dir = jobs_root / "dataset" / "training_runs" / f"job-{index}"
         job_dir.mkdir(parents=True)
         (job_dir / "job.json").write_text(json.dumps({
-            "job_id": f"job-{index}",
+            "job_id": f"{index + 1:012x}",
             "kind": "training",
             "status": "completed",
             "created_at": f"2026-12-08T00:00:0{index}+00:00",
