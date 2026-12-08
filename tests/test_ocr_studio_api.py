@@ -367,7 +367,9 @@ def test_malformed_split_metadata_does_not_break_dataset_views(
     assert listing.status_code == 200, listing.text
     summary = detail.json()["summary"]
     assert summary["valid"] is False
-    assert summary["split_error"] == "splits.json must contain a JSON object."
+    assert summary["split_error"] == "Saved split metadata is invalid."
+    assert summary["validation_error"] == "Saved split metadata could not be read. Regenerate the dataset splits."
+    assert str(root) not in str(summary)
     assert detail.json()["samples"][0]["split"] is None
     assert listing.json()["datasets"][0]["summary"]["valid"] is False
 

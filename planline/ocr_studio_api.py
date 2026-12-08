@@ -5,6 +5,7 @@ import csv
 import importlib.util
 import io
 import json
+import logging
 import os
 import shutil
 import stat
@@ -63,6 +64,8 @@ def _get_ocr_dataset_root() -> Path:
 OCR_DATASET_ROOT = _get_ocr_dataset_root()
 MAX_CROP_BYTES = 25 * 1024 * 1024
 DATASET_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/ocr", tags=["OCR Studio"])
 
@@ -145,13 +148,16 @@ def _dataset_summary(dataset_dir: Path) -> dict[str, Any]:
             summary["split_group_counts"] = split_data.get("group_counts", {})
             summary["achieved_ratios"] = split_data.get("achieved_ratios", {})
             summary["split_warnings"] = split_data.get("warnings", [])
-        except (OSError, json.JSONDecodeError, ValueError) as exc:
+        except (OSError, json.JSONDecodeError, ValueError):
+            # Keep local paths and parser internals in the server log, not in
+            # dataset API responses consumed by the browser UI.
+            logger.exception("Invalid split metadata in OCR dataset %s", dataset_dir.name)
             summary["split_counts"] = {}
             summary["split_group_counts"] = {}
-            summary["split_error"] = str(exc)
+            summary["split_error"] = "Saved split metadata is invalid."
             summary["valid"] = False
             summary["validation_status"] = "invalid_split_metadata"
-            summary["validation_error"] = str(exc)
+            summary["validation_error"] = "Saved split metadata could not be read. Regenerate the dataset splits."
     else:
         summary["split_counts"] = {}
         summary["split_group_counts"] = {}
