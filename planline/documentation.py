@@ -13,7 +13,9 @@ from urllib.parse import quote, unquote, urlsplit, urlunsplit
 import markdown
 from markdown.extensions.toc import slugify, unique
 
-SUPPORTED_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"}
+# SVG can contain active script when served inline. Keep documentation media
+# raster-only; SVG source files are served as downloads instead.
+SUPPORTED_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 SUPPORTED_CODE_SUFFIXES = {
     ".py", ".js", ".mjs", ".cjs", ".css", ".html", ".htm", ".json", ".jsonl",
     ".yaml", ".yml", ".toml", ".ini", ".cfg", ".txt", ".csv", ".tsv", ".sh",
