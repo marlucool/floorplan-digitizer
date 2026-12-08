@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import importlib.util
+import hmac
 import ipaddress
 import io
 import mimetypes
@@ -17,6 +18,7 @@ import sys
 import tempfile
 import warnings
 from functools import lru_cache
+from http.cookies import CookieError, SimpleCookie
 from pathlib import Path
 from threading import Lock
 from typing import Any, Literal
@@ -174,6 +176,25 @@ class LocalApiRequestGuardMiddleware:
         return None
 
     @staticmethod
+    def _session_rejection(
+        method: str,
+        headers: dict[str, str],
+        token: str | None,
+    ) -> tuple[int, str] | None:
+        """Require the per-launch HttpOnly session cookie for API mutations."""
+        if not token or method.upper() not in {"POST", "PUT", "PATCH", "DELETE"}:
+            return None
+        cookies = SimpleCookie()
+        try:
+            cookies.load(headers.get("cookie", ""))
+        except CookieError:
+            return 403, "The local Planline session is missing or invalid."
+        session_cookie = cookies.get("planline_local_session")
+        if session_cookie is None or not hmac.compare_digest(session_cookie.value, token):
+            return 403, "The local Planline session is missing or invalid."
+        return None
+
+    @staticmethod
     def _body_limit(method: str, path: str) -> int:
         if method not in {"POST", "PUT", "PATCH"}:
             return _DEFAULT_REQUEST_BODY_LIMIT
@@ -197,12 +218,23 @@ class LocalApiRequestGuardMiddleware:
                 return
             raw_headers[name] = raw_value.decode("latin-1")
 
+        method = scope.get("method", "GET").upper()
         rejection = self._request_rejection(scope, raw_headers)
         if rejection is not None:
             await self._reject(send, *rejection)
             return
 
-        body_limit = self._body_limit(scope.get("method", "GET").upper(), scope.get("path", ""))
+        application = scope.get("app")
+        app_state = getattr(application, "state", None)
+        session_token = getattr(app_state, "local_api_token", None)
+        if not isinstance(session_token, str) or not session_token:
+            session_token = None
+        rejection = self._session_rejection(method, raw_headers, session_token)
+        if rejection is not None:
+            await self._reject(send, *rejection)
+            return
+
+        body_limit = self._body_limit(method, scope.get("path", ""))
         content_length = raw_headers.get("content-length")
         if content_length is not None:
             try:
@@ -257,7 +289,21 @@ class LocalApiRequestGuardMiddleware:
                     return {"type": "http.request", "body": chunk, "more_body": more_body}
                 return await receive()
 
-            await self.app(scope, replay_receive, send)
+            response_send = send
+            if session_token and method == "GET" and scope.get("path") in {"/", "/index.html"}:
+                async def set_session_cookie(message: dict[str, Any]) -> None:
+                    if message.get("type") == "http.response.start":
+                        headers = list(message.get("headers", []))
+                        cookie = (
+                            "planline_local_session=" + session_token +
+                            "; Path=/; HttpOnly; SameSite=Strict"
+                        ).encode("ascii")
+                        headers.append((b"set-cookie", cookie))
+                        message = {**message, "headers": headers}
+                    await send(message)
+                response_send = set_session_cookie
+
+            await self.app(scope, replay_receive, response_send)
         finally:
             body_store.close()
 

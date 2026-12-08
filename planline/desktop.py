@@ -1,6 +1,7 @@
 """Launch Planline in a native desktop window backed by its local API."""
 from __future__ import annotations
 
+import secrets
 import socket
 import sys
 import threading
@@ -36,6 +37,11 @@ def main() -> int:
     import uvicorn
 
     from .api import app
+
+    # A random per-process session secret protects mutating API calls from
+    # other local origins/processes. The API middleware issues it only as an
+    # HttpOnly, SameSite=Strict cookie on the initial application document.
+    app.state.local_api_token = secrets.token_urlsafe(32)
 
     port = _available_local_port()
     server = uvicorn.Server(

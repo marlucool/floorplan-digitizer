@@ -419,6 +419,52 @@ def test_local_api_middleware_rejects_duplicate_host_headers() -> None:
     assert sent[0]["status"] == 400
 
 
+def test_local_api_mutations_require_the_per_launch_session_cookie() -> None:
+    middleware = api.LocalApiRequestGuardMiddleware
+    token = "test-session-secret"
+    assert middleware._session_rejection("POST", {}, token) == (
+        403, "The local Planline session is missing or invalid."
+    )
+    assert middleware._session_rejection(
+        "POST", {"cookie": "planline_local_session=wrong"}, token
+    ) == (403, "The local Planline session is missing or invalid.")
+    assert middleware._session_rejection(
+        "POST", {"cookie": f"planline_local_session={token}"}, token
+    ) is None
+    assert middleware._session_rejection("GET", {}, token) is None
+
+
+def test_local_api_issues_session_cookie_on_initial_document_request() -> None:
+    from types import SimpleNamespace
+
+    middleware = api.LocalApiRequestGuardMiddleware
+    sent = []
+    scope = _local_request_scope(method="GET")
+    scope["path"] = "/"
+    scope["app"] = SimpleNamespace(state=SimpleNamespace(local_api_token="test-session-secret"))
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok", "more_body": False})
+
+    async def run():
+        await middleware(downstream)(scope, receive, send)
+
+    asyncio.run(run())
+    response_headers = dict(sent[0]["headers"])
+    cookie = response_headers[b"set-cookie"].decode("ascii")
+    assert cookie.startswith("planline_local_session=test-session-secret;")
+    assert "HttpOnly" in cookie
+    assert "SameSite=Strict" in cookie
+    assert "Path=/" in cookie
+
+
 def test_local_api_accepts_same_origin_browser_requests() -> None:
     client = TestClient(api.app)
     response = client.get(
