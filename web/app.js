@@ -3272,7 +3272,9 @@ function restoreProjectReview(review) {
     // Review exports can be reordered or edited independently of detector
     // output. Bind a saved verification only to its stable detection ID.
     const row = reviewRows.get(entry.detection_id);
-    if (!row) return;
+    if (!row) {
+      throw new Error("Saved review entry " + entry.detection_id + " has no matching rendered dimension row.");
+    }
     const textInput = row.querySelector(".dimension-text-value");
     const styleInput = row.querySelector(".dimension-text-style");
     const verifiedInput = row.querySelector(".dimension-text-verified-input");

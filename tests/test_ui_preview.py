@@ -33,6 +33,11 @@ def test_project_restore_rejects_missing_duplicate_and_unknown_dimension_review_
     assert "expectedIds.length !== savedIds.length" in project_loader
     assert "expectedIds.some((id) => !savedIdSet.has(id))" in project_loader
     assert project_loader.index("validationFailures.length") < project_loader.index("setFile(sourceFile)")
+    restore_start = app_js.index("function restoreProjectReview(review)")
+    restore_end = app_js.index("function isValidReconstructionState", restore_start)
+    restore = app_js[restore_start:restore_end]
+    assert "has no matching rendered dimension row" in restore
+    assert "if (!row) return" not in restore
 
 
 def test_preview_contains_every_workspace_and_uses_one_stylesheet(tmp_path: Path) -> None:
