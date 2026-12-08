@@ -18,6 +18,10 @@ PADDLEOCR_VERSION = "v3.7.0"
 # The v3.7.0 tag resolves to this GitHub-verified signed upstream commit.
 # Use the immutable commit archive rather than a mutable tag URL.
 PADDLEOCR_COMMIT = "b03f46425e8ff4442b268ce449e3eef758146cd4"
+# SHA-256 over every tracked path and its Git blob object ID at this signed
+# commit. Recompute after extraction so first-download source authenticity is
+# checked against a fixed upstream manifest, not a digest learned from cache.
+EXPECTED_SOURCE_TREE_MANIFEST_SHA256 = "210a3cce90fdf2aa6981f99e18ac5543d4d6813ddfcf734d9e7d45771b3fc02b"
 SOURCE_URL = f"https://github.com/PaddlePaddle/PaddleOCR/archive/{PADDLEOCR_COMMIT}.zip"
 
 # SHA-256 pins for the exact official .pdparams URLs below. These are
@@ -242,21 +246,46 @@ def _cached_source_manifest_value(paths: dict[str, Path], key: str) -> str | Non
 
 
 def _source_tree_sha256(source_dir: Path) -> str | None:
-    """Fingerprint every extracted source file and its relative path."""
+    """Verify every extracted file against the pinned upstream Git blob manifest."""
     if not source_dir.is_dir():
         return None
-    digest = hashlib.sha256()
-    for path in sorted(source_dir.rglob("*"), key=lambda item: item.relative_to(source_dir).as_posix()):
+
+    # Python bytecode caches are generated runtime artifacts, not upstream
+    # source. Remove them before enforcing the exact tracked-file inventory.
+    for path in sorted(source_dir.rglob("__pycache__"), key=lambda item: len(item.parts), reverse=True):
+        if path.is_symlink():
+            raise ValueError(f"PaddleOCR source cache contains a symbolic link: {path.name}")
+        if path.is_dir():
+            shutil.rmtree(path)
+    for path in source_dir.rglob("*.pyc"):
+        if path.is_symlink():
+            raise ValueError(f"PaddleOCR source cache contains a symbolic link: {path.name}")
+        path.unlink(missing_ok=True)
+
+    entries: list[tuple[str, str]] = []
+    for path in source_dir.rglob("*"):
         if path.is_symlink():
             raise ValueError(f"PaddleOCR source cache contains a symbolic link: {path.name}")
         if not path.is_file():
             continue
-        relative = path.relative_to(source_dir).as_posix().encode("utf-8")
-        digest.update(len(relative).to_bytes(4, "big"))
-        digest.update(relative)
-        digest.update(bytes.fromhex(_sha256_file(path)))
-    return digest.hexdigest()
+        relative = path.relative_to(source_dir).as_posix()
+        size = path.stat().st_size
+        blob_digest = hashlib.sha1()
+        blob_digest.update(f"blob {size}\\0".encode("ascii"))
+        with path.open("rb") as handle:
+            for block in iter(lambda: handle.read(1024 * 1024), b""):
+                blob_digest.update(block)
+        entries.append((relative, blob_digest.hexdigest()))
 
+    # This exact order and representation is used to derive the constant from
+    # the recursively enumerated tree of the pinned, verified upstream commit.
+    digest = hashlib.sha256()
+    for relative, blob_sha in sorted(entries, key=lambda item: item[0]):
+        digest.update(relative.encode("utf-8"))
+        digest.update(b"\\0")
+        digest.update(blob_sha.encode("ascii"))
+        digest.update(b"\\n")
+    return digest.hexdigest()
 
 def _prepare_pinned_source(paths: dict[str, Path]) -> tuple[str, str]:
     """Verify the cached source archive and extracted tree before training."""
@@ -277,8 +306,8 @@ def _prepare_pinned_source(paths: dict[str, Path]) -> tuple[str, str]:
         )
 
     source_tree_sha256 = _source_tree_sha256(paths["source_dir"])
-    if expected_tree_digest and source_tree_sha256 and hmac.compare_digest(
-        source_tree_sha256, expected_tree_digest
+    if source_tree_sha256 and hmac.compare_digest(
+        source_tree_sha256, EXPECTED_SOURCE_TREE_MANIFEST_SHA256
     ):
         return source_archive_sha256, source_tree_sha256
 
@@ -292,8 +321,13 @@ def _prepare_pinned_source(paths: dict[str, Path]) -> tuple[str, str]:
         _extract_paddleocr_source(archive_path, paths["source_dir"])
 
     source_tree_sha256 = _source_tree_sha256(paths["source_dir"])
-    if source_tree_sha256 is None:
-        raise OSError("PaddleOCR source tree could not be fingerprinted after extraction.")
+    if source_tree_sha256 is None or not hmac.compare_digest(
+        source_tree_sha256, EXPECTED_SOURCE_TREE_MANIFEST_SHA256
+    ):
+        shutil.rmtree(paths["source_dir"], ignore_errors=True)
+        raise OSError(
+            "Downloaded PaddleOCR source does not match the pinned upstream commit content manifest."
+        )
     return source_archive_sha256, source_tree_sha256
 
 

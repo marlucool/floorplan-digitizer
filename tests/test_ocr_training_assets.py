@@ -43,6 +43,20 @@ def test_ensure_training_assets_downloads_pinned_source_and_variant_weights(
         "EXPECTED_WEIGHT_SHA256",
         {"mobile": expected_mobile, "server": expected_server},
     )
+    fixture_source = tmp_path / "expected-paddleocr-tree"
+    (fixture_source / "tools").mkdir(parents=True)
+    (fixture_source / "tools" / "train.py").write_text("print('train')", encoding="utf-8")
+    config = fixture_source / "configs" / "rec" / "PP-OCRv5"
+    config.mkdir(parents=True)
+    (config / "PP-OCRv5_server_rec.yml").write_text(
+        "Global:\\n  use_gpu: true\\n", encoding="utf-8"
+    )
+    (fixture_source / "README.md").write_bytes(b"x" * ocr_training_assets._MIN_ASSET_BYTES)
+    monkeypatch.setattr(
+        ocr_training_assets,
+        "EXPECTED_SOURCE_TREE_MANIFEST_SHA256",
+        ocr_training_assets._source_tree_sha256(fixture_source),
+    )
 
     def fake_download(
         url: str,
@@ -151,6 +165,21 @@ def test_source_extraction_rejects_excessive_expanded_size_before_reading_entrie
         ocr_training_assets._extract_paddleocr_source(archive_path, destination)
 
     assert not destination.exists()
+
+
+def test_source_tree_manifest_matches_git_blob_inventory_and_detects_untracked_files(tmp_path: Path) -> None:
+    source = tmp_path / "PaddleOCR"
+    (source / "tools").mkdir(parents=True)
+    (source / "tools" / "train.py").write_text("print('trusted')", encoding="utf-8")
+    expected = ocr_training_assets._source_tree_sha256(source)
+    assert expected is not None
+
+    (source / "tools" / "train.py").write_text("print('tampered')", encoding="utf-8")
+    assert ocr_training_assets._source_tree_sha256(source) != expected
+
+    (source / "tools" / "train.py").write_text("print('trusted')", encoding="utf-8")
+    (source / "untracked.py").write_text("print('extra')", encoding="utf-8")
+    assert ocr_training_assets._source_tree_sha256(source) != expected
 
 
 def test_checkpoint_download_rejects_checksum_mismatch(tmp_path: Path, monkeypatch) -> None:
