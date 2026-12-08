@@ -533,7 +533,8 @@ def test_rejects_large_upload(monkeypatch) -> None:
     assert response.status_code == 413
 
 
-def test_health_does_not_load_models() -> None:
+def test_health_does_not_load_models(monkeypatch) -> None:
+    monkeypatch.setattr(api.importlib.util, "find_spec", lambda _name: None)
     response = TestClient(api.app).get("/api/health")
     assert response.status_code == 200, response.text
     payload = response.json()
