@@ -1156,7 +1156,13 @@ def delete_crop_sample(dataset_dir: Path, crop_id: str) -> dict[str, Any]:
 
 
 def export_paddle_rec_dataset(dataset_dir: Path, output_dir: Path) -> dict[str, Any]:
-    """Export train/validation crops in PaddleOCR's tab-separated recognition format."""
+    """Export one consistent train/validation snapshot in PaddleOCR's TSV format."""
+    with _dataset_mutation_lock(dataset_dir):
+        return _export_paddle_rec_dataset_locked(dataset_dir, output_dir)
+
+
+def _export_paddle_rec_dataset_locked(dataset_dir: Path, output_dir: Path) -> dict[str, Any]:
+    """Copy a validated split snapshot while the caller holds the dataset lock."""
     validate_dataset(dataset_dir)
     split_path = dataset_dir / SPLITS_NAME
     if not split_path.is_file():

@@ -26,6 +26,7 @@ from .dataset import (
     MANIFEST_NAME,
     SPLITS_NAME,
     _connected_group_ids,
+    _dataset_mutation_lock,
     _read_manifest,
     add_crop_sample,
     create_grouped_splits,
@@ -560,31 +561,30 @@ def list_ocr_dataset_samples(
 
 @router.get("/datasets/{dataset_id}/export")
 def export_ocr_dataset(dataset_id: str) -> FileResponse:
-    """Download verified labels, crop images and split metadata without model checkpoints."""
+    """Download one consistent snapshot of labels, crops and split metadata."""
     dataset_dir = _dataset_dir(dataset_id)
-    try:
-        validate_dataset(dataset_dir)
-        entries = _read_manifest(dataset_dir)
-    except (OSError, ValueError) as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
     descriptor, archive_name = tempfile.mkstemp(prefix=f"planline-{dataset_id}-", suffix=".zip")
     os.close(descriptor)
     archive_path = Path(archive_name)
     try:
-        with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            archive.write(dataset_dir / MANIFEST_NAME, arcname=MANIFEST_NAME)
-            split_path = dataset_dir / SPLITS_NAME
-            if split_path.is_file():
-                archive.write(split_path, arcname=SPLITS_NAME)
-            for entry in entries:
-                relative = entry.get("image_path")
-                if not isinstance(relative, str):
-                    raise ValueError("Dataset contains an invalid crop image path.")
-                image_path = (dataset_dir / relative).resolve()
-                if not image_path.is_relative_to(dataset_dir.resolve()) or not image_path.is_file():
-                    raise ValueError("Dataset contains a missing or unsafe crop image path.")
-                archive.write(image_path, arcname=relative)
+        # Hold the same per-dataset lock used by every manifest/split mutation
+        # until the ZIP is complete, so its labels and image bytes are one snapshot.
+        with _dataset_mutation_lock(dataset_dir):
+            validate_dataset(dataset_dir)
+            entries = _read_manifest(dataset_dir)
+            with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.write(dataset_dir / MANIFEST_NAME, arcname=MANIFEST_NAME)
+                split_path = dataset_dir / SPLITS_NAME
+                if split_path.is_file():
+                    archive.write(split_path, arcname=SPLITS_NAME)
+                for entry in entries:
+                    relative = entry.get("image_path")
+                    if not isinstance(relative, str):
+                        raise ValueError("Dataset contains an invalid crop image path.")
+                    image_path = (dataset_dir / relative).resolve()
+                    if not image_path.is_relative_to(dataset_dir.resolve()) or not image_path.is_file():
+                        raise ValueError("Dataset contains a missing or unsafe crop image path.")
+                    archive.write(image_path, arcname=relative)
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         archive_path.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -702,19 +702,35 @@ async def import_ocr_dataset_archive(
                         raise ValueError("Native Planline archive is missing a referenced crop image.")
                     import_entries.append((entry, source_image.read_bytes()))
 
-                target_was_empty = not _read_manifest(dataset_dir)
-                result = _write_entries(dataset_dir, import_entries)
-                archived_splits = extract_root / SPLITS_NAME
-                if target_was_empty and archived_splits.is_file() and result["added"] == len(entries):
-                    temporary_splits = dataset_dir / (SPLITS_NAME + ".tmp")
-                    temporary_splits.write_bytes(archived_splits.read_bytes())
-                    os.replace(temporary_splits, dataset_dir / SPLITS_NAME)
-                    validate_dataset(dataset_dir)
-                result.update({
-                    "skipped_unverified": 0,
-                    "skipped_style": 0,
-                    "skipped_blank": 0,
-                })
+                # Import the manifest, images and optional split plan as one
+                # transaction. Sample edits/deletes cannot interleave between
+                # the manifest write and the split metadata restore.
+                with _dataset_mutation_lock(dataset_dir):
+                    target_was_empty = not _read_manifest(dataset_dir)
+                    result = _write_entries(dataset_dir, import_entries)
+                    archived_splits = extract_root / SPLITS_NAME
+                    if target_was_empty and archived_splits.is_file() and result["added"] == len(entries):
+                        temporary_splits_path: Path | None = None
+                        try:
+                            with tempfile.NamedTemporaryFile(
+                                mode="wb",
+                                prefix=".splits-",
+                                suffix=".tmp",
+                                dir=dataset_dir,
+                                delete=False,
+                            ) as temporary_splits:
+                                temporary_splits_path = Path(temporary_splits.name)
+                                temporary_splits.write(archived_splits.read_bytes())
+                            os.replace(temporary_splits_path, dataset_dir / SPLITS_NAME)
+                        finally:
+                            if temporary_splits_path is not None:
+                                temporary_splits_path.unlink(missing_ok=True)
+                        validate_dataset(dataset_dir)
+                    result.update({
+                        "skipped_unverified": 0,
+                        "skipped_style": 0,
+                        "skipped_blank": 0,
+                    })
             else:
                 csv_member_name = PurePosixPath(csv_members[0].filename).as_posix()
                 csv_path = extracted[csv_member_name]
