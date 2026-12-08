@@ -42,7 +42,7 @@ Training orchestration and asset provisioning are implemented, but a successful 
 
 The GitHub Actions workflow at .github/workflows/windows-installer.yml builds the installer for win-x64 whenever this branch is updated, on pull requests targeting main, and on manual workflow dispatch. It uploads a Planline-Setup-windows-x64 artifact.
 
-Pushing a version tag such as planline-v0.1.0 runs the same build and attaches Planline-Setup.exe to a GitHub Release. No release is created by ordinary branch pushes.
+Pushing a version tag matching the canonical `VERSION` file (for example, `planline-v0.1.2`) runs the same build and attaches Planline-Setup.exe to a GitHub Release. The tag must exactly match `planline-v<VERSION>`; ordinary branch pushes never publish a release.
 
 Build prerequisites for maintainers: Windows runner, .NET 10 SDK and the tracked project source. The workflow creates a ZIP source snapshot and embeds it into a self-contained .NET installer; end users do not need .NET installed.
 
