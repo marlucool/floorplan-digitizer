@@ -42,7 +42,7 @@
   async function restoreActiveJob() {
     if (window.PLANLINE_PREVIEW === true) return;
     try {
-      const payload = await api("/api/ocr/jobs");
+      const payload = await api("/api/ocr/jobs?limit=100&offset=0");
       const jobs = Array.isArray(payload.jobs) ? payload.jobs : [];
       const active = jobs.find((job) => ["queued", "running"].includes(job.status));
       if (active) {
