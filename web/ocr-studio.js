@@ -98,7 +98,8 @@
       (summary.validation_error ? ` · ${summary.validation_error}` : "");
     else if (summary.validation_status === "not_checked") readiness.textContent =
       `${summary.samples} crops · full audit runs before training or export`;
-    else if (summary.independent_groups < 3) readiness.textContent = `${summary.samples} crops · need 3 independent groups`;
+    else if (summary.independent_groups < 3) readiness.textContent =
+      `${summary.samples} crops · stored metadata shows fewer than 3 groups`;
     else if (!splitReady) readiness.textContent = `${summary.samples} crops · build splits before training`;
     else readiness.textContent = `${summary.samples} crops · split plan ready`;
   }
@@ -221,7 +222,8 @@
       const splits = summary.split_counts || {};
       $("#datasetHint").textContent = `Train ${splits.train || 0} · validation ${splits.validation || 0} · held-out test ${splits.test || 0}. Editing labels invalidates these splits.`;
     } else {
-      $("#datasetHint").textContent = `${summary.independent_groups || 0} independent source/writer groups. Need at least three to make leak-resistant train, validation and test splits.`;
+      $("#datasetHint").textContent =
+        `${summary.independent_groups || 0} known groups from stored source/writer/image fingerprints. Full split generation checks legacy crop images before assigning train, validation and test.`;
     }
     $("#datasetState").textContent = summary.valid === false
       ? "CHECK DATA"
