@@ -225,10 +225,11 @@ def _local_request_scope(
     host: str = "localhost",
     client: str = "127.0.0.1",
     scheme: str = "http",
+    method: str = "GET",
 ) -> dict:
     return {
         "type": "http",
-        "method": "GET",
+        "method": method,
         "scheme": scheme,
         "path": "/api/health",
         "headers": [],
@@ -267,6 +268,15 @@ def test_local_api_rejects_cross_origin_and_cross_site_requests() -> None:
         scope,
         {"host": "localhost", "sec-fetch-site": "cross-site"},
     )[0] == 403
+
+
+def test_local_api_rejects_state_changing_requests_without_origin() -> None:
+    rejection = api.LocalApiRequestGuardMiddleware._request_rejection(
+        _local_request_scope(method="POST"),
+        {"host": "localhost"},
+    )
+    assert rejection is not None
+    assert rejection[0] == 403
 
 
 def test_local_api_accepts_same_origin_requests_from_loopback_peer() -> None:

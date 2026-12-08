@@ -164,6 +164,10 @@ class LocalApiRequestGuardMiddleware:
             ):
                 return 403, "Cross-origin requests are not allowed by the local Planline API."
 
+        method = str(scope.get("method", "GET")).upper()
+        if method in {"POST", "PUT", "PATCH", "DELETE"} and not origin and not test_client:
+            return 403, "State-changing requests must include a same-origin Origin header."
+
         fetch_site = headers.get("sec-fetch-site", "").casefold()
         if fetch_site and fetch_site not in {"same-origin", "none"}:
             return 403, "Cross-site browser requests are not allowed by the local Planline API."
