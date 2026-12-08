@@ -92,7 +92,8 @@ def test_ensure_training_assets_downloads_pinned_source_and_variant_weights(
     assert (tmp_path / "asset_manifest.json").is_file()
     manifest = __import__("json").loads((tmp_path / "asset_manifest.json").read_text(encoding="utf-8"))
     assert manifest["source_commit"] == ocr_training_assets.PADDLEOCR_COMMIT
-    assert manifest["source_tree_sha256"] == ocr_training_assets._source_tree_sha256(source)
+    source_dir = ocr_training_assets._paths(tmp_path, "server")["source_dir"]
+    assert manifest["source_tree_sha256"] == ocr_training_assets._source_tree_sha256(source_dir)
     assert manifest["weights_expected_sha256"] == expected_server
 
     # The cache archive is checked against the prior manifest and the extracted
