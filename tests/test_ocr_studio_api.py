@@ -67,6 +67,68 @@ def test_local_ocr_studio_dataset_and_annotation_routes(tmp_path: Path, monkeypa
     assert deleted.json()["dataset"]["summary"]["samples"] == 2
 
 
+def test_dataset_samples_endpoint_returns_limited_pages_and_summary_skips_full_image_validation(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", tmp_path / "ocr")
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+    dataset_id = client.post("/api/ocr/datasets", json={"name": "paged crops"}).json()["dataset_id"]
+
+    for index in range(3):
+        response = client.post(
+            f"/api/ocr/datasets/{dataset_id}/samples",
+            files={"file": ("crop.png", _png((20 + index * 40, 30 + index * 30, 40 + index * 20)), "image/png")},
+            data={"text": f"{index + 1000}", "source_id": f"plan-{index}", "text_style": "handwritten", "verified": "true"},
+        )
+        assert response.status_code == 201, response.text
+
+    first = client.get(f"/api/ocr/datasets/{dataset_id}?limit=2&offset=0")
+    assert first.status_code == 200
+    assert len(first.json()["samples"]) == 2
+    assert first.json()["sample_pagination"] == {
+        "limit": 2, "offset": 0, "total": 3, "has_more": True
+    }
+    assert first.json()["summary"]["valid"] is None
+    assert first.json()["summary"]["validation_status"] == "not_checked"
+
+    second = client.get(f"/api/ocr/datasets/{dataset_id}/samples?limit=2&offset=2")
+    assert second.status_code == 200
+    assert len(second.json()["samples"]) == 1
+    assert second.json()["pagination"]["has_more"] is False
+
+    quality = client.get(f"/api/ocr/datasets/{dataset_id}/quality")
+    assert quality.status_code == 200
+    assert quality.json()["valid"] is True
+
+
+def test_ocr_job_list_paginates_and_reports_total(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", tmp_path / "ocr")
+    monkeypatch.setattr(ocr_studio_api, "_job_roots", lambda: [tmp_path / "jobs"])
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+    jobs_root = tmp_path / "jobs"
+    for index in range(3):
+        job_dir = jobs_root / "dataset" / "training_runs" / f"job-{index}"
+        job_dir.mkdir(parents=True)
+        (job_dir / "job.json").write_text(json.dumps({
+            "job_id": f"job-{index}",
+            "kind": "training",
+            "status": "completed",
+            "created_at": f"2026-12-08T00:00:0{index}+00:00",
+            "output_dir": str(job_dir),
+            "logs": "",
+            "current_step": "finished",
+        }), encoding="utf-8")
+    response = client.get("/api/ocr/jobs?limit=2&offset=1")
+    assert response.status_code == 200
+    payload = response.json()
+    assert len(payload["jobs"]) == 2
+    assert payload["pagination"] == {"limit": 2, "offset": 1, "total": 3, "has_more": False}
+
+
 def test_dataset_archive_import_and_export_round_trip(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", tmp_path / "ocr")
     app = FastAPI()
