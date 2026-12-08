@@ -747,6 +747,21 @@ def _validate_dataset_unlocked(dataset_dir: Path, *, validate_splits: bool = Tru
         if set(assignments) != current_ids:
             raise ValueError("splits.json is stale; regenerate splits after changing the manifest.")
         allowed_splits = {"train", "validation", "test"}
+        warnings_out = split_data.get("warnings")
+        if warnings_out is not None and (
+            not isinstance(warnings_out, list)
+            or any(not isinstance(warning, str) for warning in warnings_out)
+        ):
+            raise ValueError("splits.json warnings must be a list of strings.")
+        if any(
+            not isinstance(split, str) or split not in allowed_splits
+            for split in assignments.values()
+        ):
+            raise ValueError("splits.json contains an unsupported split name.")
+        if set(assignments.values()) != allowed_splits:
+            raise ValueError(
+                "splits.json must assign at least one sample to train, validation and test."
+            )
         achieved_ratios = split_data.get("achieved_ratios")
         if achieved_ratios is not None:
             if not isinstance(achieved_ratios, dict) or set(achieved_ratios) != allowed_splits:
@@ -764,21 +779,6 @@ def _validate_dataset_unlocked(dataset_dir: Path, *, validate_splits: bool = Tru
                     or abs(float(actual_ratio) - expected_ratio) > 0.00001
                 ):
                     raise ValueError("splits.json achieved_ratios do not match its sample assignments.")
-        warnings_out = split_data.get("warnings")
-        if warnings_out is not None and (
-            not isinstance(warnings_out, list)
-            or any(not isinstance(warning, str) for warning in warnings_out)
-        ):
-            raise ValueError("splits.json warnings must be a list of strings.")
-        if any(
-            not isinstance(split, str) or split not in allowed_splits
-            for split in assignments.values()
-        ):
-            raise ValueError("splits.json contains an unsupported split name.")
-        if set(assignments.values()) != allowed_splits:
-            raise ValueError(
-                "splits.json must assign at least one sample to train, validation and test."
-            )
         for component in _connected_group_ids(entries, dataset_dir=dataset_dir):
             component_splits = {assignments[crop_id] for crop_id in component}
             if len(component_splits) != 1:
