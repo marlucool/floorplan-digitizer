@@ -43,7 +43,7 @@ The application does not intentionally save an uploaded drawing as a project fil
 
 ## Desktop OCR Studio
 
-The installed Windows app opens OCR Studio in its native desktop window. Normal users should use the single interactive Planline-Setup.exe installer linked from the root README; the source-launch commands below are for contributors only.
+The installed Windows app opens the workspace dashboard in its native desktop window. Open OCR Studio from the global navigation or go to `/ocr`. Normal users should use the single interactive Planline-Setup.exe installer linked from the root README; the source-launch commands below are for contributors only.
 
 ### Launch from a source checkout (development only)
 
@@ -89,6 +89,8 @@ A small number of crops validates the workflow, not model quality. No claim of u
 The Drawing workspace can export user-authored wall segments, room outlines, reviewer-added opening markers, reviewed dimension annotations and the explicitly generated dimension-driven wall-edge draft as SVG or DXF. DXF is a 2D AutoCAD R2000-compatible ASCII file with separate `WALLS`, `ROOMS`, `DETECTED_WALL_DRAFT`, `DOORS`, `WINDOWS`, `OPENINGS` and `DIMENSIONS` layers as applicable. The `DIMENSIONS` layer contains a line for each confirmed measured span and editable text copied from its reviewed transcription; these are not associative CAD dimension objects. Dimension annotations are exported only when a metric scale is available. When a manual two-point scale or a scale derived from confirmed dimension/span associations is present, coordinates are converted to millimetres and `$INSUNITS` is set accordingly; without calibration, the DXF is unitless and retains source-pixel distances. Image Y coordinates are flipped into CAD Cartesian coordinates. Detector boxes, OCR suggestions and unconfirmed associations are never promoted to CAD entities. Draft and reviewer-added marker geometry is not a verified CAD reconstruction. **DWG:** if ODA File Converter is installed, the Export DWG button converts the same reviewed DXF payload to AutoCAD R2018; the converter is optional and is not bundled by Planline. Download it from the [Open Design Alliance](https://www.opendesign.com/guestfiles/oda_file_converter).
 
 ## API
+
+The endpoints below are a quick reference to the routes most commonly used by the UI. For the complete core and OCR Studio route inventory, including geometry, update, dataset and job endpoints, see the [architecture API reference](../docs/ARCHITECTURE.md#http-api-surface).
 
 - `GET /api/health` — lightweight service/model readiness status; does not load the detector.
 - `POST /api/analyze` — candidate-region detection for one uploaded file. Optional multipart field `confidence_threshold` defaults to `0.25` and must be in `(0, 1]`; the UI exposes a narrower `0.05–0.80` range.
@@ -154,8 +156,10 @@ Values use decimal arithmetic. The endpoint does not parse OCR text, convert uni
 | PP-OCRv5 fine-tuning and benchmark orchestration | Implemented; requires local PaddlePaddle/PaddleOCR dependencies and checkpoint |
 | Automatic OCR of all drawing text across the entire sheet | Not implemented; OCR runs on YOLO dimension-value crops only, up to 30 per analysis |
 | Dimension-value → dimension-line → wall-span association | Geometric candidates ranked and global best match preselected; axis-aligned box heuristic, reviewer confirmation required |
-| Dimension-chain constraint solving | Not implemented |
-| Scale from a written dimension | Candidate scale derived from a verified text and reviewer-confirmed wall-span association; multi-dimension reconciliation is not implemented |
+| Dimension-chain arithmetic validation | Implemented; checks verified segment values against an overall value and can propose the remainder for exactly one missing segment. A proposed value remains unverified until confirmed |
+| Endpoint-based X/Y constraint network | Implemented; reviewers can import doubly confirmed drawing dimensions or enter named points and spans, inspect relative coordinates, disconnected components and conflicts, and review missing-span proposals. A fully verified, consistent solution can be manually applied to the referenced detected wall drafts; eligible parallel wall faces move together, unreferenced regions stay unchanged, and affected geometry/junction/opening candidates must be reviewed again. This does not automatically propagate constraints into complete wall geometry |
+| Automatic propagation of solved constraints into complete wall geometry | Not implemented |
+| Scale for dimension-driven wall drafts | Implemented; derives separate X/Y scales from multiple confirmed measurements and blocks inconsistent same-axis values. General scan-distortion correction and full measured-geometry reconciliation remain unimplemented |
 | Measured 2D reconstruction | Not implemented |
 | Verified DXF export | Not implemented; intentionally unavailable |
 
@@ -164,7 +168,7 @@ A detection score is the model's confidence for a class prediction. It is not OC
 ## Known limitations and risks
 
 - The bundled detector was trained on a small set of simplified drawings. Old scans, faded marks, skew, annotations and different drafting conventions may produce false positives and missed detections.
-- PDF support analyses only page one. Password-protected PDFs are rejected.
+- PDF analysis is page-by-page: select a 1-based page in the multi-page PDF control and analyse that page. Whole-document/batch analysis is not implemented. Password-protected PDFs are rejected.
 - The model is lazy-loaded on the first analysis request; the health endpoint only checks whether the weight file exists.
 - Browser overlay alignment is based on the reduced preview and source-image coordinate dimensions. It is a visual review aid, not an annotation-authoring or measurement surface.
 - The current detector endpoint is synchronous. Large or concurrent jobs may need a background-job design and explicit resource limits before multi-user deployment.
@@ -197,8 +201,7 @@ Set `PLANLINE_SMOKE_DEVICE=cpu` to force CPU inference, or use the Ultralytics d
 
 An optional offline runner applies PaddleOCR's recognition-only module to the dimension crops already identified by YOLO. The default is `PP-OCRv5_mobile_rec`, matching the mobile fine-tuning configuration in OCR Studio; use `--model PP-OCRv5_server_rec` to compare the server variant.
 
-1. Install a compatible PaddlePaddle CPU or GPU package using the [official installation guide](https://www.paddleocr.ai/latest/en/version3.x/installation.html).
-2. Install the optional OCR package:
+For an installed Windows build, the Planline installer has already installed PaddlePaddle and the pinned PaddleOCR package. For a source/development environment, install a compatible PaddlePaddle CPU or GPU package using the [official installation guide](https://www.paddleocr.ai/latest/en/version3.x/installation.html), then install the optional OCR package:
 
 ```bash
 python -m pip install -r requirements-ocr-paddle.txt
@@ -215,7 +218,7 @@ python -m planline.ocr_paddle \\
 
 Use `--device gpu:0` only when a compatible PaddlePaddle GPU build is installed; the default is CPU. The first run may download model weights. This runner currently accepts raster images, not PDFs. It checks the source pixel dimensions against the review export and uses its saved crop bounds. It emits raw, unverified text and confidence only; it does not correct values, parse units or infer geometry.
 
-The default Planline install does not include PaddleOCR or PaddlePaddle. The optional runner is tested with a fake recognizer in CI; actual PaddlePaddle installation and inference remain environment-specific.
+The core source dependency set (`requirements-web.txt`) does not include PaddlePaddle or PaddleOCR. The Windows installer provisions PaddlePaddle 3.3.0 and the pinned PaddleOCR 3.7.0 package in its private Python environment. The optional runner is tested with a fake recognizer in CI; real inference still depends on a compatible local runtime and hardware.
 
 To run the same recogniser against your curated local crop dataset (after creating and validating its split file):
 

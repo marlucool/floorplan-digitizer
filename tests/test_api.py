@@ -539,3 +539,23 @@ def test_dimension_interpreter_api_accepts_declared_drawing_unit() -> None:
         json={"text": "4200", "default_unit": "yd"},
     )
     assert invalid.status_code == 422
+
+def test_all_api_routes_are_documented_in_architecture() -> None:
+    """Keep the architecture API inventory aligned with the mounted FastAPI routes."""
+    documentation = (api.ROOT_DIR / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
+    missing: list[str] = []
+    documented_methods = {"get", "post", "put", "patch", "delete"}
+
+    # Resolve the complete mounted route table through OpenAPI. FastAPI's
+    # newer included-router representation does not expose .path/.methods
+    # directly on every route object, which can silently omit OCR endpoints.
+    for path, path_item in api.app.openapi()["paths"].items():
+        if not path.startswith("/api/"):
+            continue
+        for method in sorted(set(path_item) & documented_methods):
+            entry = f"`{method.upper()} {path}`"
+            if entry not in documentation:
+                missing.append(entry)
+
+    assert not missing, "Undocumented API routes: " + ", ".join(missing)
+
