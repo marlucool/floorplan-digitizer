@@ -3,6 +3,24 @@ from __future__ import annotations
 from pathlib import Path
 
 
+def test_development_opencv_matches_the_desktop_runtime() -> None:
+    root = Path(__file__).resolve().parents[1]
+    runtime = (root / "requirements.txt").read_text(encoding="utf-8")
+    development = (root / "requirements-dev.txt").read_text(encoding="utf-8")
+
+    runtime_pin = next(
+        line.strip().split("==", 1)[1]
+        for line in runtime.splitlines()
+        if line.strip().startswith("opencv-python==")
+    )
+    development_pin = next(
+        line.strip().split("==", 1)[1]
+        for line in development.splitlines()
+        if line.strip().startswith("opencv-python-headless==")
+    )
+    assert development_pin == runtime_pin
+
+
 def test_windows_installer_provisions_a_verified_paddleocr_runtime() -> None:
     root = Path(__file__).resolve().parents[1]
     installer = (root / "packaging" / "windows" / "Program.cs").read_text(encoding="utf-8")
