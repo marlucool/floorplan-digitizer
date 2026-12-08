@@ -125,6 +125,35 @@ def test_partial_wall_boxes_from_overlapping_tiles_are_merged_across_the_seam():
     assert "_tile_window" not in rows[0]
 
 
+def test_relaxed_wall_overlap_does_not_merge_boxes_away_from_tile_edges():
+    windows = [(0, 0, 1280, 1200), (1024, 0, 2200, 1200)]
+    detections = [
+        {
+            "id": "left-wall",
+            "class_name": "wall",
+            "confidence": 0.9,
+            "bbox": {"x1": 1100, "y1": 300, "x2": 1200, "y2": 340, "width": 100, "height": 40},
+            "centre": {"x": 1150, "y": 320},
+            "_tile_window": windows[0],
+        },
+        {
+            "id": "right-wall",
+            "class_name": "wall",
+            "confidence": 0.8,
+            "bbox": {"x1": 1137, "y1": 300, "x2": 1237, "y2": 340, "width": 100, "height": 40},
+            "centre": {"x": 1187, "y": 320},
+            "_tile_window": windows[1],
+        },
+    ]
+
+    merged = detection.merge_tile_detections(detections)
+
+    # Their 46% IoU is below ordinary duplicate suppression, and neither
+    # prediction is clipped at the opposing edges of its own tile.
+    assert len(merged) == 2
+    assert [item["id"] for item in merged] == ["det-001", "det-002"]
+
+
 def test_overlap_suppression_does_not_merge_different_classes():
     detections = [
         {

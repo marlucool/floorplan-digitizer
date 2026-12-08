@@ -99,6 +99,65 @@ def _tile_windows_overlap(first: Any, second: Any) -> bool:
     return overlap_width > 0 and overlap_height > 0
 
 
+def _near_tile_edge(coordinate: float, edge: float, window: tuple[float, ...]) -> bool:
+    width = abs(float(window[2]) - float(window[0]))
+    height = abs(float(window[3]) - float(window[1]))
+    return abs(float(coordinate) - float(edge)) <= max(12.0, min(width, height) * 0.02)
+
+
+def _overlap_fraction(first_start: float, first_end: float, second_start: float, second_end: float) -> float:
+    overlap = max(0.0, min(first_end, second_end) - max(first_start, second_start))
+    smaller = min(max(0.0, first_end - first_start), max(0.0, second_end - second_start))
+    return overlap / smaller if smaller > 0 else 0.0
+
+
+def _wall_boxes_are_seam_fragments(first: dict[str, Any], second: dict[str, Any]) -> bool:
+    """Merge relaxed wall overlaps only when both boxes are clipped at opposing tile edges."""
+    first_window = first.get("_tile_window")
+    second_window = second.get("_tile_window")
+    if not _tile_windows_overlap(first_window, second_window):
+        return False
+
+    a = first["bbox"]
+    b = second["bbox"]
+    ax1, ay1, ax2, ay2 = (float(a[key]) for key in ("x1", "y1", "x2", "y2"))
+    bx1, by1, bx2, by2 = (float(b[key]) for key in ("x1", "y1", "x2", "y2"))
+    aw = tuple(float(value) for value in first_window)
+    bw = tuple(float(value) for value in second_window)
+
+    # Horizontal seam: the box from the left tile must be clipped at its
+    # right edge, while the right-tile box must start at that tile's left edge.
+    horizontal_overlap = _overlap_fraction(ay1, ay2, by1, by2)
+    if horizontal_overlap >= 0.5:
+        if aw[0] < bw[0] and (
+            _near_tile_edge(ax2, aw[2], aw)
+            and _near_tile_edge(bx1, bw[0], bw)
+        ):
+            return True
+        if bw[0] < aw[0] and (
+            _near_tile_edge(bx2, bw[2], bw)
+            and _near_tile_edge(ax1, aw[0], aw)
+        ):
+            return True
+
+    # Vertical seam: the box from the upper tile must be clipped at its
+    # bottom edge, while the lower-tile box must start at that tile's top.
+    vertical_overlap = _overlap_fraction(ax1, ax2, bx1, bx2)
+    if vertical_overlap >= 0.5:
+        if aw[1] < bw[1] and (
+            _near_tile_edge(ay2, aw[3], aw)
+            and _near_tile_edge(by1, bw[1], bw)
+        ):
+            return True
+        if bw[1] < aw[1] and (
+            _near_tile_edge(by2, bw[3], bw)
+            and _near_tile_edge(ay1, aw[1], aw)
+        ):
+            return True
+
+    return False
+
+
 def _merge_detection_boxes(existing: dict[str, Any], candidate: dict[str, Any]) -> None:
     """Union partial boxes from separate tiles so seam clipping is repaired."""
     first = existing["bbox"]
@@ -141,13 +200,10 @@ def merge_tile_detections(detections: list[dict[str, Any]]) -> list[dict[str, An
             if candidate["class_name"] != existing["class_name"]:
                 continue
             iou, containment = _overlap_metrics(candidate, existing)
-            same_tile_overlap = _tile_windows_overlap(
-                existing.get("_tile_window"), candidate.get("_tile_window")
-            )
             seam_fragment = (
                 existing.get("class_name") == "wall"
-                and same_tile_overlap
                 and (iou >= 0.45 or containment >= 0.65)
+                and _wall_boxes_are_seam_fragments(existing, candidate)
             )
             if (
                 iou >= DUPLICATE_IOU_THRESHOLD
