@@ -215,28 +215,46 @@ def test_import_review_bulk_saves_only_verified_dimension_crops(tmp_path: Path, 
     app.include_router(ocr_studio_api.router)
     client = TestClient(app)
     dataset_id = client.post("/api/ocr/datasets", json={"name": "review import"}).json()["dataset_id"]
+    detector_bbox = {"x1": 4, "y1": 4, "x2": 22, "y2": 12, "width": 18, "height": 8}
     review = {
         "schema_version": "planline-detection-review/v1",
+        "generated_at": "2026-12-08T00:00:00Z",
         "source": {
             "filename": "plan.png",
             "page_index": 0,
             "image_width_px": 28,
             "image_height_px": 16,
         },
+        "analysis": {
+            "model": "test-detector",
+            "confidence_threshold": 0.25,
+            "status": "candidate_detection_only",
+            "coordinate_system": "source-image pixels",
+        },
+        "counts": {"wall": 0, "dimension_line": 0, "dimension_value": 2},
+        "detections": [
+            {"id": "det-001", "class_name": "dimension_value", "confidence": 0.98, "bbox": detector_bbox},
+            {"id": "det-002", "class_name": "dimension_value", "confidence": 0.98, "bbox": detector_bbox},
+        ],
+        "limitations": ["Test review only."],
         "manual_dimension_text_review": [
             {
-                "detection_id": "det-verified",
+                "detection_id": "det-001",
                 "raw_text": "4,200 mm",
                 "text_style": "handwritten",
                 "verified": True,
-                "crop_bbox": {"x1": 2, "y1": 2, "x2": 24, "y2": 14},
+                "detector_confidence": 0.98,
+                "bbox": dict(detector_bbox),
+                "crop_bbox": {"x1": 2, "y1": 2, "x2": 24, "y2": 14, "width": 22, "height": 12},
             },
             {
-                "detection_id": "det-unverified",
+                "detection_id": "det-002",
                 "raw_text": "2500",
                 "text_style": "handwritten",
                 "verified": False,
-                "crop_bbox": {"x1": 2, "y1": 2, "x2": 24, "y2": 14},
+                "detector_confidence": 0.98,
+                "bbox": dict(detector_bbox),
+                "crop_bbox": {"x1": 2, "y1": 2, "x2": 24, "y2": 14, "width": 22, "height": 12},
             },
         ],
     }
