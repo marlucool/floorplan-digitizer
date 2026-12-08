@@ -39,8 +39,7 @@ from .ocr_training import (
     cancel_job,
     exported_recognition_model_name,
     get_job,
-    list_jobs,
-    count_jobs,
+    list_jobs_page,
     start_benchmark_job,
     start_training_job,
 )
