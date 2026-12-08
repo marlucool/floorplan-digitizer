@@ -7,6 +7,7 @@
     lastTrainedModel: null, busy: false, paddleReady: false, ocrReady: false,
     pythonCompatible: false, paddleGpuAvailable: false, trainingAssets: null,
     trainingAssetsRequestId: 0, datasetRequestId: 0, datasetsRequestId: 0,
+    sampleLoading: false,
     pollInFlight: false, pollFailures: 0
   };
 
@@ -95,6 +96,8 @@
     else if (summary.valid === false) readiness.textContent =
       `${summary.samples} crops · dataset needs attention` +
       (summary.validation_error ? ` · ${summary.validation_error}` : "");
+    else if (summary.validation_status === "not_checked") readiness.textContent =
+      `${summary.samples} crops · full audit runs before training or export`;
     else if (summary.independent_groups < 3) readiness.textContent = `${summary.samples} crops · need 3 independent groups`;
     else if (!splitReady) readiness.textContent = `${summary.samples} crops · build splits before training`;
     else readiness.textContent = `${summary.samples} crops · split plan ready`;
@@ -197,7 +200,7 @@
     const datasetId = state.datasetId;
     if (!datasetId) return;
     const requestId = ++state.datasetRequestId;
-    const dataset = await api(`/api/ocr/datasets/${encodeURIComponent(datasetId)}`);
+    const dataset = await api(`/api/ocr/datasets/${encodeURIComponent(datasetId)}?limit=100&offset=0`);
     if (requestId !== state.datasetRequestId || state.datasetId !== datasetId) return;
     state.dataset = dataset;
     renderDataset();
@@ -220,7 +223,9 @@
     } else {
       $("#datasetHint").textContent = `${summary.independent_groups || 0} independent source/writer groups. Need at least three to make leak-resistant train, validation and test splits.`;
     }
-    $("#datasetState").textContent = summary.valid === false ? "CHECK DATA" : "LOCAL";
+    $("#datasetState").textContent = summary.valid === false
+      ? "CHECK DATA"
+      : summary.validation_status === "not_checked" ? "NOT AUDITED" : "LOCAL";
     $("#exportDatasetButton").disabled = !state.datasetId || summary.valid === false;
     updateReviewImportButton();
     renderSamples();
@@ -253,7 +258,11 @@
     const all = state.dataset?.samples || [];
     const filter = $("#sampleFilter").value;
     const visible = all.filter((sample) => filter === "all" || sample.text_style === filter);
-    $("#sampleCount").textContent = `${visible.length} / ${all.length} samples`;
+    const pagination = state.dataset?.sample_pagination || { total: all.length, has_more: false };
+    $("#sampleCount").textContent = `${visible.length} visible · ${all.length} loaded / ${pagination.total} samples`;
+    $("#loadMoreSamplesButton").classList.toggle("hidden", !pagination.has_more);
+    $("#loadMoreSamplesButton").disabled = state.sampleLoading;
+    $("#loadMoreSamplesButton").textContent = state.sampleLoading ? "Loading…" : "Load more samples";
     if (!visible.length) {
       const empty = document.createElement("div"); empty.className = "sample-list-empty";
       empty.textContent = all.length ? "No samples match this style filter." : "No saved crops yet. Add a scan, draw a crop and type its exact dimension.";
@@ -366,6 +375,26 @@
       $("#datasetTransferStatus").textContent = "Review import failed: " + error.message;
     } finally {
       updateReviewImportButton();
+    }
+  });
+  $("#loadMoreSamplesButton").addEventListener("click", async () => {
+    if (state.sampleLoading || !state.datasetId) return;
+    const pagination = state.dataset?.sample_pagination;
+    if (!pagination?.has_more) return;
+    state.sampleLoading = true;
+    renderSamples();
+    try {
+      const nextOffset = state.dataset.samples.length;
+      const page = await api(
+        `/api/ocr/datasets/${encodeURIComponent(state.datasetId)}/samples?limit=100&offset=${nextOffset}`
+      );
+      state.dataset.samples.push(...page.samples);
+      state.dataset.sample_pagination = page.pagination;
+    } catch (error) {
+      message("Could not load more crops: " + error.message, "error");
+    } finally {
+      state.sampleLoading = false;
+      renderSamples();
     }
   });
   $("#sampleFilter").addEventListener("change", renderSamples);
