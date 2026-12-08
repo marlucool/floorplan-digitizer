@@ -11,7 +11,7 @@ The Windows installer is a native, single-file WinForms application. Setup displ
 5. Extracts the exact Planline source snapshot embedded in the setup executable.
 6. Installs PyTorch 2.10.0 with CUDA 12.6 when selected, verifies that CUDA can actually initialise, and falls back to the CPU build if the GPU runtime is unavailable.
 7. Installs the application requirements, including the shared Markdown page renderer.
-8. Installs PaddlePaddle and the pinned PaddleOCR 3.3.1 recognition runtime. The installer selects a compatible CPU/GPU runtime and verifies PaddleOCR initialisation.
+8. Installs PaddlePaddle and the pinned PaddleOCR 3.7.0 recognition runtime. The installer selects a compatible CPU/GPU runtime and verifies PaddleOCR initialisation.
 9. Performs an import/runtime smoke test, then creates Start-menu and optional desktop shortcuts plus a per-user Windows uninstall entry.
 
 The installer does not request administrator privileges. NVIDIA drivers are supplied by the computer manufacturer / NVIDIA and are not silently changed by Planline.
@@ -32,9 +32,9 @@ Source/development runs without PLANLINE_DATA_DIR continue using the repository'
 
 ## OCR training assets and evaluation
 
-The installer includes the PaddlePaddle runtime and pinned PaddleOCR 3.3.1 recognition package used by the optional local OCR feature. The Drawing workspace can use this recogniser for suggestions; every prediction remains unverified until a person checks it against the source crop.
+The installer includes the PaddlePaddle runtime and pinned PaddleOCR 3.7.0 recognition package used by the optional local OCR feature. The Drawing workspace can use this recogniser for suggestions; every prediction remains unverified until a person checks it against the source crop.
 
-Training assets are larger and are **not bundled in the installer**. When requested from OCR Studio, Planline downloads the matching PaddleOCR v3.3.1 source checkout and official PP-OCRv5 mobile/server pretrained checkpoint into the local OCR data directory. Training jobs can also prepare these assets automatically when no explicit paths are supplied.
+Training assets are larger and are **not bundled in the installer**. When requested from OCR Studio, Planline downloads a pinned PaddleOCR v3.3.1 training-source checkout and official PP-OCRv5 mobile/server pretrained checkpoint into the local OCR data directory. The installed inference runtime is PaddleOCR 3.7.0; after export, Planline loads the new model with that installed runtime and runs a small inference probe before marking the model available. A failed compatibility probe leaves the run in a completed-without-export state instead of publishing an unusable model. Training jobs prepare these managed assets automatically.
 
 Training orchestration and asset provisioning are implemented, but a successful training run is not guaranteed by installation. It still depends on a compatible local PaddlePaddle environment, a rights-cleared and representative dataset, and a properly grouped held-out evaluation set. Do not present the installer smoke test as evidence that a Planline-specific recogniser has been trained or validated.
 
