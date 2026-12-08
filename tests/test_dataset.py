@@ -142,7 +142,7 @@ def test_review_export_rejects_transcription_that_violates_dataset_label_rules(t
     source = tmp_path / "survey.png"
     review_path = tmp_path / "review.json"
     payload = _review()
-    payload["manual_dimension_text_review"][0]["raw_text"] = "4200\\n4800"
+    payload["manual_dimension_text_review"][0]["raw_text"] = "4200\n4800"
     _write_source(source)
     review_path.write_text(json.dumps(payload), encoding="utf-8")
 
@@ -165,7 +165,7 @@ def test_export_review_rejects_out_of_bounds_crop(tmp_path: Path) -> None:
     review_path = tmp_path / "review.json"
     payload = _review()
     payload["manual_dimension_text_review"][0]["crop_bbox"] = {
-        "x1": 1, "y1": 1, "x2": 90, "y2": 90
+        "x1": 1, "y1": 1, "x2": 90, "y2": 90, "width": 89, "height": 89
     }
     _write_source(source)
     review_path.write_text(json.dumps(payload), encoding="utf-8")
