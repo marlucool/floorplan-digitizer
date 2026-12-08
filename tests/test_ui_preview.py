@@ -167,6 +167,71 @@ def test_scorecard_workflow_has_no_dead_pull_request_condition_and_uses_v4_uploa
     assert "github/codeql-action/upload-sarif@v3" not in workflow
 
 
+def test_preview_asset_audit_checks_scripts_images_links_and_css_urls(tmp_path: Path) -> None:
+    import importlib.util
+
+    root = Path(__file__).resolve().parents[1]
+    script_path = root / "scripts" / "audit_preview_stylesheets.py"
+    spec = importlib.util.spec_from_file_location("preview_asset_audit", script_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "styles.css").write_text("@font-face{src:url('fonts/app.woff2')}", encoding="utf-8")
+    (site / "index.html").write_text(
+        '<link rel="stylesheet" href="styles.css">'
+        '<link rel="icon" href="icons/app.svg">'
+        '<script src="app.js"></script>'
+        '<img src="images/plan.png" srcset="images/plan@2x.png 2x">'
+        '<iframe src="docs/help.html"></iframe>',
+        encoding="utf-8",
+    )
+    (site / "app.js").write_text("void 0;", encoding="utf-8")
+    (site / "icons").mkdir()
+    (site / "icons" / "app.svg").write_text("<svg/>", encoding="utf-8")
+    (site / "images").mkdir()
+    (site / "images" / "plan.png").write_bytes(b"png")
+    (site / "docs").mkdir()
+    (site / "docs" / "help.html").write_text("help", encoding="utf-8")
+
+    count, problems = module.audit_preview(site)
+
+    assert count == 1
+    assert any("app@2x.png" in problem for problem in problems)
+    assert any("app.woff2" in problem for problem in problems)
+
+    (site / "images" / "plan@2x.png").write_bytes(b"png")
+    (site / "fonts").mkdir()
+    (site / "fonts" / "app.woff2").write_bytes(b"font")
+    count, problems = module.audit_preview(site)
+    assert count == 1
+    assert problems == []
+
+
+def test_preview_asset_audit_reports_missing_reference_without_traceback(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    script = root / "scripts" / "audit_preview_stylesheets.py"
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "index.html").write_text('<script src="missing.js"></script>', encoding="utf-8")
+
+    completed = subprocess.run(
+        [sys.executable, str(script), str(site)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 1
+    assert "Preview asset audit failed: index.html: missing script missing.js" in completed.stderr
+    assert "Traceback" not in completed.stderr
+
+
 def test_ci_runs_recursive_python_and_browser_suites_with_concurrency_controls() -> None:
     root = Path(__file__).resolve().parents[1]
     matrix = (root / ".github" / "workflows" / "planline-tests.yml").read_text(encoding="utf-8")
