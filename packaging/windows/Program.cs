@@ -311,28 +311,28 @@ internal static class InstallerMaintenance
 
         static string PsLiteral(string value) => "'" + value.Replace("'", "''") + "'";
 
-        // The PowerShell process runs outside the install directory. It waits
-        // for this uninstaller process to exit instead of guessing how long
-        // Windows will need to release the executable and its loaded files.
+        // Wait for this process to exit before deleting its installation files.
+        // PowerShell runs from System32, so it does not lock the install directory.
         int uninstallerPid = Environment.ProcessId;
         var commands = new List<string>
         {
-            `$uninstallerPid = ${uninstallerPid}`,
+            $"$uninstallerPid = {uninstallerPid}",
             "while (Get-Process -Id $uninstallerPid -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 200 }",
             "try {",
-            `  Remove-Item -LiteralPath ${PsLiteral(desktopShortcut)} -Force -ErrorAction SilentlyContinue`,
-            `  Remove-Item -LiteralPath ${PsLiteral(startMenuFolder)} -Recurse -Force -ErrorAction SilentlyContinue`,
+            $"  Remove-Item -LiteralPath {PsLiteral(desktopShortcut)} -Force -ErrorAction SilentlyContinue",
+            $"  Remove-Item -LiteralPath {PsLiteral(startMenuFolder)} -Recurse -Force -ErrorAction SilentlyContinue",
             "  Remove-Item -Path 'Registry::HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Planline' -Recurse -Force -ErrorAction SilentlyContinue",
-            ...(removeData
-                ? [`  Remove-Item -LiteralPath ${PsLiteral(dataDirectory)} -Recurse -Force -ErrorAction Stop`]
-                : []),
-            `  Remove-Item -LiteralPath ${PsLiteral(installDirectory)} -Recurse -Force -ErrorAction Stop`,
-            "} catch {",
-            "  $logPath = Join-Path $env:TEMP 'Planline-uninstall-error.log'",
-            "  $_ | Out-String | Set-Content -LiteralPath $logPath -Encoding UTF8",
-            "  exit 1",
-            "}",
         };
+        if (removeData)
+        {
+            commands.Add($"  Remove-Item -LiteralPath {PsLiteral(dataDirectory)} -Recurse -Force -ErrorAction Stop");
+        }
+        commands.Add($"  Remove-Item -LiteralPath {PsLiteral(installDirectory)} -Recurse -Force -ErrorAction Stop");
+        commands.Add("} catch {");
+        commands.Add("  $logPath = Join-Path $env:TEMP 'Planline-uninstall-error.log'");
+        commands.Add("  $_ | Out-String | Set-Content -LiteralPath $logPath -Encoding UTF8");
+        commands.Add("  exit 1");
+        commands.Add("}");
 
         var startInfo = new ProcessStartInfo
         {
