@@ -66,7 +66,7 @@ jobs:
           }
 
       - name: Validate the release tag against the canonical version
-        if: startsWith(github.ref, 'refs/tags/planline-v')
+    if: ${{ startsWith(github.ref, 'refs/tags/planline-v') }}
         shell: pwsh
         run: |
           $version = (Get-Content VERSION -Raw).Trim()
@@ -198,7 +198,7 @@ jobs:
   release:
     name: Attach installer to GitHub Release
     needs: build
-    if: ${{ startsWith(github.ref, 'refs/tags/planline-v') || (github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release v0.1.2]')) }}
+    if: ${{ startsWith(github.ref, 'refs/tags/planline-v') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -217,8 +217,8 @@ jobs:
       - name: Publish the installer
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
-          tag_name: ${{ github.ref == 'refs/heads/main' && 'planline-v0.1.2' || github.ref_name }}
-          name: ${{ github.ref == 'refs/heads/main' && 'Planline v0.1.2' || github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          name: Planline ${{ github.ref_name }}
           target_commitish: main
           files: |
             release-assets/Planline-Setup.exe
