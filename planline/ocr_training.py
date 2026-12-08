@@ -327,6 +327,36 @@ def _run_process(job_id: str, command: list[str], cwd: Path, step: str) -> int:
             _PROCESSES.pop(job_id, None)
 
 
+def _smoke_test_exported_recognizer(
+    inference_dir: Path,
+    model_variant: str,
+    *,
+    use_gpu: bool,
+) -> None:
+    """Load and run an exported model through the installed PaddleOCR runtime."""
+    if model_variant not in MODEL_NAMES:
+        raise ValueError("model_variant must be mobile or server.")
+    inference_dir = inference_dir.expanduser().resolve()
+    if not _has_exported_inference_weights(inference_dir):
+        raise ValueError("The exported recogniser has no non-empty inference parameter file.")
+
+    # Preserve the supported Windows import order: PyTorch first loads its
+    # OpenMP runtime before Paddle/PaddleOCR load their own native libraries.
+    import torch  # noqa: F401
+    import numpy as np
+    from paddleocr import TextRecognition
+
+    recognizer = TextRecognition(
+        model_name=MODEL_NAMES[model_variant],
+        model_dir=str(inference_dir),
+        device="gpu:0" if use_gpu else "cpu",
+    )
+    probe = np.full((48, 320, 3), 255, dtype=np.uint8)
+    results = recognizer.predict(input=probe, batch_size=1)
+    if not results:
+        raise RuntimeError("PaddleOCR loaded the exported model but returned no result for the compatibility probe.")
+
+
 def _has_exported_inference_weights(inference_dir: Path) -> bool:
     """Require a non-empty Paddle Inference parameter file before publishing a model."""
     return inference_dir.is_dir() and any(
@@ -496,6 +526,25 @@ def _training_worker(
                 checkpoint=str(weights),
             )
             return
+        _append_log(job_id, "Loading the exported recogniser with the installed PaddleOCR runtime.")
+        try:
+            _smoke_test_exported_recognizer(
+                inference_dir,
+                _JOBS[job_id]["model_variant"],
+                use_gpu=use_gpu,
+            )
+        except Exception as exc:
+            _finish(
+                job_id,
+                "completed_no_export",
+                error=(
+                    "The exported PP-OCRv5 model could not be loaded by the installed PaddleOCR inference runtime: "
+                    f"{type(exc).__name__}: {exc}"
+                ),
+                checkpoint=str(weights),
+            )
+            return
+        _append_log(job_id, "Exported model passed the installed PaddleOCR inference smoke test.")
         _finish(
             job_id,
             "completed",
