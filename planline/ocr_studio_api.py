@@ -942,8 +942,7 @@ def list_ocr_jobs(
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> dict[str, Any]:
-    total = count_jobs()
-    jobs = list_jobs(limit=limit, offset=offset)
+    jobs, total = list_jobs_page(limit=limit, offset=offset)
     return {
         "jobs": jobs,
         "pagination": {
