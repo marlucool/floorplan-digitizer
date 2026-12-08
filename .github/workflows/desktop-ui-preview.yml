@@ -182,7 +182,7 @@ jobs:
             echo "## Isolated Planline PR preview"
             echo
             echo "Built preview artifact for PR #$PR_NUMBER."
-            echo "The HTML and JavaScript are not deployed to the production GitHub Pages origin."
+            echo "PR-controlled HTML and JavaScript are not published to the production GitHub Pages origin."
             echo "Download the artifact and open index.html locally; backend features remain disabled."
           } >> "$GITHUB_STEP_SUMMARY"
 
