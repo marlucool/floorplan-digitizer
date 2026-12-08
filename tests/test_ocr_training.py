@@ -129,6 +129,80 @@ def test_start_training_rejects_malformed_split_metadata(
         start_training_job(dataset, source, checkpoint)
 
 
+def test_exported_recognizer_smoke_test_uses_the_installed_paddleocr_runtime(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import builtins
+    import sys
+    import types
+
+    import numpy as np
+
+    from planline.ocr_training import _smoke_test_exported_recognizer
+
+    inference_dir = tmp_path / "inference"
+    inference_dir.mkdir()
+    (inference_dir / "inference.pdiparams").write_bytes(b"weights")
+    calls: list[tuple[str, object]] = []
+
+    class FakeTextRecognition:
+        def __init__(self, *, model_name: str, model_dir: str, device: str) -> None:
+            calls.append(("init", {
+                "model_name": model_name,
+                "model_dir": model_dir,
+                "device": device,
+            }))
+
+        def predict(self, *, input: np.ndarray, batch_size: int):
+            calls.append(("predict", {
+                "shape": input.shape,
+                "dtype": input.dtype,
+                "batch_size": batch_size,
+            }))
+            return [object()]
+
+    fake_paddleocr = types.ModuleType("paddleocr")
+    fake_paddleocr.TextRecognition = FakeTextRecognition
+    monkeypatch.setitem(sys.modules, "paddleocr", fake_paddleocr)
+    monkeypatch.setitem(sys.modules, "torch", types.ModuleType("torch"))
+    imported: list[str] = []
+    original_import = builtins.__import__
+
+    def recording_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if name in {"torch", "paddleocr"}:
+            imported.append(name)
+        return original_import(name, globals, locals, fromlist, level)
+
+    monkeypatch.setattr(builtins, "__import__", recording_import)
+
+    _smoke_test_exported_recognizer(inference_dir, "server", use_gpu=False)
+
+    assert imported[:2] == ["torch", "paddleocr"]
+    assert calls == [
+        ("init", {
+            "model_name": "PP-OCRv5_server_rec",
+            "model_dir": str(inference_dir.resolve()),
+            "device": "cpu",
+        }),
+        ("predict", {
+            "shape": (48, 320, 3),
+            "dtype": np.uint8,
+            "batch_size": 1,
+        }),
+    ]
+
+
+def test_exported_recognizer_smoke_test_rejects_missing_weights(tmp_path: Path) -> None:
+    from planline.ocr_training import _smoke_test_exported_recognizer
+
+    inference_dir = tmp_path / "inference"
+    inference_dir.mkdir()
+    (inference_dir / "inference.pdiparams").write_bytes(b"")
+
+    with pytest.raises(ValueError, match="non-empty inference parameter"):
+        _smoke_test_exported_recognizer(inference_dir, "mobile", use_gpu=False)
+
+
 def test_exported_inference_model_requires_nonempty_parameter_file(tmp_path: Path) -> None:
     from planline.ocr_training import _has_exported_inference_weights
 
