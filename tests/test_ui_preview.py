@@ -20,6 +20,21 @@ def test_review_export_binds_dimension_fields_to_detection_ids() -> None:
     assert 'querySelector(".dimension-association-verified-input")' in review_builder
 
 
+def test_project_restore_rejects_missing_duplicate_and_unknown_dimension_review_ids() -> None:
+    app_js = (Path(__file__).resolve().parents[1] / "web" / "app.js").read_text(encoding="utf-8")
+    start = app_js.index("async function openProjectFile(file)")
+    end = app_js.index('$("#saveProject").addEventListener', start)
+    project_loader = app_js[start:end]
+
+    assert "project.analysis_result.dimension_regions.map((region) => region?.id)" in project_loader
+    assert "project.review.manual_dimension_text_review.map((entry) => entry?.detection_id)" in project_loader
+    assert "new Set(ids).size === ids.length" in project_loader
+    assert "expectedIds.some((id) => !detectorIds.has(id))" in project_loader
+    assert "expectedIds.length !== savedIds.length" in project_loader
+    assert "expectedIds.some((id) => !savedIdSet.has(id))" in project_loader
+    assert project_loader.index("validationFailures.length") < project_loader.index("setFile(sourceFile)")
+
+
 def test_preview_contains_every_workspace_and_uses_one_stylesheet(tmp_path: Path) -> None:
     output = build_preview(tmp_path / "site")
 

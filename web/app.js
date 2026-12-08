@@ -3499,11 +3499,14 @@ async function openProjectFile(file) {
       // partially reviewed project.
       const expectedIds = project.analysis_result.dimension_regions.map((region) => region?.id);
       const savedIds = project.review.manual_dimension_text_review.map((entry) => entry?.detection_id);
+      const detectorIds = new Set(project.analysis_result.detections.map((detection) => detection?.id));
       const validIds = (ids) => ids.every((id) => typeof id === "string" && id.length > 0) &&
         new Set(ids).size === ids.length;
+      const savedIdSet = new Set(savedIds);
       if (!validIds(expectedIds) || !validIds(savedIds) ||
+          expectedIds.some((id) => !detectorIds.has(id)) ||
           expectedIds.length !== savedIds.length ||
-          expectedIds.some((id) => !new Set(savedIds).has(id))) {
+          expectedIds.some((id) => !savedIdSet.has(id))) {
         validationFailures.push("review dimension IDs do not match the analysed drawing");
       }
     } else {
