@@ -57,6 +57,31 @@ def test_release_without_checksum_asset_cannot_be_installed(monkeypatch: pytest.
     assert result["install_available"] is False
 
 
+def test_release_page_url_rejects_non_github_or_active_schemes() -> None:
+    fallback = f"https://github.com/{updater.REPOSITORY}/releases"
+    for value in (
+        "javascript:alert(1)",
+        "data:text/html,hello",
+        "https://attacker.example/releases/tag/v0.1.3",
+        "https://github.com.evil.example/marlucool/floorplan-digitizer/releases/tag/v0.1.3",
+        "https://github.com/marlucool/floorplan-digitizer/releases/tag/v0.1.3?next=javascript:",
+        None,
+    ):
+        assert updater._is_release_page_url(value) is False
+        assert updater._safe_release_page_url(value) == fallback
+
+
+def test_release_metadata_uses_safe_fallback_for_untrusted_html_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    data = release()
+    data["html_url"] = "javascript:alert(document.domain)"
+    payload = json.dumps(data).encode("utf-8")
+    monkeypatch.setattr(updater, "_read_url", lambda _url, **_kwargs: payload)
+
+    result = updater.fetch_latest_release()
+
+    assert result["release_url"] == f"https://github.com/{updater.REPOSITORY}/releases"
+
+
 def test_no_release_is_a_non_error_settings_state(monkeypatch: pytest.MonkeyPatch) -> None:
     def missing(_url: str, **_kwargs: object) -> bytes:
         raise updater.UpdateError("No stable Planline release has been published yet.")
