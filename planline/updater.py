@@ -46,6 +46,25 @@ def _is_release_asset_url(value: Any) -> bool:
     )
 
 
+def _is_release_page_url(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    parsed = urllib.parse.urlparse(value)
+    return (
+        parsed.scheme == "https"
+        and parsed.netloc.lower() == "github.com"
+        and parsed.path.startswith(f"/{REPOSITORY}/releases/")
+        and not parsed.query
+        and not parsed.fragment
+    )
+
+
+def _safe_release_page_url(value: Any) -> str:
+    if _is_release_page_url(value):
+        return str(value)
+    return f"https://github.com/{REPOSITORY}/releases"
+
+
 def _read_url(url: str, *, limit: int = 2 * 1024 * 1024) -> bytes:
     request = urllib.request.Request(
         url,
@@ -131,7 +150,7 @@ def fetch_latest_release() -> dict[str, Any]:
         "latest_version": latest_version,
         "update_available": available,
         "install_available": bool(available and asset_urls_ready),
-        "release_url": release.get("html_url"),
+        "release_url": _safe_release_page_url(release.get("html_url")),
         "release_notes": str(release.get("body") or "")[:20000],
         "published_at": release.get("published_at"),
         "installer_size": installer.get("size") if installer else None,
