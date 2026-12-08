@@ -112,6 +112,18 @@ def test_preview_contains_every_workspace_and_uses_one_stylesheet(tmp_path: Path
                 assert (page.parent / local).resolve().is_file(), f"{page.relative_to(output)} references missing {local}"
 
 
+def test_osv_scan_includes_archived_files_without_exclusion() -> None:
+    root = Path(__file__).resolve().parents[1]
+    workflow = (root / ".github" / "workflows" / "osv-scanner.yml").read_text(encoding="utf-8")
+    archive_manifest = root / "docs" / "archive" / "planline-webui-prototype" / "backend" / "requirements.txt"
+    archive_readme = (root / "docs" / "archive" / "planline-webui-prototype" / "backend" / "README.md").read_text(encoding="utf-8")
+
+    assert "--x-exclude=g:**/docs/archive/**" not in workflow
+    assert not archive_manifest.exists()
+    assert "Retired reference only" in archive_readme
+    assert "must not be installed or exposed" in archive_readme
+
+
 def test_preview_navigation_opens_dashboard_and_keeps_pages_separate(tmp_path: Path) -> None:
     output = build_preview(tmp_path / "site")
     dashboard = (output / "index.html").read_text(encoding="utf-8")
