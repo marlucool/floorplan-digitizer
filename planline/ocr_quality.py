@@ -12,12 +12,18 @@ from collections import Counter, defaultdict
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from .dataset import SPLITS_NAME, _connected_group_ids, _read_manifest, _sha256_file, validate_dataset
+from .dataset import SPLITS_NAME, _connected_group_ids, _dataset_mutation_lock, _read_manifest, _sha256_file, validate_dataset
 
 
 def audit_dataset(dataset_dir: Path) -> dict[str, Any]:
-    """Return a deterministic quality report without modifying the dataset."""
+    """Return a deterministic quality report from one locked dataset snapshot."""
     dataset_dir = dataset_dir.expanduser().resolve()
+    with _dataset_mutation_lock(dataset_dir):
+        return _audit_dataset_locked(dataset_dir)
+
+
+def _audit_dataset_locked(dataset_dir: Path) -> dict[str, Any]:
+    """Build the report while the caller holds the dataset mutation lock."""
     entries = _read_manifest(dataset_dir)
     warnings: list[dict[str, str]] = []
     notes: list[str] = []
