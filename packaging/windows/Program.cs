@@ -17,7 +17,9 @@ internal static class Program
     internal const string ProductName = "Planline";
     internal const string InstallMarker = ".planline-installed.json";
     internal const string DataDirectoryName = "Planline";
-    internal const string Version = "0.1.2";
+    internal static string Version =>
+        typeof(Program).Assembly.GetName().Version?.ToString(3)
+        ?? throw new InvalidOperationException("The installer assembly has no version metadata.");
 
     [STAThread]
     private static int Main(string[] args)
