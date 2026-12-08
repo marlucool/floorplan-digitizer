@@ -153,6 +153,22 @@ def test_preview_navigation_opens_dashboard_and_keeps_pages_separate(tmp_path: P
     assert 'ocr-studio.css' not in ocr
 
 
+def test_ci_runs_recursive_python_and_browser_suites_with_concurrency_controls() -> None:
+    root = Path(__file__).resolve().parents[1]
+    matrix = (root / ".github" / "workflows" / "planline-tests.yml").read_text(encoding="utf-8")
+    installer = (root / ".github" / "workflows" / "windows-installer.yml").read_text(encoding="utf-8")
+
+    assert "python -m pytest -q tests --ignore=tests/e2e" in matrix
+    assert "python -m pytest -q tests/e2e" in matrix
+    assert "tests/test_*.py" not in matrix
+    assert "test_accessibility.py" not in matrix
+    assert "quality-gates workflow" not in matrix
+    assert "group: planline-tests-${{ github.ref }}" in matrix
+    assert "cancel-in-progress: true" in matrix
+    assert "group: planline-installer-${{ github.ref }}" in installer
+    assert "cancel-in-progress: false" in installer
+
+
 def test_nested_pr_preview_contains_dashboard_and_drawing_entry_points(tmp_path: Path) -> None:
     output = build_preview(tmp_path / "_site" / "pr-preview" / "34")
 
