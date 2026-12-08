@@ -860,8 +860,12 @@ internal sealed class SetupForm : Form
 
             return 0;
         }
-        catch
+        catch (Exception exception)
         {
+            // The recovery test runs as part of CI. Keep the original failure
+            // reason in the process output instead of reducing it to exit 1.
+            Console.Error.WriteLine("Planline installer recovery self-test failed:");
+            Console.Error.WriteLine(exception.ToString());
             return 1;
         }
         finally
