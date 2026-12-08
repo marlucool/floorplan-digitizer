@@ -325,7 +325,7 @@ def test_chunked_upload_is_capped_before_multipart_parsing(monkeypatch) -> None:
                 "method": "POST",
                 "scheme": "http",
                 "path": "/api/analyze",
-                "headers": [(b"host", b"localhost")],
+                "headers": [(b"host", b"localhost"), (b"origin", b"http://localhost")],
                 "client": ("127.0.0.1", 8000),
                 "server": ("localhost", 8000),
                 "http_version": "1.1",
