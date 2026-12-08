@@ -188,10 +188,15 @@ class LocalApiRequestGuardMiddleware:
             await self.app(scope, receive, send)
             return
 
-        raw_headers = {
-            key.decode("latin-1").lower(): value.decode("latin-1")
-            for key, value in scope.get("headers", [])
-        }
+        raw_headers: dict[str, str] = {}
+        security_sensitive_headers = {"host", "origin", "content-length", "sec-fetch-site"}
+        for raw_name, raw_value in scope.get("headers", []):
+            name = raw_name.decode("latin-1").lower()
+            if name in security_sensitive_headers and name in raw_headers:
+                await self._reject(send, 400, f"Duplicate {name} header.")
+                return
+            raw_headers[name] = raw_value.decode("latin-1")
+
         rejection = self._request_rejection(scope, raw_headers)
         if rejection is not None:
             await self._reject(send, *rejection)

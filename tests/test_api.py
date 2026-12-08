@@ -379,6 +379,46 @@ def test_local_api_middleware_decodes_and_rejects_cross_origin_asgi_headers() ->
     assert sent[0]["status"] == 403
 
 
+def test_local_api_middleware_rejects_duplicate_host_headers() -> None:
+    middleware = next(
+        item.cls for item in api.app.user_middleware
+        if item.cls is api.LocalApiRequestGuardMiddleware
+    )
+    sent = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        raise AssertionError("Ambiguous Host request reached the application.")
+
+    async def run():
+        guard = middleware(downstream)
+        await guard(
+            {
+                "type": "http",
+                "method": "GET",
+                "scheme": "http",
+                "path": "/api/health",
+                "headers": [
+                    (b"host", b"localhost"),
+                    (b"host", b"attacker.example"),
+                ],
+                "client": ("127.0.0.1", 8000),
+                "server": ("localhost", 8000),
+                "http_version": "1.1",
+            },
+            receive,
+            send,
+        )
+
+    asyncio.run(run())
+    assert sent[0]["status"] == 400
+
+
 def test_local_api_accepts_same_origin_browser_requests() -> None:
     client = TestClient(api.app)
     response = client.get(
