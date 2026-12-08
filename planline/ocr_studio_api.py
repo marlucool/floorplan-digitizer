@@ -120,7 +120,13 @@ def _dataset_dir(dataset_id: str, *, must_exist: bool = True) -> Path:
 
 
 def _dataset_summary(dataset_dir: Path) -> dict[str, Any]:
-    """Return inexpensive manifest statistics; full image validation is opt-in."""
+    """Return manifest and split statistics from one consistent snapshot."""
+    with _dataset_mutation_lock(dataset_dir):
+        return _dataset_summary_unlocked(dataset_dir)
+
+
+def _dataset_summary_unlocked(dataset_dir: Path) -> dict[str, Any]:
+    """Build a dataset summary while the caller holds its mutation lock."""
     entries = _read_manifest(dataset_dir)
     summary: dict[str, Any] = {
         "samples": len(entries),
@@ -168,6 +174,23 @@ def _dataset_summary(dataset_dir: Path) -> dict[str, Any]:
 
 
 def _dataset_payload(
+    dataset_id: str,
+    dataset_dir: Path,
+    *,
+    sample_limit: int = 100,
+    sample_offset: int = 0,
+) -> dict[str, Any]:
+    """Return dataset samples, split assignments and summary from one snapshot."""
+    with _dataset_mutation_lock(dataset_dir):
+        return _dataset_payload_unlocked(
+            dataset_id,
+            dataset_dir,
+            sample_limit=sample_limit,
+            sample_offset=sample_offset,
+        )
+
+
+def _dataset_payload_unlocked(
     dataset_id: str,
     dataset_dir: Path,
     *,
@@ -521,6 +544,23 @@ def list_ocr_dataset_samples(
     offset: int = Query(default=0, ge=0),
 ) -> dict[str, Any]:
     dataset_dir = _dataset_dir(dataset_id)
+    with _dataset_mutation_lock(dataset_dir):
+        return _list_ocr_dataset_samples_locked(
+            dataset_id,
+            dataset_dir,
+            limit=limit,
+            offset=offset,
+        )
+
+
+def _list_ocr_dataset_samples_locked(
+    dataset_id: str,
+    dataset_dir: Path,
+    *,
+    limit: int,
+    offset: int,
+) -> dict[str, Any]:
+    """Read labels and split assignments while their shared lock is held."""
     entries = _read_manifest(dataset_dir)
     split_data: dict[str, Any] = {}
     split_path = dataset_dir / SPLITS_NAME
