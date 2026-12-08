@@ -15,6 +15,7 @@ from planline.dataset import (
     _perceptual_hash_variants,
     add_crop_sample,
     create_grouped_splits,
+    delete_crop_sample,
     export_review_crops,
     import_crop_csv,
     update_crop_sample,
