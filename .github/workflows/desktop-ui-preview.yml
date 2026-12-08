@@ -228,7 +228,7 @@ jobs:
             ## Planline preview
             [Download the isolated interactive preview artifact from this workflow run](${runUrl}).
 
-            Open the run's **Artifacts** section, download Planline-PR-${pr.number}-preview, extract it and open `index.html`. The preview is static: uploads, OCR, model inference and backend operations are disabled.
+            Open the run's **Artifacts** section, download Planline-PR-${pr.number}-preview, extract it and open index.html. The preview is static: uploads, OCR, model inference and backend operations are disabled.
 
             **Security:** PR-controlled HTML and JavaScript are not published to the production GitHub Pages origin.`;
             } else if (active && !sameRepository) {
