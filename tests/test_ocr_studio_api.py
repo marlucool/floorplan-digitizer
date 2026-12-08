@@ -560,10 +560,13 @@ def test_ocr_jobs_reject_unsupported_python_before_starting(monkeypatch, tmp_pat
 
 
 def test_ocr_training_defaults_to_cpu_unless_gpu_is_explicitly_selected() -> None:
-    assert ocr_studio_api.StartTrainingRequest(
-        paddleocr_dir="paddleocr",
-        pretrained_model="model.pdparams",
-    ).use_gpu is False
+    request = ocr_studio_api.StartTrainingRequest.model_validate({
+        "paddleocr_dir": "untrusted-source",
+        "pretrained_model": "untrusted-checkpoint.pdparams",
+    })
+    assert request.use_gpu is False
+    assert not hasattr(request, "paddleocr_dir")
+    assert not hasattr(request, "pretrained_model")
 
 
 def test_gpu_training_is_rejected_when_paddle_cuda_is_unavailable(monkeypatch, tmp_path: Path) -> None:
@@ -684,7 +687,12 @@ def test_training_route_automatically_provisions_missing_asset_paths(
 
     response = client.post(
         "/api/ocr/datasets/example/train",
-        json={"epochs": 2, "batch_size": 4},
+        json={
+            "epochs": 2,
+            "batch_size": 4,
+            "paddleocr_dir": str(tmp_path / "attacker-controlled-source"),
+            "pretrained_model": str(tmp_path / "attacker-controlled-checkpoint.pdparams"),
+        },
     )
 
     assert response.status_code == 202
@@ -692,3 +700,5 @@ def test_training_route_automatically_provisions_missing_asset_paths(
     assert captured["paddleocr_dir"] == Path(prepared["paddleocr_dir"])
     assert captured["pretrained_model"] == Path(prepared["pretrained_model"])
     assert captured["model_variant"] == "mobile"
+    assert captured["paddleocr_dir"] == Path(prepared["paddleocr_dir"])
+    assert captured["pretrained_model"] == Path(prepared["pretrained_model"])
