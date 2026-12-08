@@ -18,6 +18,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: planline-installer-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     name: Build Planline Setup for Windows
