@@ -586,7 +586,7 @@ def health() -> dict[str, Any]:
         "detector_loaded": get_detector.cache_info().currsize > 0,
         "ocr_available": (
             sys.version_info.major == 3
-            and 9 <= sys.version_info.minor <= 13
+            and 11 <= sys.version_info.minor <= 13
             and importlib.util.find_spec("paddle") is not None
             and importlib.util.find_spec("paddleocr") is not None
         ),
