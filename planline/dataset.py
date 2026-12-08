@@ -18,6 +18,7 @@ import random
 import re
 import shutil
 import sys
+import tempfile
 import threading
 import warnings
 from collections import Counter
@@ -50,6 +51,30 @@ def _dataset_mutation_lock(dataset_dir: Path) -> Any:
     key = os.fspath(dataset_dir.resolve())
     with _DATASET_LOCKS_GUARD:
         return _DATASET_LOCKS.setdefault(key, threading.RLock())
+
+
+def _atomic_write_text(destination: Path, content: str) -> None:
+    """Write UTF-8 text through a unique same-directory file and atomic replace."""
+    temporary: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            newline="\n",
+            prefix=f".{destination.name}.",
+            suffix=".tmp",
+            dir=destination.parent,
+            delete=False,
+        ) as handle:
+            temporary = Path(handle.name)
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, destination)
+        temporary = None
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -963,9 +988,10 @@ def create_grouped_splits(dataset_dir: Path, *, seed: int = 42, force: bool = Fa
             "group_counts": group_counts,
             "assignments": assignments,
         }
-        temporary = existing_path.with_suffix(".json.tmp")
-        temporary.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        os.replace(temporary, existing_path)
+        _atomic_write_text(
+            existing_path,
+            json.dumps(result, indent=2, sort_keys=True) + "\n",
+        )
         validate_dataset(dataset_dir)
         return result
 
@@ -973,11 +999,11 @@ def create_grouped_splits(dataset_dir: Path, *, seed: int = 42, force: bool = Fa
 
 def _write_manifest_atomic(dataset_dir: Path, entries: list[dict[str, Any]]) -> None:
     manifest_path = dataset_dir / MANIFEST_NAME
-    temporary = manifest_path.with_suffix(".jsonl.tmp")
-    with temporary.open("w", encoding="utf-8", newline="\n") as handle:
-        for item in entries:
-            handle.write(json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n")
-    os.replace(temporary, manifest_path)
+    content = "".join(
+        json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n"
+        for item in entries
+    )
+    _atomic_write_text(manifest_path, content)
     (dataset_dir / SPLITS_NAME).unlink(missing_ok=True)
 
 

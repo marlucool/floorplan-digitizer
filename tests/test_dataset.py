@@ -10,6 +10,7 @@ import pytest
 from PIL import Image
 
 from planline.dataset import (
+    _atomic_write_text,
     _connected_group_ids,
     _perceptual_hash,
     _perceptual_hash_variants,
@@ -219,6 +220,21 @@ def test_import_csv_accepts_manual_crops_and_skips_unverified(tmp_path: Path) ->
     assert rows[0]["source_id"] == "sheet-01"
     assert rows[0]["origin"] == "manually_cropped_image"
     assert validate_dataset(output)["samples"] == 1
+
+
+def test_atomic_text_writer_uses_unique_temporary_files_and_cleans_up(tmp_path: Path) -> None:
+    destination = tmp_path / "manifest.jsonl"
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [
+            executor.submit(_atomic_write_text, destination, "first\n"),
+            executor.submit(_atomic_write_text, destination, "second\n"),
+        ]
+        for future in futures:
+            future.result()
+
+    assert destination.read_text(encoding="utf-8") in {"first\n", "second\n"}
+    assert not list(tmp_path.glob(".manifest.jsonl.*.tmp"))
 
 
 def test_concurrent_crop_additions_preserve_all_manifest_entries(tmp_path: Path) -> None:
