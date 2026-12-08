@@ -465,6 +465,79 @@ def test_local_api_issues_session_cookie_on_initial_document_request() -> None:
     assert "Path=/" in cookie
 
 
+def test_local_api_middleware_rejects_mutation_without_current_session_cookie() -> None:
+    from types import SimpleNamespace
+
+    middleware = next(
+        item.cls for item in api.app.user_middleware
+        if item.cls is api.LocalApiRequestGuardMiddleware
+    )
+    reached_app = False
+    sent = []
+    scope = _local_request_scope(method="POST")
+    scope["path"] = "/api/validate-dimension-chain"
+    scope["headers"] = [
+        (b"host", b"localhost"),
+        (b"origin", b"http://localhost"),
+    ]
+    scope["app"] = SimpleNamespace(state=SimpleNamespace(local_api_token="launch-secret"))
+
+    async def receive():
+        return {"type": "http.request", "body": b"{}", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        nonlocal reached_app
+        reached_app = True
+
+    async def run():
+        await middleware(downstream)(scope, receive, send)
+
+    asyncio.run(run())
+    assert reached_app is False
+    assert sent[0]["status"] == 403
+
+
+def test_local_api_middleware_accepts_mutation_with_current_session_cookie() -> None:
+    from types import SimpleNamespace
+
+    middleware = next(
+        item.cls for item in api.app.user_middleware
+        if item.cls is api.LocalApiRequestGuardMiddleware
+    )
+    reached_app = False
+    sent = []
+    scope = _local_request_scope(method="POST")
+    scope["path"] = "/api/validate-dimension-chain"
+    scope["headers"] = [
+        (b"host", b"localhost"),
+        (b"origin", b"http://localhost"),
+        (b"cookie", b"planline_local_session=launch-secret"),
+    ]
+    scope["app"] = SimpleNamespace(state=SimpleNamespace(local_api_token="launch-secret"))
+
+    async def receive():
+        return {"type": "http.request", "body": b"{}", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        nonlocal reached_app
+        reached_app = True
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok", "more_body": False})
+
+    async def run():
+        await middleware(downstream)(scope, receive, send)
+
+    asyncio.run(run())
+    assert reached_app is True
+    assert sent[0]["status"] == 200
+
+
 def test_local_api_accepts_same_origin_browser_requests() -> None:
     client = TestClient(api.app)
     response = client.get(

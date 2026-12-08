@@ -43,6 +43,21 @@ def test_windows_installer_provisions_a_verified_paddleocr_runtime() -> None:
     assert "paddleocr==3.7.0" in requirements
 
 
+def test_paddleocr_training_source_matches_installed_runtime_version() -> None:
+    from planline import ocr_training_assets
+
+    root = Path(__file__).resolve().parents[1]
+    requirements = (root / "requirements-ocr-paddle.txt").read_text(encoding="utf-8")
+    runtime_version = next(
+        line.strip().split("==", 1)[1]
+        for line in requirements.splitlines()
+        if line.strip().startswith("paddleocr==")
+    )
+    assert ocr_training_assets.PADDLEOCR_VERSION.removeprefix("v") == runtime_version
+    assert ocr_training_assets.PADDLEOCR_COMMIT == "b03f46425e8ff4442b268ce449e3eef758146cd4"
+    assert ocr_training_assets.PADDLEOCR_COMMIT in ocr_training_assets.SOURCE_URL
+
+
 def test_canonical_version_drives_python_installer_and_release_tag() -> None:
     import planline
 

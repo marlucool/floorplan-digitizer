@@ -71,9 +71,10 @@ app = FastAPI(
 )
 _model_lock = Lock()
 
-# This desktop service is intentionally unauthenticated and loopback-only.
-# Its outer ASGI guard rejects DNS-rebinding / cross-origin browser requests and
-# caps request bodies before Starlette's multipart parser can spool file parts.
+# The desktop service is loopback-only. In desktop mode, mutating requests also
+# require a random per-launch HttpOnly/SameSite session cookie. The ASGI guard
+# validates Host/Origin/Fetch Metadata and caps streamed bodies before multipart
+# parsing can spool individual file parts.
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 _DEFAULT_REQUEST_BODY_LIMIT = 16 * 1024 * 1024
 _MULTIPART_BODY_OVERHEAD_BYTES = 2 * 1024 * 1024
@@ -184,9 +185,12 @@ class LocalApiRequestGuardMiddleware:
         """Require the per-launch HttpOnly session cookie for API mutations."""
         if not token or method.upper() not in {"POST", "PUT", "PATCH", "DELETE"}:
             return None
+        raw_cookie = headers.get("cookie", "")
+        if raw_cookie.count("planline_local_session=") != 1:
+            return 403, "The local Planline session is missing or invalid."
         cookies = SimpleCookie()
         try:
-            cookies.load(headers.get("cookie", ""))
+            cookies.load(raw_cookie)
         except CookieError:
             return 403, "The local Planline session is missing or invalid."
         session_cookie = cookies.get("planline_local_session")
@@ -210,7 +214,7 @@ class LocalApiRequestGuardMiddleware:
             return
 
         raw_headers: dict[str, str] = {}
-        security_sensitive_headers = {"host", "origin", "content-length", "sec-fetch-site"}
+        security_sensitive_headers = {"host", "origin", "content-length", "sec-fetch-site", "cookie"}
         for raw_name, raw_value in scope.get("headers", []):
             name = raw_name.decode("latin-1").lower()
             if name in security_sensitive_headers and name in raw_headers:
@@ -299,6 +303,7 @@ class LocalApiRequestGuardMiddleware:
                             "; Path=/; HttpOnly; SameSite=Strict"
                         ).encode("ascii")
                         headers.append((b"set-cookie", cookie))
+                        headers.append((b"cache-control", b"no-store"))
                         message = {**message, "headers": headers}
                     await send(message)
                 response_send = set_session_cookie
