@@ -276,6 +276,17 @@ internal static class InstallerMaintenance
             return 0;
         }
 
+        if (SetupForm.IsPlanlineRunning(installDirectory))
+        {
+            MessageBox.Show(
+                "Close Planline before uninstalling it.",
+                "Uninstall Planline",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning
+            );
+            return 1;
+        }
+
         bool removeData = MessageBox.Show(
             "Do you also want to delete your local Planline data, including saved OCR crops and labels?\n\n" +
             "Choose No to keep your datasets.",
@@ -302,11 +313,13 @@ internal static class InstallerMaintenance
 
         var commands = new List<string>
         {
-            "Start-Sleep -Seconds 2",
+            // The current uninstaller exits immediately after Process.Start.
+            // Wait for that process handle before removing its executable folder.
+            $"Wait-Process -Id {Environment.ProcessId} -ErrorAction Stop",
             $"Remove-Item -LiteralPath {PsLiteral(desktopShortcut)} -Force -ErrorAction SilentlyContinue",
             $"Remove-Item -LiteralPath {PsLiteral(startMenuFolder)} -Recurse -Force -ErrorAction SilentlyContinue",
             "Remove-Item -Path 'Registry::HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Planline' -Recurse -Force -ErrorAction SilentlyContinue",
-            $"Remove-Item -LiteralPath {PsLiteral(installDirectory)} -Recurse -Force -ErrorAction SilentlyContinue",
+            $"Remove-Item -LiteralPath {PsLiteral(installDirectory)} -Recurse -Force -ErrorAction Stop",
         };
 
         if (removeData)
@@ -2059,7 +2072,7 @@ internal sealed class SetupForm : Form
         );
     }
 
-    private static bool IsPlanlineRunning(string installDirectory)
+    internal static bool IsPlanlineRunning(string installDirectory)
     {
         foreach (Process process in Process.GetProcessesByName("Planline"))
         {
