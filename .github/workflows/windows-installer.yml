@@ -102,10 +102,17 @@ jobs:
             throw "dotnet publish did not produce Planline.Setup.exe."
           }
 
+          $recoveryLog = Join-Path $env:TEMP "PlanlineRecoverySelfTest.failure.log"
+          Remove-Item $recoveryLog -Force -ErrorAction SilentlyContinue
           & $installer --test-install-recovery
           if ($LASTEXITCODE -ne 0) {
+            if (Test-Path $recoveryLog) {
+              Write-Error (Get-Content $recoveryLog -Raw)
+              Remove-Item $recoveryLog -Force -ErrorAction SilentlyContinue
+            }
             throw "The installer recovery self-tests failed (exit code $LASTEXITCODE)."
           }
+          Remove-Item $recoveryLog -Force -ErrorAction SilentlyContinue
 
           Copy-Item $installer "dist/Planline-Setup.exe" -Force
           $size = (Get-Item "dist/Planline-Setup.exe").Length
