@@ -109,8 +109,6 @@
         <div class="training-heading"><div><p class="eyebrow">04 / MODEL TRAINING</p><h2>Fine-tune the dimension recogniser</h2><p>Start from an official PaddleOCR recognition checkpoint, then fine-tune on your verified crop labels. The held-out test group is kept out of training.</p></div><div class="training-readiness" id="trainingReadiness">Collecting labelled crops</div></div>
         <p id="ocrDependencyNote" class="studio-hint dependency-note">Checking local OCR dependencies…</p>
         <div class="training-settings">
-          <input id="paddleSourcePath" type="hidden">
-          <input id="pretrainedPath" type="hidden">
           <div class="training-assets">
             <button id="prepareTrainingAssetsButton" class="toolbar-button" type="button">Prepare official training files</button>
             <p id="trainingAssetsStatus" class="studio-hint">Planline will download the pinned PaddleOCR source and matching pretrained weights automatically.</p>
