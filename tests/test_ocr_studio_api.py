@@ -105,7 +105,8 @@ def test_dataset_samples_endpoint_returns_limited_pages_and_summary_skips_full_i
 
 def test_ocr_job_list_paginates_and_reports_total(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", tmp_path / "ocr")
-    monkeypatch.setattr(ocr_studio_api, "_job_roots", lambda: [tmp_path / "jobs"])
+    from planline import ocr_training
+    monkeypatch.setattr(ocr_training, "_job_roots", lambda: [tmp_path / "jobs"])
     app = FastAPI()
     app.include_router(ocr_studio_api.router)
     client = TestClient(app)
