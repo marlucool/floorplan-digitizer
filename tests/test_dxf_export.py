@@ -97,6 +97,30 @@ def test_dxf_accepts_room_polygon_with_repeated_first_vertex() -> None:
     assert polyline["70"] == ["1"]
 
 
+def test_dxf_deduplicates_consecutive_and_explicit_closing_room_vertices() -> None:
+    request = sample_request(
+        segments=[],
+        rooms=[{
+            "id": "duplicate-room",
+            "vertices_px": [
+                {"x": 20, "y": 20},
+                {"x": 80, "y": 20},
+                {"x": 80, "y": 20},
+                {"x": 80, "y": 70},
+                {"x": 20, "y": 70},
+                {"x": 20, "y": 20},
+            ],
+        }],
+    )
+
+    exported = export_manual_geometry_dxf(request).decode("ascii")
+    pairs = list(zip(exported.splitlines()[0::2], exported.splitlines()[1::2]))
+    polyline = entity_fields(pairs, pairs.index(("0", "LWPOLYLINE")))
+
+    assert polyline["90"] == ["4"]
+    assert polyline["70"] == ["1"]
+
+
 def test_dxf_rejects_dimension_annotation_without_review_attestation() -> None:
     values = {
         "source_width": 200,

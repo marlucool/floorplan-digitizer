@@ -4327,7 +4327,11 @@ function renderDimensionNetworkResult(result) {
     const componentLine = document.createElement("p");
     componentLine.textContent = "Connected groups: " + (components.join(" · ") || "none");
     section.append(componentLine);
-    if (data.underconstrained) {
+    if (data.status === "not_evaluated") {
+      const note = document.createElement("p");
+      note.textContent = "This axis was not evaluated because no points or measurements were supplied for it.";
+      section.append(note);
+    } else if (data.underconstrained) {
       const note = document.createElement("p");
       note.textContent = "This axis has disconnected or unmeasured points. Their relative positions are unknown.";
       section.append(note);
@@ -4383,11 +4387,19 @@ function renderDimensionNetworkResult(result) {
   warning.textContent = unresolved
     ? unresolved + " constraint(s) are unresolved or not verified. They were not used to position points."
     : "Only the measurements marked Verified were used. Coordinates are relative to each connected group, not placed on the drawing.";
+  const notEvaluatedAxes = result.not_evaluated_axes || [];
+  const notEvaluatedMessage = notEvaluatedAxes.length
+    ? "No points or measurements were supplied for the " +
+      notEvaluatedAxes.map((axis) => axis.toUpperCase()).join(" and ") +
+      " axis. The overall network is incomplete; add verified dimensions before applying coordinates."
+    : "";
   warning.textContent = state.dimensionGraphAdjustmentUndo
     ? "The consistent verified network has been applied to the referenced wall draft. Re-check the translated geometry before export."
-    : unresolved
-      ? unresolved + " constraint(s) are unresolved or not verified. They were not used to position points."
-      : "Only the measurements marked Verified were used. Coordinates are relative to each connected group and have not been placed on the drawing yet.";
+    : notEvaluatedMessage
+      ? notEvaluatedMessage
+      : unresolved
+        ? unresolved + " constraint(s) are unresolved or not verified. They were not used to position points."
+        : "Only the measurements marked Verified were used. Coordinates are relative to each connected group and have not been placed on the drawing yet.";
   box.append(warning);
 
   const actionPanel = document.createElement("div");

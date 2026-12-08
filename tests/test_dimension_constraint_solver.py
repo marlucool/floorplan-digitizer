@@ -33,7 +33,7 @@ def constraint(
     }
 
 
-def test_solves_consistent_chains_and_overall_dimension_as_one_graph():
+def test_solves_x_chain_without_claiming_the_unmeasured_y_axis_is_consistent():
     request = DimensionConstraintGraphRequest(
         constraints=[
             constraint("ab", "A", "B", "3000"),
@@ -45,9 +45,12 @@ def test_solves_consistent_chains_and_overall_dimension_as_one_graph():
 
     result = solve_dimension_constraints(request)
 
-    assert result["status"] == "consistent"
+    assert result["status"] == "needs_review"
     assert result["underconstrained_axes"] == []
+    assert result["not_evaluated_axes"] == ["y"]
     assert result["axes"]["x"]["status"] == "consistent"
+    assert result["axes"]["y"]["status"] == "not_evaluated"
+    assert result["axes"]["y"]["evaluated"] is False
     assert result["axes"]["x"]["coordinates_mm_relative"] == {
         "A": "0", "B": "3000", "C": "7500", "D": "10000"
     }
@@ -206,8 +209,11 @@ def test_api_endpoint_returns_graph_diagnostics_without_touching_drawing_geometr
 
     assert response.status_code == 200
     payload = response.json()
-    assert payload["status"] == "consistent"
+    assert payload["status"] == "needs_review"
     assert payload["underconstrained_axes"] == []
+    assert payload["not_evaluated_axes"] == ["y"]
+    assert payload["axes"]["x"]["status"] == "consistent"
+    assert payload["axes"]["y"]["status"] == "not_evaluated"
     assert payload["geometry_modified"] is False
     assert payload["available_proposal_count"] == 0
 

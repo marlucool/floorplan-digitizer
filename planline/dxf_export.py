@@ -29,21 +29,34 @@ class RoomPolygonInput(BaseModel):
 
     @field_validator("vertices_px", mode="before")
     @classmethod
-    def remove_explicit_closing_vertex(cls, vertices: Any) -> Any:
-        """Accept either an open ring or one with its first point repeated at the end."""
-        if not isinstance(vertices, list) or len(vertices) < 4:
+    def normalise_polygon_vertices(cls, vertices: Any) -> Any:
+        """Remove redundant adjacent and explicit closing vertices from a ring."""
+        if not isinstance(vertices, list):
             return vertices
 
         def coordinates(point: Any) -> tuple[Any, Any] | None:
             if isinstance(point, dict):
-                return point.get("x"), point.get("y")
+                if "x" not in point or "y" not in point:
+                    return None
+                return point["x"], point["y"]
             if isinstance(point, PointPx):
                 return point.x, point.y
             return None
 
-        if coordinates(vertices[0]) == coordinates(vertices[-1]):
-            return vertices[:-1]
-        return vertices
+        deduplicated: list[Any] = []
+        for point in vertices:
+            current = coordinates(point)
+            previous = coordinates(deduplicated[-1]) if deduplicated else None
+            if current is not None and current == previous:
+                continue
+            deduplicated.append(point)
+
+        if len(deduplicated) > 1:
+            first = coordinates(deduplicated[0])
+            last = coordinates(deduplicated[-1])
+            if first is not None and first == last:
+                deduplicated.pop()
+        return deduplicated
 
 
 class OpeningMarkerInput(BaseModel):

@@ -240,9 +240,14 @@ def _solve_axis(
     # A lone declared/shared point with no measurement on this axis is
     # also under-constrained: its arbitrary origin is not evidence of a
     # measured coordinate.
-    underconstrained = len(components) > 1 or any(len(component) == 1 for component in components)
+    evaluated = bool(nodes)
+    underconstrained = evaluated and (
+        len(components) > 1 or any(len(component) == 1 for component in components)
+    )
     if conflicts:
         status = "contradiction"
+    elif not evaluated:
+        status = "not_evaluated"
     elif underconstrained or unresolved_ids:
         status = "needs_review"
     else:
@@ -263,6 +268,7 @@ def _solve_axis(
             {"id": f"{axis}-{index + 1:03d}", "nodes": component}
             for index, component in enumerate(components)
         ],
+        "evaluated": evaluated,
         "underconstrained": underconstrained,
         "unresolved_constraint_ids": sorted(unresolved_ids),
         "unverified_constraint_ids": sorted(unverified_ids),
@@ -297,6 +303,9 @@ def solve_dimension_constraints(
     underconstrained_axes = [
         axis for axis, result in axes.items() if result["underconstrained"]
     ]
+    not_evaluated_axes = [
+        axis for axis, result in axes.items() if not result["evaluated"]
+    ]
     proposals = [
         proposal
         for result in axes.values()
@@ -306,7 +315,7 @@ def solve_dimension_constraints(
 
     if conflicts:
         status = "contradiction"
-    elif unresolved or underconstrained_axes:
+    elif unresolved or underconstrained_axes or not_evaluated_axes:
         status = "needs_review"
     else:
         status = "consistent"
@@ -322,6 +331,7 @@ def solve_dimension_constraints(
             for identifier in result["unverified_constraint_ids"]
         }),
         "underconstrained_axes": underconstrained_axes,
+        "not_evaluated_axes": not_evaluated_axes,
         "proposals": proposals,
         "available_proposal_count": len(available_proposals),
         "tolerance_mm": _decimal_text(request.tolerance_mm),
