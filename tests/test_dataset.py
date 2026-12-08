@@ -537,6 +537,95 @@ def test_split_validation_requires_train_validation_and_test_samples(tmp_path: P
         validate_dataset(dataset_dir)
 
 
+def test_deleting_sample_keeps_image_referenced_by_another_manifest_entry(tmp_path: Path) -> None:
+    dataset_dir = _three_group_dataset(tmp_path)
+    manifest_path = dataset_dir / "manifest.jsonl"
+    entries = [
+        json.loads(line)
+        for line in manifest_path.read_text(encoding="utf-8").splitlines()
+    ]
+    shared = entries[0]
+    survivor = entries[1]
+    survivor["image_path"] = shared["image_path"]
+    survivor["crop_sha256"] = shared["crop_sha256"]
+    survivor["crop_phash"] = shared.get("crop_phash")
+    survivor["crop_phashes"] = shared.get("crop_phashes")
+    survivor["text"] = shared["text"]
+    manifest_path.write_text(
+        "".join(json.dumps(item, sort_keys=True) + "\n" for item in entries),
+        encoding="utf-8",
+    )
+    shared_path = dataset_dir / shared["image_path"]
+    assert shared_path.is_file()
+
+    result = delete_crop_sample(dataset_dir, shared["crop_id"])
+
+    assert result["samples"] == 2
+    assert shared_path.is_file()
+    remaining = [
+        json.loads(line)
+        for line in manifest_path.read_text(encoding="utf-8").splitlines()
+    ]
+    assert any(item["image_path"] == shared["image_path"] for item in remaining)
+    assert validate_dataset(dataset_dir)["samples"] == 2
+
+
+def test_split_metadata_reports_achieved_ratios_and_large_group_imbalance(tmp_path: Path) -> None:
+    csv_path = tmp_path / "imbalanced-labels.csv"
+    rows: list[tuple[str, str, str]] = []
+    # One large source group and five independent single-sample groups. The
+    # connected groups must remain indivisible even though the resulting
+    # distribution cannot approach the requested 80/10/10 proportions.
+    for index in range(100):
+        colour = (index, (index * 3) % 256, (index * 7) % 256)
+        filename = f"large-{index}.png"
+        Image.new("RGB", (12, 8), colour).save(tmp_path / filename)
+        rows.append((filename, "large-source", str(1000 + index)))
+    for index in range(5):
+        filename = f"small-{index}.png"
+        Image.new("RGB", (12, 8), (200 + index, 80 + index, 30 + index)).save(tmp_path / filename)
+        rows.append((filename, f"small-source-{index}", str(2000 + index)))
+
+    with csv_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=["image", "text", "source_id", "text_style", "verified"],
+        )
+        writer.writeheader()
+        for filename, source_id, label in rows:
+            writer.writerow({
+                "image": filename,
+                "text": label,
+                "source_id": source_id,
+                "text_style": "handwritten",
+                "verified": "true",
+            })
+
+    dataset_dir = tmp_path / "imbalanced-dataset"
+    import_crop_csv(csv_path, dataset_dir)
+    split_data = create_grouped_splits(dataset_dir)
+
+    total = sum(split_data["sample_counts"].values())
+    assert split_data["achieved_ratios"] == {
+        name: round(count / total, 6)
+        for name, count in split_data["sample_counts"].items()
+    }
+    assert split_data["target_ratios"] == {"train": 0.8, "validation": 0.1, "test": 0.1}
+    assert any("Achieved split ratios differ materially" in warning for warning in split_data["warnings"])
+    assert validate_dataset(dataset_dir)["splits_present"] is True
+
+
+def test_split_validation_rejects_achieved_ratios_that_do_not_match_assignments(tmp_path: Path) -> None:
+    dataset_dir = _three_group_dataset(tmp_path)
+    split_path = dataset_dir / "splits.json"
+    split_data = json.loads(split_path.read_text(encoding="utf-8"))
+    split_data["achieved_ratios"] = {"train": 0.8, "validation": 0.1, "test": 0.1}
+    split_path.write_text(json.dumps(split_data), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="achieved_ratios do not match"):
+        validate_dataset(dataset_dir)
+
+
 def test_legacy_manifest_without_crop_hash_still_groups_identical_images(tmp_path: Path) -> None:
     csv_path = tmp_path / "labels.csv"
     Image.new("RGB", (12, 8), "white").save(tmp_path / "duplicate-a.png")
