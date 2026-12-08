@@ -546,6 +546,13 @@ def test_health_does_not_load_models(monkeypatch) -> None:
     assert payload["geometry_available"] is False
 
 
+def test_documentation_svg_is_not_classified_as_inline_image() -> None:
+    from planline.documentation import SUPPORTED_IMAGE_SUFFIXES
+
+    assert ".svg" not in SUPPORTED_IMAGE_SUFFIXES
+    assert {".png", ".jpg", ".jpeg", ".webp", ".gif"}.issubset(SUPPORTED_IMAGE_SUFFIXES)
+
+
 def test_web_ui_assets_and_architecture_notes_are_served() -> None:
     client = TestClient(api.app)
     home = client.get("/")
