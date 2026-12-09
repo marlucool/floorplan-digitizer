@@ -189,14 +189,32 @@ def _dataset_payload(dataset_id: str, dataset_dir: Path) -> dict[str, Any]:
         })
     available_models = []
     runs_dir = dataset_dir / "training_runs"
-    if runs_dir.is_dir():
-        for run_dir in sorted(runs_dir.iterdir(), key=lambda path: path.stat().st_mtime, reverse=True):
+    try:
+        run_dirs = list(runs_dir.iterdir())
+    except OSError:
+        run_dirs = []
+
+    def run_mtime(path: Path) -> float:
+        try:
+            return path.stat().st_mtime
+        except OSError:
+            # A run may be removed or become inaccessible while the list is read.
+            return 0.0
+
+    for run_dir in sorted(run_dirs, key=run_mtime, reverse=True):
+        try:
+            if not run_dir.is_dir():
+                continue
             model_dir = run_dir / "inference"
-            if _has_exported_inference_weights(model_dir):
-                available_models.append({
-                    "model_dir": str(model_dir.resolve()),
-                    "label": run_dir.name,
-                })
+            if not _has_exported_inference_weights(model_dir):
+                continue
+            model_path = str(model_dir.resolve())
+        except (OSError, RuntimeError):
+            continue
+        available_models.append({
+            "model_dir": model_path,
+            "label": run_dir.name,
+        })
     return {
         "dataset_id": dataset_id,
         "dataset_dir": str(dataset_dir),

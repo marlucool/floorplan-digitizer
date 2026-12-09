@@ -321,6 +321,49 @@ def test_ocr_model_catalog_keeps_other_models_when_one_weight_file_disappears(
     assert any(item["kind"] == "base" for item in models)
 
 
+def test_dataset_payload_keeps_models_when_run_mtime_disappears(
+    tmp_path: Path, monkeypatch
+) -> None:
+    dataset_dir = tmp_path / "dataset"
+    run_dir = dataset_dir / "training_runs" / "012345abcdef"
+    inference_dir = run_dir / "inference"
+    inference_dir.mkdir(parents=True)
+    (inference_dir / "inference.pdiparams").write_bytes(b"valid model")
+
+    original_stat = Path.stat
+
+    def disappearing_run_stat(path: Path, *args, **kwargs):
+        if path == run_dir:
+            raise FileNotFoundError(path)
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", disappearing_run_stat)
+    payload = ocr_studio_api._dataset_payload("dataset", dataset_dir)
+
+    assert len(payload["available_models"]) == 1
+    assert payload["available_models"][0]["label"] == "012345abcdef"
+
+
+def test_dataset_payload_survives_training_runs_directory_disappearing(
+    tmp_path: Path, monkeypatch
+) -> None:
+    dataset_dir = tmp_path / "dataset"
+    runs_dir = dataset_dir / "training_runs"
+    runs_dir.mkdir(parents=True)
+
+    original_iterdir = Path.iterdir
+
+    def disappearing_iterdir(path: Path):
+        if path == runs_dir:
+            raise FileNotFoundError(path)
+        return original_iterdir(path)
+
+    monkeypatch.setattr(Path, "iterdir", disappearing_iterdir)
+    payload = ocr_studio_api._dataset_payload("dataset", dataset_dir)
+
+    assert payload["available_models"] == []
+
+
 def test_review_recognition_returns_unverified_crop_predictions(tmp_path, monkeypatch) -> None:
     from planline import api as planline_api
 
