@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import logging
+import logging
 import os
 import shutil
 import stat
@@ -49,6 +50,7 @@ from .ocr_training import (
 from .ocr_training_assets import ensure_training_assets, training_assets_status
 from .ocr_quality import audit_dataset
 
+logger = logging.getLogger(__name__)
 _OCR_INFERENCE_LOCK = threading.Lock()
 BASE_RECOGNITION_MODELS = {
     "base:PP-OCRv5_mobile_rec": "PP-OCRv5_mobile_rec",
@@ -1029,8 +1031,12 @@ def start_ocr_training(dataset_id: str, request: StartTrainingRequest) -> dict[s
         managed_checkpoint = Path(assets["pretrained_model"]).resolve()
         if paddleocr_dir != managed_source or pretrained_model != managed_checkpoint:
             raise ValueError("Prepared training assets did not resolve to their managed cache paths.")
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Could not prepare official PaddleOCR training assets: {exc}") from exc
+    except Exception:
+        logger.exception("Could not prepare official PaddleOCR training assets")
+        raise HTTPException(
+            status_code=502,
+            detail="Could not prepare official PaddleOCR training assets. Check the local server log.",
+        ) from None
 
     dataset_dir = _dataset_dir(dataset_id)
     try:

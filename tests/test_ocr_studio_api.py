@@ -853,6 +853,34 @@ def test_training_asset_status_and_prepare_routes(monkeypatch, tmp_path: Path) -
     assert ready.json()["pretrained_model"] == prepared["pretrained_model"]
 
 
+def test_training_route_does_not_expose_asset_provisioning_exceptions(
+    monkeypatch, tmp_path: Path, caplog
+) -> None:
+    monkeypatch.setattr(ocr_studio_api, "_require_supported_paddle_python", lambda: None)
+    monkeypatch.setattr(ocr_studio_api, "_paddle_gpu_available", lambda: False)
+    monkeypatch.setattr(
+        ocr_studio_api,
+        "ensure_training_assets",
+        lambda _variant: (_ for _ in ()).throw(OSError("private cache path /secret/model.pdparams")),
+    )
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+
+    with caplog.at_level("ERROR", logger="planline.ocr_studio_api"):
+        response = client.post(
+            "/api/ocr/datasets/example/train",
+            json={"epochs": 2, "batch_size": 4, "use_gpu": False},
+        )
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == (
+        "Could not prepare official PaddleOCR training assets. Check the local server log."
+    )
+    assert "/secret/model.pdparams" not in response.json()["detail"]
+    assert "private cache path" in caplog.text
+
+
 def test_training_route_automatically_provisions_missing_asset_paths(
     monkeypatch, tmp_path: Path
 ) -> None:
