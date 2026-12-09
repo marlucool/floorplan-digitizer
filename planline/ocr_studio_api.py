@@ -242,8 +242,9 @@ def _dataset_payload_unlocked(
 
     for run_dir in sorted(run_dirs, key=run_mtime, reverse=True):
         try:
-            if not run_dir.is_dir():
-                continue
+            # The inference directory and its regular parameter files are the
+            # authoritative existence checks; a separate run_dir.stat() would
+            # reintroduce the cleanup race this listing is designed to tolerate.
             model_dir = run_dir / "inference"
             if not _has_exported_inference_weights(model_dir):
                 continue
