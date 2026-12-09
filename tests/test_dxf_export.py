@@ -119,22 +119,21 @@ def test_dxf_rejects_non_finite_coordinates() -> None:
         )
 
 
-def test_dxf_normalises_duplicate_closing_room_vertex() -> None:
-    request = sample_request(
-        segments=[],
-        rooms=[{
-            "id": "room-duplicate-close",
-            "vertices_px": [
-                {"x": 20, "y": 20},
-                {"x": 80, "y": 20},
-                {"x": 80, "y": 70},
-                {"x": 20, "y": 70},
-                {"x": 20, "y": 20},
-            ],
-        }],
-    )
-
-    assert len(request.rooms[0].vertices_px) == 4
+def test_dxf_rejects_duplicate_closing_room_vertex() -> None:
+    with pytest.raises(ValidationError, match="zero-length edge"):
+        sample_request(
+            segments=[],
+            rooms=[{
+                "id": "room-duplicate-close",
+                "vertices_px": [
+                    {"x": 20, "y": 20},
+                    {"x": 80, "y": 20},
+                    {"x": 80, "y": 70},
+                    {"x": 20, "y": 70},
+                    {"x": 20, "y": 20},
+                ],
+            }],
+        )
 
 
 def test_dxf_rejects_overlapping_adjacent_room_edges() -> None:
