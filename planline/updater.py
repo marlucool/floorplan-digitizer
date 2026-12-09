@@ -194,10 +194,12 @@ def _checksum_for_installer(payload: bytes) -> str:
         rf"^([0-9a-fA-F]{{64}})\s+\*?{re.escape(INSTALLER_NAME)}\s*$",
         re.MULTILINE,
     )
-    match = pattern.search(text)
-    if not match:
-        raise UpdateError("The release checksum manifest does not contain Planline-Setup.exe.")
-    return match.group(1).lower()
+    matches = pattern.findall(text)
+    if len(matches) != 1:
+        raise UpdateError(
+            "The release checksum manifest must contain exactly one Planline-Setup.exe entry."
+        )
+    return matches[0].lower()
 
 
 def _download_asset(url: str, destination: Path) -> str:

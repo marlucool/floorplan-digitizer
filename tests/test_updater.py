@@ -133,6 +133,18 @@ def test_checksum_parser_requires_the_exact_installer_filename() -> None:
         updater._checksum_for_installer(f"{digest}  other.exe\n".encode())
 
 
+def test_checksum_parser_rejects_duplicate_installer_entries() -> None:
+    digest_a = "a" * 64
+    digest_b = "b" * 64
+    payload = (
+        f"{digest_a}  Planline-Setup.exe\n"
+        f"{digest_b} *Planline-Setup.exe\n"
+    ).encode("utf-8")
+
+    with pytest.raises(updater.UpdateError, match="exactly one"):
+        updater._checksum_for_installer(payload)
+
+
 def test_asset_url_is_limited_to_this_repository_release_downloads() -> None:
     assert updater._is_release_asset_url(
         "https://github.com/marlucool/floorplan-digitizer/releases/download/planline-v0.1.2/Planline-Setup.exe"
