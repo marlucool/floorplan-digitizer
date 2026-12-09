@@ -11,6 +11,9 @@
   };
 
   const terminalStatuses = new Set(["completed", "completed_no_export", "failed", "cancelled", "interrupted"]);
+  const FAST_POLL_INTERVAL_MS = 1800;
+  const SLOW_POLL_INTERVAL_MS = 10000;
+  const SLOW_POLL_AFTER_FAILURES = 5;
 
   function message(text, kind = "info") {
     const node = $("#annotationMessage");
@@ -25,7 +28,9 @@
       const detail = Array.isArray(payload.detail)
         ? payload.detail.map((item) => item.msg || "Invalid input").join("; ")
         : payload.detail || `Request failed (${response.status})`;
-      throw new Error(detail);
+      const error = new Error(detail);
+      error.status = response.status;
+      throw error;
     }
     return payload;
   }
@@ -669,7 +674,7 @@
     $("#jobStatus").textContent = (job.status || "queued").toUpperCase();
     $("#jobProgressBar").style.width = "0%";
     $("#cancelJobButton").classList.remove("hidden"); refreshTrainingButtons();
-    pollJob(); state.pollTimer = setInterval(pollJob, 1800);
+    pollJob(); state.pollTimer = setInterval(pollJob, FAST_POLL_INTERVAL_MS);
   }
 
   async function pollJob() {
@@ -679,6 +684,10 @@
     try {
       const job = await api(`/api/ocr/jobs/${encodeURIComponent(jobId)}`);
       if (state.activeJobId !== jobId) return;
+      if (state.pollFailures > 0 && state.pollTimer) {
+        clearInterval(state.pollTimer);
+        state.pollTimer = setInterval(pollJob, FAST_POLL_INTERVAL_MS);
+      }
       state.pollFailures = 0;
       $("#jobStatus").textContent = (job.status || "unknown").replaceAll("_", " ").toUpperCase();
       $("#jobLog").textContent = job.logs || "";
@@ -698,10 +707,40 @@
       }
     } catch (error) {
       if (state.activeJobId !== jobId) return;
+      const status = Number(error.status || 0);
+
+      if (status === 404) {
+        clearInterval(state.pollTimer);
+        state.pollTimer = null;
+        state.activeJobId = null;
+        $("#jobStatus").textContent = "JOB NOT FOUND";
+        $("#jobLog").textContent += "\nThis job record is no longer available. Refresh OCR Studio to load the current job list.";
+        $("#cancelJobButton").classList.add("hidden");
+        refreshTrainingButtons();
+        message("Stopped polling because the OCR job record was not found.", "error");
+        return;
+      }
+
+      if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
+        clearInterval(state.pollTimer);
+        state.pollTimer = null;
+        $("#jobStatus").textContent = status === 401 || status === 403 ? "SESSION ERROR" : "STATUS ERROR";
+        $("#jobLog").textContent += "\nStatus polling stopped after HTTP " + status + ": " + error.message + ". Refresh OCR Studio to reconnect to this job.";
+        $("#cancelJobButton").classList.add("hidden");
+        refreshTrainingButtons();
+        message("OCR job status could not be read. Refresh OCR Studio to reconnect.", "error");
+        return;
+      }
+
       state.pollFailures += 1;
-      $("#jobStatus").textContent = "RECONNECTING";
+      $("#jobStatus").textContent = "RECONNECTING (" + state.pollFailures + ")";
       if (state.pollFailures === 1) {
         $("#jobLog").textContent += "\nConnection interrupted; retrying status updates…";
+      }
+      if (state.pollFailures === SLOW_POLL_AFTER_FAILURES && state.pollTimer) {
+        clearInterval(state.pollTimer);
+        state.pollTimer = setInterval(pollJob, SLOW_POLL_INTERVAL_MS);
+        $("#jobLog").textContent += "\nStatus service is still unavailable; retrying every 10 seconds.";
       }
     } finally {
       state.pollInFlight = false;

@@ -119,6 +119,7 @@ def test_ocr_benchmark_shows_style_scores_and_limited_test_scope() -> None:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
 
+    benchmark_start_count = 0
     benchmark_report = {
         "engine": "PaddleOCR",
         "model": "PP-OCRv5_mobile_rec",
@@ -171,6 +172,7 @@ def test_ocr_benchmark_shows_style_scores_and_limited_test_scope() -> None:
             page.on("pageerror", lambda error: page_errors.append(str(error)))
 
             def api_mock(route) -> None:
+                nonlocal benchmark_start_count
                 request = route.request
                 path = urlparse(request.url).path
                 api_requests.append(request.method + " " + path)
@@ -230,12 +232,16 @@ def test_ocr_benchmark_shows_style_scores_and_limited_test_scope() -> None:
                 elif path == "/api/ocr/jobs" and request.method == "GET":
                     route.fulfill(json={"jobs": []})
                 elif path == "/api/ocr/datasets/handwriting/benchmark" and request.method == "POST":
+                    benchmark_start_count += 1
+                    job_id = "benchmark-001" if benchmark_start_count == 1 else "missing-job"
                     route.fulfill(json={
-                        "job_id": "benchmark-001",
+                        "job_id": job_id,
                         "kind": "benchmark",
                         "status": "queued",
                         "logs": "Starting held-out benchmark.",
                     })
+                elif path == "/api/ocr/jobs/missing-job" and request.method == "GET":
+                    route.fulfill(status=404, json={"detail": "OCR job not found."})
                 elif path == "/api/ocr/jobs/benchmark-001" and request.method == "GET":
                     route.fulfill(json={
                         "job_id": "benchmark-001",
@@ -288,6 +294,24 @@ def test_ocr_benchmark_shows_style_scores_and_limited_test_scope() -> None:
             assert warnings.count() == 2
             assert "not evidence of generalisation" in warnings.first.inner_text()
             assert "unseen handwriting authors" in warnings.nth(1).inner_text()
+
+            # A deleted job record must stop polling rather than retrying the
+            # same permanent 404 at the normal polling interval.
+            page.locator("#benchmarkBaseButton").click()
+            page.wait_for_function(
+                "document.querySelector('#jobStatus').textContent === 'JOB NOT FOUND'"
+            )
+            missing_job_polls = [
+                request for request in api_requests
+                if request == "GET /api/ocr/jobs/missing-job"
+            ]
+            assert len(missing_job_polls) == 1
+            assert page.locator("#cancelJobButton").is_hidden()
+            page.wait_for_timeout(2100)
+            assert len([
+                request for request in api_requests
+                if request == "GET /api/ocr/jobs/missing-job"
+            ]) == 1
             browser.close()
     finally:
         server.shutdown()
