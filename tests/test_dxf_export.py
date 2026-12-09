@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import math
 
 import ezdxf
 import pytest
@@ -161,6 +162,45 @@ def test_dxf_rejects_geometry_outside_source_bounds() -> None:
             "start_px": {"x": 20, "y": 10},
             "end_px": {"x": 201, "y": 10},
         }], rooms=[])
+
+
+def test_dxf_rejects_non_finite_coordinates() -> None:
+    with pytest.raises(ValidationError):
+        sample_request(
+            segments=[{
+                "id": "wall-nan",
+                "start_px": {"x": float("nan"), "y": 10},
+                "end_px": {"x": 60, "y": 10},
+            }],
+            rooms=[],
+        )
+
+
+def test_dxf_rejects_duplicate_closing_room_vertex() -> None:
+    with pytest.raises(ValidationError, match="zero-length edge"):
+        sample_request(
+            segments=[],
+            rooms=[{
+                "id": "room-duplicate-close",
+                "vertices_px": [
+                    {"x": 20, "y": 20},
+                    {"x": 80, "y": 20},
+                    {"x": 80, "y": 70},
+                    {"x": 20, "y": 70},
+                    {"x": 20, "y": 20},
+                ],
+            }],
+        )
+
+
+def test_dxf_bounds_room_polygon_validation_cost() -> None:
+    vertices = [
+        {"x": 100 + 80 * math.cos(index * 2 * math.pi / 1001),
+         "y": 50 + 40 * math.sin(index * 2 * math.pi / 1001)}
+        for index in range(1001)
+    ]
+    with pytest.raises(ValidationError):
+        sample_request(segments=[], rooms=[{"id": "oversized", "vertices_px": vertices}])
 
 
 def test_dxf_rejects_zero_length_wall_and_self_intersecting_room() -> None:

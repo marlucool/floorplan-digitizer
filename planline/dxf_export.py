@@ -12,8 +12,8 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class PointPx(BaseModel):
-    x: float = Field(ge=0, le=25_000_000)
-    y: float = Field(ge=0, le=25_000_000)
+    x: float = Field(ge=0, le=25_000_000, allow_inf_nan=False)
+    y: float = Field(ge=0, le=25_000_000, allow_inf_nan=False)
 
 
 class WallSegmentInput(BaseModel):
@@ -25,7 +25,7 @@ class WallSegmentInput(BaseModel):
 
 class RoomPolygonInput(BaseModel):
     id: str = Field(min_length=1, max_length=80)
-    vertices_px: list[PointPx] = Field(min_length=3, max_length=10_000)
+    vertices_px: list[PointPx] = Field(min_length=3, max_length=1_000)
 
     @field_validator("vertices_px", mode="before")
     @classmethod
@@ -142,8 +142,13 @@ class ManualGeometryDXFRequest(BaseModel):
                 raise ValueError(f"Wall {segment.id} has zero length.")
 
         for room in self.rooms:
-            for point in room.vertices_px:
+            for index, point in enumerate(room.vertices_px):
                 check_point(point)
+                next_point = room.vertices_px[(index + 1) % len(room.vertices_px)]
+                if math.hypot(next_point.x - point.x, next_point.y - point.y) <= 1e-9:
+                    raise ValueError(
+                        f"Room {room.id} contains a zero-length edge; remove duplicate consecutive or closing vertices."
+                    )
             if _polygon_self_intersects(room.vertices_px):
                 raise ValueError(f"Room {room.id} self-intersects.")
             if _polygon_area(room.vertices_px) <= 1e-9:
