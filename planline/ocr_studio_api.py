@@ -321,28 +321,47 @@ def prepare_training_assets(request: TrainingAssetsRequest) -> dict[str, Any]:
 
 @router.get("/models")
 def list_ocr_recognition_models() -> dict[str, Any]:
-    """List supported base recognisers and exported models from local datasets."""
+    """List supported base recognisers and exported models from local datasets.
+
+    Dataset and training directories can be cleaned up while the catalogue is
+    being read. A transient filesystem error should only hide the affected
+    candidate, never suppress the built-in models or unrelated trained models.
+    """
     models = [
         {"model_id": model_id, "label": model_name.replace("_", " "), "kind": "base"}
         for model_id, model_name in BASE_RECOGNITION_MODELS.items()
     ]
-    if OCR_DATASET_ROOT.is_dir():
-        for dataset_dir in sorted(OCR_DATASET_ROOT.iterdir(), key=lambda path: path.name.lower()):
+    try:
+        dataset_dirs = sorted(OCR_DATASET_ROOT.iterdir(), key=lambda path: path.name.lower())
+    except OSError:
+        return {"models": models}
+
+    for dataset_dir in dataset_dirs:
+        try:
             if not dataset_dir.is_dir() or not DATASET_ID_RE.fullmatch(dataset_dir.name):
                 continue
             runs_dir = dataset_dir / "training_runs"
             if not runs_dir.is_dir():
                 continue
-            for run_dir in sorted(runs_dir.iterdir(), key=lambda path: path.name):
-                inference_dir = run_dir / "inference"
-                if run_dir.is_dir() and re.fullmatch(r"[a-f0-9]{12}", run_dir.name) and _has_exported_inference_weights(inference_dir):
-                    models.append({
-                        "model_id": f"trained:{dataset_dir.name}:{run_dir.name}",
-                        "label": f"{dataset_dir.name} · {run_dir.name}",
-                        "kind": "trained",
-                    })
-    return {"models": models}
+            run_dirs = sorted(runs_dir.iterdir(), key=lambda path: path.name)
+        except OSError:
+            continue
 
+        for run_dir in run_dirs:
+            try:
+                if not run_dir.is_dir() or not re.fullmatch(r"[a-f0-9]{12}", run_dir.name):
+                    continue
+                inference_dir = run_dir / "inference"
+                if not _has_exported_inference_weights(inference_dir):
+                    continue
+            except OSError:
+                continue
+            models.append({
+                "model_id": f"trained:{dataset_dir.name}:{run_dir.name}",
+                "label": f"{dataset_dir.name} · {run_dir.name}",
+                "kind": "trained",
+            })
+    return {"models": models}
 
 @router.post("/recognize-review")
 def recognize_review_crops(

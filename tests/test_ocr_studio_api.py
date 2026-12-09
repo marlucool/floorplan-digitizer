@@ -265,6 +265,62 @@ def test_ocr_model_list_includes_base_and_local_fine_tuned_models(tmp_path: Path
     assert len(dataset_payload["available_models"]) == 1
 
 
+def test_ocr_model_catalog_keeps_unaffected_models_when_a_run_directory_disappears(
+    tmp_path: Path, monkeypatch
+) -> None:
+    root = tmp_path / "ocr"
+    root.mkdir()
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", root)
+
+    removed_runs = root / "dataset-a" / "training_runs"
+    removed_runs.mkdir(parents=True)
+    valid_inference = root / "dataset-b" / "training_runs" / "012345abcdef" / "inference"
+    valid_inference.mkdir(parents=True)
+    (valid_inference / "inference.pdiparams").write_bytes(b"valid model")
+
+    original_iterdir = Path.iterdir
+
+    def disappearing_iterdir(path: Path):
+        if path == removed_runs:
+            raise FileNotFoundError(path)
+        return original_iterdir(path)
+
+    monkeypatch.setattr(Path, "iterdir", disappearing_iterdir)
+    models = ocr_studio_api.list_ocr_recognition_models()["models"]
+
+    assert any(item["kind"] == "base" for item in models)
+    assert any(item["model_id"] == "trained:dataset-b:012345abcdef" for item in models)
+
+
+def test_ocr_model_catalog_keeps_other_models_when_one_weight_file_disappears(
+    tmp_path: Path, monkeypatch
+) -> None:
+    root = tmp_path / "ocr"
+    root.mkdir()
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", root)
+
+    missing = root / "dataset-a" / "training_runs" / "aaaaaaaaaaaa" / "inference" / "model.pdiparams"
+    valid = root / "dataset-b" / "training_runs" / "bbbbbbbbbbbb" / "inference" / "model.pdiparams"
+    missing.parent.mkdir(parents=True)
+    valid.parent.mkdir(parents=True)
+    missing.write_bytes(b"model")
+    valid.write_bytes(b"model")
+
+    original_stat = Path.stat
+
+    def disappearing_stat(path: Path, *args, **kwargs):
+        if path == missing:
+            raise FileNotFoundError(path)
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", disappearing_stat)
+    models = ocr_studio_api.list_ocr_recognition_models()["models"]
+
+    assert not any(item["model_id"] == "trained:dataset-a:aaaaaaaaaaaa" for item in models)
+    assert any(item["model_id"] == "trained:dataset-b:bbbbbbbbbbbb" for item in models)
+    assert any(item["kind"] == "base" for item in models)
+
+
 def test_review_recognition_returns_unverified_crop_predictions(tmp_path, monkeypatch) -> None:
     from planline import api as planline_api
 
