@@ -119,7 +119,7 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
             page.wait_for_function("!document.querySelector('#saveCropButton').disabled")
             page.locator("#saveCropButton").click()
             page.wait_for_selector(".sample-row")
-            assert page.locator(".sample-row-info strong").inner_text() == "4,200 mm"
+            assert page.locator(".sample-row-info strong").last.inner_text() == "4,200 mm"
             assert "QUEUE COMPLETE" in page.locator("#queueStatus").inner_text()
             page.locator("#loadMoreSamplesButton").click()
             page.wait_for_function("document.querySelectorAll('.sample-row').length === 3")
