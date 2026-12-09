@@ -118,7 +118,9 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
             page.locator("#labelVerified").check()
             page.wait_for_function("!document.querySelector('#saveCropButton').disabled")
             page.locator("#saveCropButton").click()
-            page.wait_for_selector(".sample-row")
+            page.wait_for_function(
+                "Array.from(document.querySelectorAll('.sample-row-info strong')).some(item => item.textContent === '4,200 mm')"
+            )
             assert "4,200 mm" in page.locator(".sample-row-info strong").all_text_contents()
             assert "QUEUE COMPLETE" in page.locator("#queueStatus").inner_text()
             page.locator("#loadMoreSamplesButton").click()
@@ -174,7 +176,11 @@ def test_ocr_studio_explains_corrupt_dataset_manifest() -> None:
             page.route("**/api/ocr/**", api_mock)
             page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html")
             page.wait_for_function(
-                "document.querySelector('#datasetHint').textContent.includes('Invalid JSON in manifest.jsonl line 1.')"
+                "document.querySelector('#datasetSelect option[value=broken]') !== null"
+            )
+            page.locator("#datasetSelect").select_option("broken")
+            page.wait_for_function(
+                "document.querySelector('#datasetHint').textContent.includes('Invalid JSON in manifest.jsonl line 1.') && document.querySelector('#datasetState').textContent === 'CHECK DATA'"
             )
             assert page.locator("#datasetState").inner_text() == "CHECK DATA"
             assert page.locator("#exportDatasetButton").is_disabled()
