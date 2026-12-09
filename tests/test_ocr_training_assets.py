@@ -31,6 +31,31 @@ def test_training_asset_status_requires_source_config_and_nonempty_weights(tmp_p
     assert Path(ready["pretrained_model"]).stat().st_size >= ocr_training_assets._MIN_ASSET_BYTES
 
 
+def test_training_asset_status_treats_disappearing_checkpoint_as_missing(
+    tmp_path: Path, monkeypatch
+) -> None:
+    paths = ocr_training_assets._paths(tmp_path, "mobile")
+    (paths["source_dir"] / "tools").mkdir(parents=True)
+    paths["config_path"].parent.mkdir(parents=True)
+    paths["source_dir"].joinpath("tools", "train.py").write_text("# train", encoding="utf-8")
+    paths["config_path"].write_text("Global: {}", encoding="utf-8")
+    paths["weights_path"].parent.mkdir(parents=True)
+    paths["weights_path"].write_bytes(b"x" * ocr_training_assets._MIN_ASSET_BYTES)
+
+    original_stat = Path.stat
+
+    def disappearing_stat(path: Path, *args, **kwargs):
+        if path == paths["weights_path"]:
+            raise FileNotFoundError(path)
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", disappearing_stat)
+    status = ocr_training_assets.training_assets_status("mobile", root=tmp_path)
+
+    assert status["ready"] is False
+    assert status["missing"] == ["weights"]
+
+
 def test_ensure_training_assets_downloads_pinned_source_and_variant_weights(
     tmp_path: Path, monkeypatch
 ) -> None:

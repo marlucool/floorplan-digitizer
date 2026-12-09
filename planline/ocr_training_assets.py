@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import tempfile
 import threading
 import urllib.request
@@ -75,10 +76,16 @@ def training_assets_status(model_variant: str = "mobile", *, root: Path | None =
     with _PROVISION_LOCK:
         source_ready = (paths["source_dir"] / "tools" / "train.py").is_file()
         config_ready = paths["config_path"].is_file()
-        weights_ready = (
-            paths["weights_path"].is_file()
-            and paths["weights_path"].stat().st_size >= _MIN_ASSET_BYTES
-        )
+        try:
+            weights_metadata = paths["weights_path"].stat()
+            weights_ready = (
+                stat.S_ISREG(weights_metadata.st_mode)
+                and weights_metadata.st_size >= _MIN_ASSET_BYTES
+            )
+        except OSError:
+            # The checkpoint can be replaced or removed while the status view is
+            # being refreshed; report it as missing and let provisioning repair it.
+            weights_ready = False
         missing = []
         if not source_ready or not config_ready:
             missing.append("source")
@@ -114,12 +121,26 @@ def _download_atomic(
         raise ValueError("expected_sha256 must be a 64-character lowercase SHA-256 digest.")
 
     destination.parent.mkdir(parents=True, exist_ok=True)
-    if destination.is_file() and _MIN_ASSET_BYTES <= destination.stat().st_size <= max_bytes:
-        cached_digest = _sha256_file(destination)
-        if expected_sha256 is None or hmac.compare_digest(cached_digest, expected_sha256):
-            return cached_digest
-        # Never reuse a cached checkpoint whose digest differs from the pin.
-        destination.unlink()
+    try:
+        cached_metadata = destination.stat()
+        cache_is_usable = (
+            stat.S_ISREG(cached_metadata.st_mode)
+            and _MIN_ASSET_BYTES <= cached_metadata.st_size <= max_bytes
+        )
+    except OSError:
+        cache_is_usable = False
+
+    if cache_is_usable:
+        try:
+            cached_digest = _sha256_file(destination)
+        except OSError:
+            # A concurrent cleanup may remove the cached file after stat().
+            cached_digest = None
+        if cached_digest is not None:
+            if expected_sha256 is None or hmac.compare_digest(cached_digest, expected_sha256):
+                return cached_digest
+            # Never reuse a cached checkpoint whose digest differs from the pin.
+            destination.unlink(missing_ok=True)
 
     temporary = destination.with_name(
         destination.name + f".{os.getpid()}.{threading.get_ident()}.part"
