@@ -219,7 +219,9 @@
       const small = document.createElement("span"); small.textContent = label;
       item.append(strong, small); stats.append(item);
     });
-    if (summary.splits_present) {
+    if (summary.valid === false && summary.validation_error) {
+      $("#datasetHint").textContent = `Dataset needs repair: ${summary.validation_error}`;
+    } else if (summary.splits_present) {
       const splits = summary.split_counts || {};
       $("#datasetHint").textContent = `Train ${splits.train || 0} · validation ${splits.validation || 0} · held-out test ${splits.test || 0}. Editing labels invalidates these splits.`;
     } else {
