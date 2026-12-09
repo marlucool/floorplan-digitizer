@@ -250,7 +250,7 @@ def test_checkpoint_download_recovers_when_cached_file_disappears_after_lookup(
     downloaded = (b"new-checkpoint" * ((ocr_training_assets._MIN_ASSET_BYTES // 14) + 1))[:ocr_training_assets._MIN_ASSET_BYTES]
     payload = downloaded
     destination = tmp_path / "weights.pdparams"
-    destination.write_bytes(b"old" * (ocr_training_assets._MIN_ASSET_BYTES // 3))
+    destination.write_bytes(b"old" * ((ocr_training_assets._MIN_ASSET_BYTES // 3) + 1))
 
     class FakeResponse:
         status = 200
