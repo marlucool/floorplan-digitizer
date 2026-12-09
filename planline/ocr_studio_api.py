@@ -38,6 +38,7 @@ from .dataset import (
     _write_entries,
 )
 from .ocr_training import (
+    _has_exported_inference_weights,
     cancel_job,
     exported_recognition_model_name,
     get_job,
