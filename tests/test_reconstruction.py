@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+from pydantic import ValidationError
 from fastapi.testclient import TestClient
 
 from planline.api import app
@@ -57,6 +58,16 @@ def sample_request(**overrides) -> WallReconstructionRequest:
     }
     values.update(overrides)
     return WallReconstructionRequest(**values)
+
+
+def test_reconstruction_rejects_non_finite_confidence_and_scale_tolerance() -> None:
+    values = sample_request().model_dump()
+    values["detections"][0]["confidence"] = float("nan")
+    with pytest.raises(ValidationError):
+        WallReconstructionRequest(**values)
+
+    with pytest.raises(ValidationError):
+        sample_request(scale_consistency_percent=float("nan"))
 
 
 def test_reconstructs_editable_wall_faces_from_both_confirmed_axes() -> None:

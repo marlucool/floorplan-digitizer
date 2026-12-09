@@ -20,7 +20,7 @@ from .dimensions import interpret_dimension_text
 class ReconstructionDetection(BaseModel):
     id: str = Field(min_length=1, max_length=100)
     class_name: str = Field(min_length=1, max_length=40)
-    confidence: float = Field(ge=0, le=1)
+    confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
     bbox: dict[str, float]
 
 
@@ -40,7 +40,7 @@ class WallReconstructionRequest(BaseModel):
     detections: list[ReconstructionDetection] = Field(min_length=1, max_length=5_000)
     dimensions: list[ConfirmedDimensionInput] = Field(default_factory=list, max_length=500)
     default_unit: Literal["mm", "cm", "m", "in", "ft"] | None = None
-    scale_consistency_percent: float = Field(default=5.0, gt=0, le=15)
+    scale_consistency_percent: float = Field(default=5.0, gt=0, le=15, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def validate_source(self) -> "WallReconstructionRequest":
