@@ -123,7 +123,7 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
             assert "QUEUE COMPLETE" in page.locator("#queueStatus").inner_text()
             page.locator("#loadMoreSamplesButton").click()
             page.wait_for_function("document.querySelectorAll('.sample-row').length === 3")
-            assert page.locator("#sampleCount").inner_text().endswith("2 loaded / 101 samples")
+            assert page.locator("#sampleCount").inner_text().endswith("3 loaded / 101 samples")
             browser.close()
     finally:
         server.shutdown()
