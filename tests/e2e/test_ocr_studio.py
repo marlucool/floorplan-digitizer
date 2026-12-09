@@ -40,7 +40,7 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
                         "by_text_style": {"handwritten": len(samples)}, "splits_present": False,
                         "independent_groups": len(samples), "verified_samples": len(samples),
                         "valid": True, "split_counts": {}, "split_group_counts": {}},
-            "samples": samples[:1],
+            "samples": samples,
             # The first manifest page spans 100 records, but malformed legacy
             # rows may be omitted from the returned sample list.
             "sample_pagination": {"limit": 100, "offset": 0, "total": 101, "has_more": True},
