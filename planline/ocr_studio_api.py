@@ -174,6 +174,23 @@ def _dataset_summary_unlocked(dataset_dir: Path) -> dict[str, Any]:
     return summary
 
 
+def _invalid_dataset_summary(error: ValueError) -> dict[str, Any]:
+    """Keep corrupt datasets visible in the UI with an actionable validation state."""
+    return {
+        "samples": 0,
+        "sources": 0,
+        "writers": 0,
+        "by_text_style": {},
+        "splits_present": False,
+        "independent_groups": 0,
+        "verified_samples": 0,
+        "valid": False,
+        "validation_error": str(error),
+        "split_counts": {},
+        "split_group_counts": {},
+    }
+
+
 def _dataset_payload(
     dataset_id: str,
     dataset_dir: Path,
@@ -198,7 +215,12 @@ def _dataset_payload_unlocked(
     sample_limit: int = 100,
     sample_offset: int = 0,
 ) -> dict[str, Any]:
-    entries = _read_manifest(dataset_dir)
+    try:
+        entries = _read_manifest(dataset_dir)
+        manifest_error = None
+    except ValueError as exc:
+        entries = []
+        manifest_error = exc
     split_data: dict[str, Any] = {}
     split_path = dataset_dir / SPLITS_NAME
     if split_path.is_file():
@@ -259,7 +281,11 @@ def _dataset_payload_unlocked(
     return {
         "dataset_id": dataset_id,
         "dataset_dir": str(dataset_dir),
-        "summary": _dataset_summary(dataset_dir),
+        "summary": (
+            _invalid_dataset_summary(manifest_error)
+            if manifest_error is not None
+            else _dataset_summary(dataset_dir)
+        ),
         "samples": sample_rows,
         "sample_pagination": {
             "limit": sample_limit,
@@ -537,19 +563,7 @@ def list_ocr_datasets() -> dict[str, Any]:
         except ValueError as exc:
             # Keep damaged datasets visible so users know data needs repair;
             # silently omitting them makes saved work appear to have vanished.
-            summary = {
-                "samples": 0,
-                "sources": 0,
-                "writers": 0,
-                "by_text_style": {},
-                "splits_present": False,
-                "independent_groups": 0,
-                "verified_samples": 0,
-                "valid": False,
-                "validation_error": str(exc),
-                "split_counts": {},
-                "split_group_counts": {},
-            }
+            summary = _invalid_dataset_summary(exc)
         datasets.append({
             "dataset_id": child.name,
             "summary": summary,

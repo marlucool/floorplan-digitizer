@@ -479,6 +479,21 @@ def test_list_ocr_datasets_survives_root_disappearing_during_scan(
     assert ocr_studio_api.list_ocr_datasets()["datasets"] == []
 
 
+def test_dataset_payload_keeps_corrupt_manifest_visible_for_repair(
+    tmp_path: Path
+) -> None:
+    dataset_dir = tmp_path / "handwriting"
+    dataset_dir.mkdir()
+    (dataset_dir / ocr_studio_api.MANIFEST_NAME).write_text("{not-json}\n", encoding="utf-8")
+
+    payload = ocr_studio_api._dataset_payload("handwriting", dataset_dir)
+
+    assert payload["samples"] == []
+    assert payload["sample_pagination"]["total"] == 0
+    assert payload["summary"]["valid"] is False
+    assert "Invalid JSON" in payload["summary"]["validation_error"]
+
+
 def test_list_ocr_datasets_keeps_corrupt_manifest_visible_for_repair(
     tmp_path: Path, monkeypatch
 ) -> None:
