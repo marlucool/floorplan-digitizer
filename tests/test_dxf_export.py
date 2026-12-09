@@ -165,7 +165,13 @@ def test_dxf_rejects_geometry_outside_source_bounds() -> None:
 
 
 def test_dxf_rejects_excessive_total_polygon_vertices() -> None:
-    points = [{"x": 10, "y": 10}] * 1_000
+    points = [
+        {
+            "x": 100 + 80 * math.cos(index * 2 * math.pi / 1_000),
+            "y": 50 + 40 * math.sin(index * 2 * math.pi / 1_000),
+        }
+        for index in range(1_000)
+    ]
     rooms = [{"id": f"room-{index}", "vertices_px": points} for index in range(26)]
     with pytest.raises(ValidationError, match="25,000 geometry points"):
         sample_request(segments=[], rooms=rooms)
@@ -183,21 +189,22 @@ def test_dxf_rejects_non_finite_coordinates() -> None:
         )
 
 
-def test_dxf_rejects_duplicate_closing_room_vertex() -> None:
-    with pytest.raises(ValidationError, match="zero-length edge"):
-        sample_request(
-            segments=[],
-            rooms=[{
-                "id": "room-duplicate-close",
-                "vertices_px": [
-                    {"x": 20, "y": 20},
-                    {"x": 80, "y": 20},
-                    {"x": 80, "y": 70},
-                    {"x": 20, "y": 70},
-                    {"x": 20, "y": 20},
-                ],
-            }],
-        )
+def test_dxf_normalises_duplicate_closing_room_vertex() -> None:
+    request = sample_request(
+        segments=[],
+        rooms=[{
+            "id": "room-duplicate-close",
+            "vertices_px": [
+                {"x": 20, "y": 20},
+                {"x": 80, "y": 20},
+                {"x": 80, "y": 70},
+                {"x": 20, "y": 70},
+                {"x": 20, "y": 20},
+            ],
+        }],
+    )
+
+    assert len(request.rooms[0].vertices_px) == 4
 
 
 def test_dxf_rejects_overlapping_adjacent_room_edges() -> None:
