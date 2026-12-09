@@ -405,11 +405,12 @@ def get_training_assets(model_variant: str = "mobile") -> dict[str, Any]:
 def prepare_training_assets(request: TrainingAssetsRequest) -> dict[str, Any]:
     try:
         return ensure_training_assets(request.model_variant)
-    except Exception as exc:
+    except Exception:
+        logger.exception("Could not prepare official PaddleOCR training assets")
         raise HTTPException(
             status_code=502,
-            detail=f"Could not prepare official PaddleOCR training assets: {exc}",
-        ) from exc
+            detail="Could not prepare official PaddleOCR training assets. Check the local server log.",
+        ) from None
 
 
 @router.get("/models")

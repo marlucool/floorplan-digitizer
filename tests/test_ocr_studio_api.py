@@ -853,6 +853,32 @@ def test_training_asset_status_and_prepare_routes(monkeypatch, tmp_path: Path) -
     assert ready.json()["pretrained_model"] == prepared["pretrained_model"]
 
 
+def test_prepare_training_assets_route_does_not_expose_internal_errors(
+    monkeypatch, caplog
+) -> None:
+    monkeypatch.setattr(
+        ocr_studio_api,
+        "ensure_training_assets",
+        lambda _variant: (_ for _ in ()).throw(OSError("private cache path /secret/assets.zip")),
+    )
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+
+    with caplog.at_level("ERROR", logger="planline.ocr_studio_api"):
+        response = client.post(
+            "/api/ocr/training-assets/prepare",
+            json={"model_variant": "mobile"},
+        )
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == (
+        "Could not prepare official PaddleOCR training assets. Check the local server log."
+    )
+    assert "/secret/assets.zip" not in response.json()["detail"]
+    assert "private cache path" in caplog.text
+
+
 def test_training_route_does_not_expose_asset_provisioning_exceptions(
     monkeypatch, tmp_path: Path, caplog
 ) -> None:
