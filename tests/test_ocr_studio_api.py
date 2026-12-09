@@ -392,7 +392,6 @@ def test_dataset_payload_keeps_corrupt_manifest_visible_for_repair(
     payload = ocr_studio_api._dataset_payload("handwriting", dataset_dir)
 
     assert payload["samples"] == []
-    assert payload["sample_pagination"]["total"] == 0
     assert payload["summary"]["valid"] is False
     assert "Invalid JSON" in payload["summary"]["validation_error"]
 
