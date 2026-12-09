@@ -364,6 +364,43 @@ def test_dataset_payload_survives_training_runs_directory_disappearing(
     assert payload["available_models"] == []
 
 
+def test_list_ocr_datasets_survives_root_disappearing_during_scan(
+    tmp_path: Path, monkeypatch
+) -> None:
+    root = tmp_path / "ocr"
+    root.mkdir()
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", root)
+
+    original_iterdir = Path.iterdir
+
+    def disappearing_iterdir(path: Path):
+        if path == root:
+            raise FileNotFoundError(path)
+        return original_iterdir(path)
+
+    monkeypatch.setattr(Path, "iterdir", disappearing_iterdir)
+    assert ocr_studio_api.list_ocr_datasets()["datasets"] == []
+
+
+def test_list_ocr_datasets_skips_dataset_removed_during_summary(
+    tmp_path: Path, monkeypatch
+) -> None:
+    root = tmp_path / "ocr"
+    dataset_dir = root / "handwriting"
+    dataset_dir.mkdir(parents=True)
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", root)
+
+    original_read = ocr_studio_api._dataset_summary
+
+    def disappearing_summary(path: Path):
+        if path == dataset_dir:
+            raise FileNotFoundError(path)
+        return original_read(path)
+
+    monkeypatch.setattr(ocr_studio_api, "_dataset_summary", disappearing_summary)
+    assert ocr_studio_api.list_ocr_datasets()["datasets"] == []
+
+
 def test_review_recognition_returns_unverified_crop_predictions(tmp_path, monkeypatch) -> None:
     from planline import api as planline_api
 
