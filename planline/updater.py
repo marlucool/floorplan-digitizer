@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -208,8 +209,16 @@ def _download_asset(url: str, destination: Path) -> str:
     )
     digest = hashlib.sha256()
     total = 0
-    temp_path = destination.with_suffix(destination.suffix + ".part")
+    temp_path: Path | None = None
     try:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{destination.name}.",
+            suffix=".part",
+            dir=destination.parent,
+        )
+        temp_path = Path(temporary_name)
+        os.close(descriptor)
         with urllib.request.urlopen(request, timeout=90) as response, temp_path.open("wb") as output:
             length = response.headers.get("Content-Length")
             if length and int(length) > MAX_INSTALLER_BYTES:
@@ -228,10 +237,12 @@ def _download_asset(url: str, destination: Path) -> str:
         os.replace(temp_path, destination)
         return digest.hexdigest()
     except UpdateError:
-        temp_path.unlink(missing_ok=True)
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
         raise
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
-        temp_path.unlink(missing_ok=True)
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
         raise UpdateError(f"The installer download failed: {exc}") from exc
 
 

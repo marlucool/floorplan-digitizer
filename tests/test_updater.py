@@ -143,6 +143,60 @@ def test_asset_url_is_limited_to_this_repository_release_downloads() -> None:
     )
 
 
+def test_installer_download_uses_unique_temporary_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import hashlib
+
+    payload = b"Planline installer payload" * 50000
+    destination = tmp_path / "Planline-Setup.exe"
+    temporary_sources: list[Path] = []
+    original_replace = updater.os.replace
+
+    class FakeResponse:
+        status = 200
+        headers = {"Content-Length": str(len(payload))}
+
+        def __init__(self) -> None:
+            self.remaining = payload
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+        def read(self, size: int) -> bytes:
+            chunk, self.remaining = self.remaining[:size], self.remaining[size:]
+            return chunk
+
+    def record_replace(source, target) -> None:
+        temporary_sources.append(Path(source))
+        original_replace(source, target)
+
+    monkeypatch.setattr(
+        updater.urllib.request,
+        "urlopen",
+        lambda *_args, **_kwargs: FakeResponse(),
+    )
+    monkeypatch.setattr(updater.os, "replace", record_replace)
+
+    expected = hashlib.sha256(payload).hexdigest()
+    assert updater._download_asset(
+        "https://github.com/marlucool/floorplan-digitizer/releases/download/planline-v0.1.3/Planline-Setup.exe",
+        destination,
+    ) == expected
+    assert updater._download_asset(
+        "https://github.com/marlucool/floorplan-digitizer/releases/download/planline-v0.1.3/Planline-Setup.exe",
+        destination,
+    ) == expected
+
+    assert len(temporary_sources) == 2
+    assert temporary_sources[0] != temporary_sources[1]
+    assert all(not path.exists() for path in temporary_sources)
+    assert destination.read_bytes() == payload
+
+
 def test_update_script_waits_for_app_and_uses_escaped_paths(tmp_path: Path) -> None:
     script = updater._build_update_script(
         tmp_path / "Planline-Setup.exe",
