@@ -94,6 +94,13 @@ def test_dxf_rejects_geometry_outside_source_bounds() -> None:
         }], rooms=[])
 
 
+def test_dxf_rejects_excessive_total_polygon_vertices() -> None:
+    points = [{"x": 10, "y": 10}] * 1_000
+    rooms = [{"id": f"room-{index}", "vertices_px": points} for index in range(26)]
+    with pytest.raises(ValidationError, match="25,000 geometry points"):
+        sample_request(segments=[], rooms=rooms)
+
+
 def test_dxf_rejects_non_finite_coordinates() -> None:
     with pytest.raises(ValidationError):
         sample_request(

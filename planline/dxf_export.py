@@ -85,8 +85,8 @@ class ManualGeometryDXFRequest(BaseModel):
 
         point_count = (2 * len(self.segments) + sum(len(room.vertices_px) for room in self.rooms) +
                        2 * len(self.openings) + 3 * len(self.dimensions))
-        if point_count > 100_000:
-            raise ValueError("DXF export is limited to 100,000 geometry points.")
+        if point_count > 25_000:
+            raise ValueError("DXF export is limited to 25,000 geometry points.")
 
         identifiers: set[str] = set()
         for item in [*self.segments, *self.rooms, *self.openings, *self.dimensions]:
