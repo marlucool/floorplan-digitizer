@@ -229,14 +229,31 @@ def _dataset_payload_unlocked(
         })
     available_models = []
     runs_dir = dataset_dir / "training_runs"
-    if runs_dir.is_dir():
-        for run_dir in sorted(runs_dir.iterdir(), key=lambda path: path.stat().st_mtime, reverse=True):
+    try:
+        run_dirs = list(runs_dir.iterdir())
+    except OSError:
+        run_dirs = []
+
+    def run_mtime(path: Path) -> float:
+        try:
+            return path.stat().st_mtime
+        except OSError:
+            return 0.0
+
+    for run_dir in sorted(run_dirs, key=run_mtime, reverse=True):
+        try:
+            if not run_dir.is_dir():
+                continue
             model_dir = run_dir / "inference"
-            if model_dir.is_dir() and any(model_dir.glob("*.pdiparams")):
-                available_models.append({
-                    "model_dir": str(model_dir.resolve()),
-                    "label": run_dir.name,
-                })
+            if not _has_exported_inference_weights(model_dir):
+                continue
+            model_path = str(model_dir.resolve())
+        except (OSError, RuntimeError):
+            continue
+        available_models.append({
+            "model_dir": model_path,
+            "label": run_dir.name,
+        })
     return {
         "dataset_id": dataset_id,
         "dataset_dir": str(dataset_dir),
@@ -503,12 +520,22 @@ def recognize_review_crops(
 def list_ocr_datasets() -> dict[str, Any]:
     OCR_DATASET_ROOT.mkdir(parents=True, exist_ok=True)
     datasets = []
-    for child in sorted(OCR_DATASET_ROOT.iterdir(), key=lambda path: path.name.lower()):
-        if child.is_dir() and DATASET_ID_RE.fullmatch(child.name):
-            datasets.append({
-                "dataset_id": child.name,
-                "summary": _dataset_summary(child),
-            })
+    try:
+        children = sorted(OCR_DATASET_ROOT.iterdir(), key=lambda path: path.name.lower())
+    except OSError:
+        children = []
+
+    for child in children:
+        try:
+            if not child.is_dir() or not DATASET_ID_RE.fullmatch(child.name):
+                continue
+            summary = _dataset_summary(child)
+        except (OSError, RuntimeError, ValueError):
+            continue
+        datasets.append({
+            "dataset_id": child.name,
+            "summary": summary,
+        })
     return {"datasets": datasets, "dataset_root": str(OCR_DATASET_ROOT)}
 
 
@@ -523,7 +550,14 @@ def create_ocr_dataset(request: CreateDatasetRequest) -> dict[str, Any]:
         target.mkdir(parents=False, exist_ok=False)
     except FileExistsError as exc:
         raise HTTPException(status_code=409, detail="A dataset with that name already exists.") from exc
-    (target / MANIFEST_NAME).write_text("", encoding="utf-8")
+    try:
+        (target / MANIFEST_NAME).write_text("", encoding="utf-8")
+    except OSError as exc:
+        shutil.rmtree(target, ignore_errors=True)
+        raise HTTPException(
+            status_code=500,
+            detail="Could not initialise the OCR dataset. Check the local server log.",
+        ) from exc
     return _dataset_payload(slug, target)
 
 
