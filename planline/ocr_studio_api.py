@@ -505,9 +505,24 @@ def list_ocr_datasets() -> dict[str, Any]:
             if not child.is_dir() or not DATASET_ID_RE.fullmatch(child.name):
                 continue
             summary = _dataset_summary(child)
-        except (OSError, RuntimeError, ValueError):
-            # A dataset may be removed or repaired while the list is being read.
+        except (OSError, RuntimeError):
             continue
+        except ValueError as exc:
+            # Keep damaged datasets visible so users know data needs repair;
+            # silently omitting them makes saved work appear to have vanished.
+            summary = {
+                "samples": 0,
+                "sources": 0,
+                "writers": 0,
+                "by_text_style": {},
+                "splits_present": False,
+                "independent_groups": 0,
+                "verified_samples": 0,
+                "valid": False,
+                "validation_error": str(exc),
+                "split_counts": {},
+                "split_group_counts": {},
+            }
         datasets.append({
             "dataset_id": child.name,
             "summary": summary,
