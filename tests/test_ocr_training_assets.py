@@ -49,7 +49,7 @@ def test_ensure_training_assets_downloads_pinned_source_and_variant_weights(
     config = fixture_source / "configs" / "rec" / "PP-OCRv5"
     config.mkdir(parents=True)
     (config / "PP-OCRv5_server_rec.yml").write_text(
-        "Global:\\n  use_gpu: true\\n", encoding="utf-8"
+        "Global:\n  use_gpu: true\n", encoding="utf-8"
     )
     (fixture_source / "README.md").write_bytes(b"x" * ocr_training_assets._MIN_ASSET_BYTES)
     monkeypatch.setattr(
