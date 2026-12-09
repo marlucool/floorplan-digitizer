@@ -26,7 +26,11 @@ class QuietHandler(SimpleHTTPRequestHandler):
 
 def test_ocr_studio_manual_crop_and_typed_label() -> None:
     web_dir = Path(__file__).resolve().parents[2] / "web"
-    samples: list[dict[str, object]] = []
+    samples: list[dict[str, object]] = [
+        {"crop_id": "crop-existing", "text": "4200", "text_style": "handwritten",
+         "source_id": "plan-01", "writer_id": "", "verified": True,
+         "split": None, "image_url": "/placeholder.png"}
+    ]
     png = make_png()
 
     def dataset_payload() -> dict[str, object]:
@@ -36,7 +40,10 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
                         "by_text_style": {"handwritten": len(samples)}, "splits_present": False,
                         "independent_groups": len(samples), "verified_samples": len(samples),
                         "valid": True, "split_counts": {}, "split_group_counts": {}},
-            "samples": samples,
+            "samples": samples[:1],
+            # The first manifest page spans 100 records, but malformed legacy
+            # rows may be omitted from the returned sample list.
+            "sample_pagination": {"limit": 100, "offset": 0, "total": 101, "has_more": True},
         }
 
     handler = partial(QuietHandler, directory=str(web_dir))
@@ -76,6 +83,15 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
                                     "source_id": "plan-01", "writer_id": "", "verified": True,
                                     "split": None, "image_url": "/placeholder.png"})
                     route.fulfill(status=201, json={"added": 1, "dataset": dataset_payload()})
+                elif path.endswith("/api/ocr/datasets/handwriting/samples") and request.method == "GET":
+                    assert "limit=100" in request.url
+                    assert "offset=100" in request.url, "Pagination must advance by the manifest offset, not returned row count."
+                    route.fulfill(json={
+                        "samples": [{"crop_id": "crop-last", "text": "800", "text_style": "handwritten",
+                                     "source_id": "plan-02", "writer_id": "", "verified": True,
+                                     "split": None, "image_url": "/placeholder.png"}],
+                        "pagination": {"limit": 100, "offset": 100, "total": 101, "has_more": False},
+                    })
                 else:
                     route.fulfill(status=404, json={"detail": f"Unexpected test route: {path}"})
 
@@ -105,6 +121,9 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
             page.wait_for_selector(".sample-row")
             assert page.locator(".sample-row-info strong").inner_text() == "4,200 mm"
             assert "QUEUE COMPLETE" in page.locator("#queueStatus").inner_text()
+            page.locator("#loadMoreSamplesButton").click()
+            page.wait_for_function("document.querySelectorAll('.sample-row').length === 3")
+            assert page.locator("#sampleCount").inner_text().endswith("2 loaded / 101 samples")
             browser.close()
     finally:
         server.shutdown()

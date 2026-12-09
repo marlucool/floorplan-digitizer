@@ -381,19 +381,27 @@
   });
   $("#loadMoreSamplesButton").addEventListener("click", async () => {
     if (state.sampleLoading || !state.datasetId) return;
+    const datasetId = state.datasetId;
+    const datasetRequestId = state.datasetRequestId;
     const pagination = state.dataset?.sample_pagination;
     if (!pagination?.has_more) return;
+    const nextOffset = pagination.offset + pagination.limit;
     state.sampleLoading = true;
     renderSamples();
     try {
-      const nextOffset = state.dataset.samples.length;
       const page = await api(
-        `/api/ocr/datasets/${encodeURIComponent(state.datasetId)}/samples?limit=100&offset=${nextOffset}`
+        `/api/ocr/datasets/${encodeURIComponent(datasetId)}/samples?limit=100&offset=${nextOffset}`
       );
+      // A user may switch datasets while this request is in flight. Never append
+      // an older dataset's page to the newly selected dataset.
+      if (state.datasetId !== datasetId || state.datasetRequestId !== datasetRequestId ||
+          state.dataset?.dataset_id !== datasetId) return;
       state.dataset.samples.push(...page.samples);
       state.dataset.sample_pagination = page.pagination;
     } catch (error) {
-      message("Could not load more crops: " + error.message, "error");
+      if (state.datasetId === datasetId && state.datasetRequestId === datasetRequestId) {
+        message("Could not load more crops: " + error.message, "error");
+      }
     } finally {
       state.sampleLoading = false;
       renderSamples();
