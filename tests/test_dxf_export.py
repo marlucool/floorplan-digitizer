@@ -193,6 +193,23 @@ def test_dxf_rejects_duplicate_closing_room_vertex() -> None:
         )
 
 
+def test_dxf_rejects_overlapping_adjacent_room_edges() -> None:
+    with pytest.raises(ValidationError, match="overlapping adjacent edges"):
+        sample_request(
+            segments=[],
+            rooms=[{
+                "id": "room-backtrack",
+                "vertices_px": [
+                    {"x": 20, "y": 20},
+                    {"x": 80, "y": 20},
+                    {"x": 40, "y": 20},
+                    {"x": 40, "y": 70},
+                    {"x": 20, "y": 70},
+                ],
+            }],
+        )
+
+
 def test_dxf_bounds_room_polygon_validation_cost() -> None:
     vertices = [
         {"x": 100 + 80 * math.cos(index * 2 * math.pi / 1001),
