@@ -244,6 +244,59 @@ def test_checkpoint_download_rejects_checksum_mismatch(tmp_path: Path, monkeypat
     assert not list(tmp_path.glob("*.part"))
 
 
+def test_checkpoint_download_recovers_when_cached_file_disappears_after_lookup(
+    tmp_path: Path, monkeypatch
+) -> None:
+    downloaded = (b"new-checkpoint" * ((ocr_training_assets._MIN_ASSET_BYTES // 14) + 1))[:ocr_training_assets._MIN_ASSET_BYTES]
+    payload = downloaded
+    destination = tmp_path / "weights.pdparams"
+    destination.write_bytes(b"old" * (ocr_training_assets._MIN_ASSET_BYTES // 3))
+
+    class FakeResponse:
+        status = 200
+        headers = {}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+        def read(self, size: int) -> bytes:
+            nonlocal payload
+            result, payload = payload[:size], payload[size:]
+            return result
+
+    original_stat = Path.stat
+    disappeared = False
+
+    def disappear_once(path: Path, *args, **kwargs):
+        nonlocal disappeared
+        if path == destination and not disappeared:
+            disappeared = True
+            raise FileNotFoundError(path)
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", disappear_once)
+    monkeypatch.setattr(
+        ocr_training_assets.urllib.request,
+        "urlopen",
+        lambda *_args, **_kwargs: FakeResponse(),
+    )
+    expected = hashlib.sha256(payload).hexdigest()
+
+    digest = ocr_training_assets._download_atomic(
+        "https://example.invalid/weights.pdparams",
+        destination,
+        max_bytes=2 * ocr_training_assets._MIN_ASSET_BYTES,
+        expected_sha256=expected,
+    )
+
+    assert disappeared is True
+    assert digest == expected
+    assert destination.read_bytes() == downloaded
+
+
 def test_cached_checkpoint_is_rejected_when_hash_does_not_match(
     tmp_path: Path, monkeypatch
 ) -> None:
