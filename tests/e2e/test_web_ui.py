@@ -936,6 +936,21 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert page.locator(".dimension-text-value").input_value() == "2685 mm"
             assert page.locator("#geometryCount").inner_text() == "1 manual wall"
 
+            # An unconfirmed line-only choice is valid review progress; it
+            # must restore the line without inventing a wall-span confirmation.
+            line_only_project = json.loads(json.dumps(project_payload))
+            line_only_association = line_only_project["review"]["manual_dimension_text_review"][0]["association"]
+            line_only_association["confirmed"] = False
+            line_only_association["wall_ids"] = []
+            page.locator("#projectInput").set_input_files({
+                "name": "line-only-association.planline",
+                "mimeType": "application/vnd.planline.project+json",
+                "buffer": json.dumps(line_only_project).encode("utf-8"),
+            })
+            page.wait_for_function("document.querySelector('#notice b')?.textContent === 'Project opened'")
+            assert page.locator(".dimension-line-select").input_value() == "det-002"
+            assert not page.locator(".dimension-association-verified-input").is_checked()
+
             # Older/edited v1 projects may omit the next-ID counters. Recover
             # each counter from the highest existing manual ID before editing.
             legacy_project = json.loads(json.dumps(project_payload))
