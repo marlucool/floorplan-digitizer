@@ -112,6 +112,98 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
         thread.join(timeout=3)
 
 
+def test_ocr_studio_restores_completed_benchmark_results_after_reload() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    handler = partial(QuietHandler, directory=str(web_dir))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    report = {
+        "engine": "PaddleOCR",
+        "model": "PP-OCRv5_mobile_rec",
+        "split": "test",
+        "metrics": {
+            "sample_count": 5,
+            "predicted_count": 5,
+            "exact_matches": 4,
+            "exact_match_rate": 0.8,
+            "prediction_coverage_rate": 1.0,
+            "character_error_rate": 0.04,
+        },
+        "evaluation_scope": {
+            "sample_count": 5,
+            "independent_group_count": 3,
+            "source_count": 3,
+            "writer_count": 2,
+        },
+        "by_text_style": {},
+        "notes": ["Restored from the saved OCR job record."],
+    }
+
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 1440, "height": 1000})
+
+            def api_mock(route) -> None:
+                path = urlparse(route.request.url).path
+                if path == "/api/ocr/status":
+                    route.fulfill(json={
+                        "python_compatible_for_paddle": True,
+                        "training_runtime_ready": True,
+                        "inference_runtime_ready": True,
+                        "paddle_installed": True,
+                        "paddleocr_installed": True,
+                        "paddle_cuda_available": False,
+                    })
+                elif path == "/api/ocr/training-assets":
+                    route.fulfill(json={"ready": False})
+                elif path == "/api/ocr/datasets" and route.request.method == "GET":
+                    route.fulfill(json={"datasets": [{
+                        "dataset_id": "handwriting",
+                        "summary": {"samples": 5, "sources": 3, "writers": 2,
+                                    "by_text_style": {}, "splits_present": True,
+                                    "independent_groups": 3, "verified_samples": 5,
+                                    "valid": True, "split_counts": {},
+                                    "split_group_counts": {}},
+                    }]})
+                elif path == "/api/ocr/datasets/handwriting":
+                    route.fulfill(json={
+                        "dataset_id": "handwriting", "dataset_dir": "local",
+                        "summary": {"samples": 5, "sources": 3, "writers": 2,
+                                    "by_text_style": {}, "splits_present": True,
+                                    "independent_groups": 3, "verified_samples": 5,
+                                    "valid": True, "split_counts": {},
+                                    "split_group_counts": {}},
+                        "samples": [], "available_models": [],
+                    })
+                elif path == "/api/ocr/jobs":
+                    route.fulfill(json={"jobs": [{
+                        "job_id": "benchmark-restore",
+                        "kind": "benchmark",
+                        "status": "completed",
+                        "created_at": "2026-12-10T01:00:00Z",
+                        "logs": "Held-out evaluation complete.",
+                        "metrics": report,
+                    }]})
+                else:
+                    route.fulfill(status=404, json={"detail": f"Unexpected route: {path}"})
+
+            page.route("**/api/ocr/**", api_mock)
+            page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html")
+            page.wait_for_function(
+                "!document.querySelector('#benchmarkMetrics').classList.contains('hidden')"
+            )
+            assert page.locator("#jobStatus").inner_text() == "COMPLETED"
+            assert "Held-out evaluation complete." in page.locator("#jobLog").inner_text()
+            assert "80.0% exact" in page.locator("#benchmarkMetrics").inner_text()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
 def test_ocr_benchmark_shows_style_scores_and_limited_test_scope() -> None:
     web_dir = Path(__file__).resolve().parents[2] / "web"
     handler = partial(QuietHandler, directory=str(web_dir))

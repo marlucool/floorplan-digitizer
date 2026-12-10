@@ -52,14 +52,28 @@
         message("Restored the running OCR job after reloading the workspace.", "success");
         return;
       }
-      const interrupted = jobs.find((job) => job.status === "interrupted");
-      if (interrupted) {
+      const latestTerminal = jobs.find((job) => terminalStatuses.has(job.status));
+      if (latestTerminal) {
         $("#jobPanel").classList.remove("hidden");
-        $("#jobTitle").textContent = interrupted.kind === "benchmark" ? "OCR benchmark" : "Fine-tuning dimension recogniser";
-        $("#jobStatus").textContent = "INTERRUPTED";
-        $("#jobLog").textContent = (interrupted.logs || "") + "\n" + (interrupted.error || "The application restarted before this job finished.");
-        $("#jobProgressBar").style.width = "0%";
+        $("#jobTitle").textContent = latestTerminal.kind === "benchmark" ? "OCR benchmark" : "Fine-tuning dimension recogniser";
+        $("#jobStatus").textContent = (latestTerminal.status || "unknown").replaceAll("_", " ").toUpperCase();
+        $("#jobLog").textContent = (latestTerminal.logs || "") + (
+          latestTerminal.error ? "\n" + latestTerminal.error : ""
+        );
+        $("#jobProgressBar").style.width = latestTerminal.status === "completed" ? "100%" : "0%";
         $("#cancelJobButton").classList.add("hidden");
+        if (latestTerminal.metrics) renderMetrics(latestTerminal.metrics);
+        if (latestTerminal.model_dir) {
+          state.lastTrainedModel = latestTerminal.model_dir;
+          renderAvailableModels();
+          $("#trainedModelSelect").value = latestTerminal.model_dir;
+        }
+        message(
+          latestTerminal.status === "completed"
+            ? "Restored the most recent completed OCR job and its results."
+            : "Restored the most recent OCR job status.",
+          latestTerminal.status === "completed" ? "success" : "info"
+        );
       }
     } catch (error) {
       message("Could not restore previous OCR job status: " + error.message, "error");
