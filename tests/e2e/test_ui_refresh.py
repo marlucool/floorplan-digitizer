@@ -171,8 +171,9 @@ def test_mobile_navigation_and_workspaces_fit_viewport() -> None:
                 page.goto(url.rstrip("/") + "/drawing.html", wait_until="networkidle")
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "Drawing workspace has horizontal overflow."
                 expect(page.locator("#dropzone")).to_be_visible()
-                expect(page.locator("#dropzone")).to_have_attribute("aria-disabled", "true")
-                expect(page.locator("#fileInput")).to_be_disabled()
+                expect(page.locator("#dropzone")).not_to_have_attribute("aria-disabled", "true")
+                expect(page.locator("#fileInput")).to_be_enabled()
+                expect(page.locator("#analyzeButton")).to_be_disabled()
                 expect(page.locator("#previewImage")).to_be_hidden()
                 expect(page.locator("#emptyState")).to_be_visible()
                 expect(page.locator("#resultStatus")).to_have_text("NOT ANALYSED")
