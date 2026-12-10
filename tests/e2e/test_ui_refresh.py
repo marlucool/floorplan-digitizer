@@ -69,8 +69,8 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 browser = playwright.chromium.launch()
                 page = browser.new_page(viewport={"width": 1440, "height": 1000}, color_scheme="dark")
                 page.goto(url, wait_until="networkidle")
-                page.evaluate("localStorage.clear()")
-                page.evaluate("""localStorage.setItem("planline-recent-projects-v1", JSON.stringify([
+                page.evaluate("sessionStorage.clear()")
+                page.evaluate("""sessionStorage.setItem("planline-recent-projects-v1", JSON.stringify([
                     {fileName: "kitchen.planline", sourceName: "Kitchen renovation plan.pdf", openedAt: "2026-11-29T10:30:00.000Z"}
                 ]))""")
                 page.reload(wait_until="networkidle")
@@ -111,12 +111,30 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 handoff = page.evaluate("""async () => {
                     const source = new File(["sample project payload"], "handoff.planline", {type: "application/json"});
                     const handoffId = await window.PlanlineRecentProjects.queueFile(source);
-                    const restored = await window.PlanlineRecentProjects.takeQueuedFile(handoffId);
-                    return {handoffId, name: restored?.name, text: await restored?.text()};
+                    return {
+                        handoffId,
+                        pending: sessionStorage.getItem("planline-preview-project-handoff-v1") !== null,
+                        indexedDbNames: (await indexedDB.databases()).map(database => database.name)
+                    };
                 }""")
                 assert handoff["handoffId"]
-                assert handoff["name"] == "handoff.planline"
-                assert handoff["text"] == "sample project payload"
+                assert handoff["pending"] is True
+                assert "planline-project-handoff" not in handoff["indexedDbNames"]
+                other_tab = page.context.new_page()
+                other_tab.goto(url, wait_until="networkidle")
+                assert other_tab.evaluate(
+                    "sessionStorage.getItem('planline-preview-project-handoff-v1')"
+                ) is None
+                other_tab.close()
+                restored = page.evaluate("""async handoffId => {
+                    const file = await window.PlanlineRecentProjects.takeQueuedFile(handoffId);
+                    return {name: file?.name, text: await file?.text()};
+                }""", handoff["handoffId"])
+                assert restored["name"] == "handoff.planline"
+                assert restored["text"] == "sample project payload"
+                assert page.evaluate(
+                    "sessionStorage.getItem('planline-preview-project-handoff-v1')"
+                ) is None
                 expect(page.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Projects")).to_have_attribute("aria-current", "page")
 
                 background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
