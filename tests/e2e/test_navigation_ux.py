@@ -1114,9 +1114,18 @@ def test_theme_toggle_icon_is_centered_in_desktop_rail_and_mobile_menu() -> None
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(headless=True)
                 page = browser.new_page(viewport={"width": 1440, "height": 900})
-                for width in (1440, 1024, 768, 390, 320):
+                page_routes = (
+                    "index.html",
+                    "drawing.html",
+                    "ocr.html",
+                    "settings.html",
+                    "documentation/index.html",
+                    "documentation/ARCHITECTURE.md.html",
+                )
+                for route in page_routes:
+                  for width in (1440, 1024, 768, 390, 320):
                     page.set_viewport_size({"width": width, "height": 844})
-                    page.goto(f"{base_url}/dashboard.html?theme-align={width}", wait_until="networkidle")
+                    page.goto(f"{base_url}/{route}?theme-align={width}", wait_until="networkidle")
                     header_geometry = page.locator(".topbar").evaluate("""header => {
                         const visible = [...header.children].map((node, index) => {
                             const style = getComputedStyle(node);
