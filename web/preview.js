@@ -79,7 +79,7 @@ document.documentElement.dataset.planlinePreview = "true";
     label.textContent = "STATIC DESKTOP PREVIEW";
     const message = document.createElement("span");
     message.textContent =
-      "GitHub Pages · interface only. No backend is connected; drawing analysis, OCR, training, exports and live updates do not run here.";
+      "GitHub Pages · local editor only. Manual drawing, scale references and SVG export work in your browser. AI analysis, OCR, training, backend CAD exports and live updates require the installed app.";
     banner.append(label, message);
     document.body.prepend(banner);
 
@@ -93,14 +93,27 @@ document.documentElement.dataset.planlinePreview = "true";
     if ("ResizeObserver" in window) new ResizeObserver(syncPreviewOffset).observe(banner);
     window.addEventListener("resize", syncPreviewOffset, { passive: true });
 
-    // Navigation, theme switching and documentation search remain interactive.
-    // File, analysis, training, export and update controls stay inert.
+    // The preview supports browser-local editing only. These controls never
+    // call the backend: open/save .planline, image selection, manual geometry,
+    // two-point scale references and SVG linework export. API-backed actions
+    // (analysis, OCR, training, DXF/DWG conversion and updates) stay disabled.
+    const localEditorControls = new Set([
+      "fileInput", "projectInput", "openProject", "saveProject",
+      "exportReview", "exportGeometry",
+      "drawWallTool", "drawRoomTool", "finishRoom", "cancelRoom",
+      "deleteRoom", "clearRooms", "selectWallTool", "undoWall",
+      "deleteWall", "clearWalls",
+      "startCalibration", "applyCalibration", "clearCalibration",
+      "calibrationDistance", "calibrationUnit",
+      "overlayToggle", "zoomIn", "zoomOut", "resetZoom"
+    ]);
     document.querySelectorAll("input, select, textarea, button").forEach((control) => {
       if (
         control.id === "themeToggle" ||
         control.id === "documentationSearch" ||
         control.id === "documentationSearchClear" ||
         control.id === "documentationSidebarSearch" ||
+        localEditorControls.has(control.id) ||
         control.classList.contains("nav-menu-toggle") ||
         control.classList.contains("view-nav-button")
       ) return;
@@ -109,9 +122,9 @@ document.documentElement.dataset.planlinePreview = "true";
 
     const dropzone = document.querySelector("#dropzone");
     if (dropzone) {
-      dropzone.style.pointerEvents = "none";
-      dropzone.setAttribute("aria-disabled", "true");
-      dropzone.setAttribute("tabindex", "-1");
+      dropzone.style.pointerEvents = "";
+      dropzone.removeAttribute("aria-disabled");
+      dropzone.removeAttribute("tabindex");
     }
     document.querySelector(".privacy-note")?.setAttribute("hidden", "");
   });
