@@ -252,6 +252,9 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     # reselect the source file; it must not pretend to retain it.
                     page.goto(url, wait_until="networkidle")
                     expect(page.locator(".recent-project-row")).to_be_visible()
+                    expect(page.locator(".recent-project-copy strong")).to_have_css("font-size", "14px")
+                    expect(page.locator(".recent-project-copy span")).to_have_css("font-size", "12px")
+                    expect(page.locator(".recent-project-open")).to_have_css("font-size", "12px")
                     with page.expect_file_chooser() as chooser_info:
                         page.locator(".recent-project-open").click()
                     chooser_info.value.set_files(project_download.path())
