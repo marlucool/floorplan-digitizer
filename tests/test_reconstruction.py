@@ -70,21 +70,43 @@ def test_reconstruction_rejects_non_finite_confidence_and_scale_tolerance() -> N
         sample_request(scale_consistency_percent=float("nan"))
 
 
-def test_opening_candidates_skip_cubic_search_for_dense_wall_detections() -> None:
-    walls = [
+def test_opening_candidate_wall_limit_preserves_valid_pairs_at_boundary() -> None:
+    valid_pair = [
         reconstruction.ReconstructionDetection(
-            id=f"wall-{index}",
+            id="opening-left",
             class_name="wall",
             confidence=0.9,
-            bbox={
-                "x1": float(index * 10), "y1": 10.0,
-                "x2": float(index * 10 + 8), "y2": 100.0,
-            },
-        )
-        for index in range(reconstruction._MAX_OPENING_CANDIDATE_WALLS + 1)
+            bbox={"x1": 0.0, "y1": 0.0, "x2": 100.0, "y2": 10.0},
+        ),
+        reconstruction.ReconstructionDetection(
+            id="opening-right",
+            class_name="wall",
+            confidence=0.9,
+            bbox={"x1": 700.0, "y1": 0.0, "x2": 800.0, "y2": 10.0},
+        ),
     ]
 
-    assert reconstruction._opening_candidates(walls, 1.0, 1.0) == []
+    def filler_walls(count: int) -> list[reconstruction.ReconstructionDetection]:
+        return [
+            reconstruction.ReconstructionDetection(
+                id=f"filler-{index}",
+                class_name="wall",
+                confidence=0.9,
+                bbox={
+                    "x1": 5000.0, "y1": 5000.0 + index * 200.0,
+                    "x2": 5010.0, "y2": 5100.0 + index * 200.0,
+                },
+            )
+            for index in range(count)
+        ]
+
+    at_limit = valid_pair + filler_walls(reconstruction._MAX_OPENING_CANDIDATE_WALLS - 2)
+    over_limit = valid_pair + filler_walls(reconstruction._MAX_OPENING_CANDIDATE_WALLS - 1)
+
+    candidates = reconstruction._opening_candidates(at_limit, 1.0, 1.0)
+    assert len(candidates) == 1
+    assert candidates[0]["wall_ids"] == ["opening-left", "opening-right"]
+    assert reconstruction._opening_candidates(over_limit, 1.0, 1.0) == []
 
 
 def test_reconstructs_editable_wall_faces_from_both_confirmed_axes() -> None:
