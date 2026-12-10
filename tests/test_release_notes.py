@@ -77,3 +77,27 @@ def test_indented_list_continuations_do_not_count_as_release_prose() -> None:
     )
     with pytest.raises(ReleaseNotesError, match="at least 2 explanatory prose paragraphs"):
         extract_release_notes(changelog, "planline-v0.1.7")
+
+
+
+def test_fenced_examples_do_not_end_release_sections_or_count_as_prose() -> None:
+    changelog = (
+        "# Changelog\n\n## [0.1.8]\n\n"
+        "The first paragraph explains the user-visible change in enough detail for a release reader.\n\n"
+        "````python\n"
+        "## [0.1.9]\n"
+        "```\n"
+        "This is still inside the four-backtick example and is not a closing fence.\n"
+        "~~~\n"
+        "The mismatched tilde fence must not close the Python example.\n"
+        "````\n\n"
+        "The second paragraph explains the compatibility and workflow impact for existing Planline users.\n\n"
+        "## [0.1.7]\n"
+        "Older notes are not part of this release.\n"
+    )
+    notes = extract_release_notes(changelog, "planline-v0.1.8")
+    assert "first paragraph" in notes
+    assert "second paragraph" in notes
+    assert "0.1.9" not in notes
+    assert "mismatched tilde" not in notes
+    assert "Older notes" not in notes
