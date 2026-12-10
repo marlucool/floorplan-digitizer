@@ -1123,71 +1123,71 @@ def test_theme_toggle_icon_is_centered_in_desktop_rail_and_mobile_menu() -> None
                     "documentation/ARCHITECTURE.md.html",
                 )
                 for route in page_routes:
-                  for width in (1440, 1024, 768, 390, 320):
-                    page.set_viewport_size({"width": width, "height": 844})
-                    page.goto(f"{base_url}/{route}?theme-align={width}", wait_until="networkidle")
-                    header_geometry = page.locator(".topbar").evaluate("""header => {
-                        const visible = [...header.children].map((node, index) => {
-                            const style = getComputedStyle(node);
-                            const rect = node.getBoundingClientRect();
-                            if (style.display === "none" || style.visibility === "hidden" || rect.width < 1 || rect.height < 1) return null;
-                            return {
-                                index, tag: node.tagName, className: node.className,
-                                left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom
-                            };
-                        }).filter(Boolean);
-                        const collisions = [];
-                        for (let i = 0; i < visible.length; i++) {
-                            for (let j = i + 1; j < visible.length; j++) {
-                                const a = visible[i], b = visible[j];
-                                if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1
-                                    && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) {
-                                    collisions.push([a, b]);
+                    for width in (1440, 1024, 768, 390, 320):
+                        page.set_viewport_size({"width": width, "height": 844})
+                        page.goto(f"{base_url}/{route}?theme-align={width}", wait_until="networkidle")
+                        header_geometry = page.locator(".topbar").evaluate("""header => {
+                            const visible = [...header.children].map((node, index) => {
+                                const style = getComputedStyle(node);
+                                const rect = node.getBoundingClientRect();
+                                if (style.display === "none" || style.visibility === "hidden" || rect.width < 1 || rect.height < 1) return null;
+                                return {
+                                    index, tag: node.tagName, className: node.className,
+                                    left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom
+                                };
+                            }).filter(Boolean);
+                            const collisions = [];
+                            for (let i = 0; i < visible.length; i++) {
+                                for (let j = i + 1; j < visible.length; j++) {
+                                    const a = visible[i], b = visible[j];
+                                    if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1
+                                        && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) {
+                                        collisions.push([a, b]);
+                                    }
                                 }
                             }
-                        }
-                        return {
-                            viewport: document.documentElement.clientWidth,
-                            documentWidth: document.documentElement.scrollWidth,
-                            children: visible,
-                            collisions
-                        };
-                    }""")
-                    assert header_geometry["documentWidth"] <= header_geometry["viewport"] + 1, header_geometry
-                    assert not header_geometry["collisions"], header_geometry
-                    if width <= 760:
-                        page.locator(".nav-menu-toggle").click()
-                    geometry = page.locator("#themeToggle").evaluate("""button => {
-                        const nav = button.closest("nav");
-                        const navRect = nav.getBoundingClientRect();
-                        const buttonRect = button.getBoundingClientRect();
-                        const iconRect = button.querySelector("svg").getBoundingClientRect();
-                        return {
-                            viewport: document.documentElement.clientWidth,
-                            nav: {left: navRect.left, right: navRect.right, width: navRect.width},
-                            button: {
-                                left: buttonRect.left, right: buttonRect.right,
-                                width: buttonRect.width, height: buttonRect.height,
-                                center: buttonRect.left + buttonRect.width / 2,
-                                centerY: buttonRect.top + buttonRect.height / 2
-                            },
-                            icon: {
-                                left: iconRect.left, right: iconRect.right,
-                                center: iconRect.left + iconRect.width / 2,
-                                centerY: iconRect.top + iconRect.height / 2
-                            },
-                            navCenter: navRect.left + navRect.width / 2
-                        };
-                    }""")
-                    expected_size = 40 if width <= 760 else 38
-                    assert geometry["button"]["width"] == expected_size, geometry
-                    assert geometry["button"]["height"] == expected_size, geometry
-                    assert geometry["button"]["width"] == geometry["button"]["height"], geometry
-                    assert page.locator("#themeToggle").evaluate("button => getComputedStyle(button).borderRadius") == "50%"
-                    if width <= 1180:
-                        assert abs(geometry["button"]["center"] - geometry["navCenter"]) <= 1, geometry
-                    assert abs(geometry["icon"]["center"] - geometry["button"]["center"]) <= 1, geometry
-                    assert abs(geometry["icon"]["centerY"] - geometry["button"]["centerY"]) <= 1, geometry
+                            return {
+                                viewport: document.documentElement.clientWidth,
+                                documentWidth: document.documentElement.scrollWidth,
+                                children: visible,
+                                collisions
+                            };
+                        }""")
+                        assert header_geometry["documentWidth"] <= header_geometry["viewport"] + 1, header_geometry
+                        assert not header_geometry["collisions"], header_geometry
+                        if width <= 760:
+                            page.locator(".nav-menu-toggle").click()
+                        geometry = page.locator("#themeToggle").evaluate("""button => {
+                            const nav = button.closest("nav");
+                            const navRect = nav.getBoundingClientRect();
+                            const buttonRect = button.getBoundingClientRect();
+                            const iconRect = button.querySelector("svg").getBoundingClientRect();
+                            return {
+                                viewport: document.documentElement.clientWidth,
+                                nav: {left: navRect.left, right: navRect.right, width: navRect.width},
+                                button: {
+                                    left: buttonRect.left, right: buttonRect.right,
+                                    width: buttonRect.width, height: buttonRect.height,
+                                    center: buttonRect.left + buttonRect.width / 2,
+                                    centerY: buttonRect.top + buttonRect.height / 2
+                                },
+                                icon: {
+                                    left: iconRect.left, right: iconRect.right,
+                                    center: iconRect.left + iconRect.width / 2,
+                                    centerY: iconRect.top + iconRect.height / 2
+                                },
+                                navCenter: navRect.left + navRect.width / 2
+                            };
+                        }""")
+                        expected_size = 40 if width <= 760 else 38
+                        assert geometry["button"]["width"] == expected_size, geometry
+                        assert geometry["button"]["height"] == expected_size, geometry
+                        assert geometry["button"]["width"] == geometry["button"]["height"], geometry
+                        assert page.locator("#themeToggle").evaluate("button => getComputedStyle(button).borderRadius") == "50%"
+                        if width <= 1180:
+                            assert abs(geometry["button"]["center"] - geometry["navCenter"]) <= 1, geometry
+                        assert abs(geometry["icon"]["center"] - geometry["button"]["center"]) <= 1, geometry
+                        assert abs(geometry["icon"]["centerY"] - geometry["button"]["centerY"]) <= 1, geometry
                 browser.close()
         finally:
             server.shutdown()
