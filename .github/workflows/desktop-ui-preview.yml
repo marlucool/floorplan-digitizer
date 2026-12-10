@@ -271,7 +271,7 @@ jobs:
         with:
           script: |
             const marker = '<!-- planline-pr-preview -->';
-            const baseUrl = (process.env.PAGES_URL || '').replace(/\\/$/, '');
+            const baseUrl = (process.env.PAGES_URL || '').replace(/\/$/, '');
             const eventIsPullRequest = context.eventName === 'pull_request_target';
             const prs = eventIsPullRequest
               ? [context.payload.pull_request]
