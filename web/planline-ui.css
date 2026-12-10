@@ -1244,11 +1244,11 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea {
   place-items:center !important;
   align-content:center !important;
   justify-content:center !important;
-  flex:0 0 40px !important;
-  width:40px !important;
-  min-width:40px !important;
-  height:40px !important;
-  min-height:40px !important;
+  flex:0 0 38px !important;
+  width:38px !important;
+  min-width:38px !important;
+  height:38px !important;
+  min-height:38px !important;
   margin:0 !important;
   padding:0 !important;
   line-height:0 !important;
@@ -1483,7 +1483,6 @@ textarea:focus-visible,summary:focus-visible {
   border:1px solid var(--app-border-strong);border-radius:5px;
   background:var(--app-panel-raised);color:var(--ink);
 }
-.top-links .theme-toggle { border-radius:5px !important; }
 .skip-link { border-radius:4px;background:var(--app-panel-raised);box-shadow:none; }
 
 /* Dashboard: one dominant task, utility destinations as a plain list. */
@@ -6477,9 +6476,13 @@ body[data-planline-stage="upload"] #selectedDetection {
   display: none;
 }
 body[data-planline-stage="selected"] .privacy-note,
-body[data-planline-stage="selected"] .pipeline-details,
-body[data-planline-stage="analysed"] .privacy-note,
-body[data-planline-stage="analysed"] .pipeline-details {
+body[data-planline-stage="analysed"] .privacy-note {
+  display: none;
+}
+.review-toolbar.manual-preview-toolbar {
+  justify-content: flex-end;
+}
+.review-toolbar.manual-preview-toolbar > :not(#exportReview) {
   display: none;
 }
 body[data-planline-stage="selected"] .workspace {
@@ -7335,11 +7338,12 @@ body[data-page] .top-links .theme-toggle svg {
   }
 }
 
-/* The static-preview header has a more specific fixed-height rule.
-   Override it at tablet widths too, otherwise the wrapped nav paints outside
-   the 68px header even though the generic app-shell rule says height:auto. */
-@media (max-width: 1120px) and (min-width: 761px) {
-  html[data-planline-preview="true"] body[data-page] .topbar {
+/* At tablet widths the preview navbar wraps onto two rows. Let workspace
+   and generated Documentation shells grow to contain their navigation. */
+@media (max-width: 1180px) and (min-width: 761px) {
+  html[data-planline-preview="true"] body[data-page] .topbar,
+  html[data-planline-preview="true"] body.documentation-page .topbar,
+  html[data-planline-preview="true"] body.architecture-page .topbar {
     height: auto;
     min-height: 68px;
   }

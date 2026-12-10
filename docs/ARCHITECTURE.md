@@ -82,7 +82,7 @@ GitHub Pages previews block API requests and do not load sample drawings or fabr
 
 ## Release notes and updater
 
-The updater reads the published GitHub Release body and displays it in Settings. The Windows release workflow obtains that body from a versioned section in `CHANGELOG.md` through `scripts/build_release_notes.py`. It does not use GitHub's automatically generated pull-request title list. Before publishing `planline-vX.Y.Z`, add a matching `## [X.Y.Z]` section with at least two explanatory paragraphs. The release workflow fails if the matching narrative is missing or too short.
+The updater reads the published GitHub Release body and displays it in Settings. The Windows release workflow obtains that body from a versioned section in `CHANGELOG.md` through `scripts/build_release_notes.py`. It does not use GitHub's automatically generated pull-request title list. Before publishing `planline-vX.Y.Z`, add a matching `## [X.Y.Z]` section with at least two explanatory prose paragraphs of 45 characters or more each, and at least 140 characters in total. The release workflow fails if the matching narrative is missing or too short.
 
 ## Future work
 

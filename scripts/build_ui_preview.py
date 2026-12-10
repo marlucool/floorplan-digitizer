@@ -208,6 +208,21 @@ def build_preview(output_dir: Path) -> Path:
         encoding="utf-8",
     )
 
+    # Preserve the former one-file Architecture article URL without adding it
+    # back to the Documentation catalogue.
+    legacy_architecture_article = output_dir / "documentation" / "PLANLINE_ARCHITECTURE.md.html"
+    legacy_architecture_article.write_text(
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta http-equiv="refresh" content="0; url=ARCHITECTURE.md.html">'
+        '<link rel="canonical" href="ARCHITECTURE.md.html">'
+        '<title>Architecture moved — Planline</title></head><body>'
+        '<p>Architecture is now part of Documentation. '
+        '<a href="ARCHITECTURE.md.html">Open the architecture overview</a>.</p>'
+        '<script>window.location.replace("ARCHITECTURE.md.html");</script>'
+        '</body></html>',
+        encoding="utf-8",
+    )
+
     # Preserve the older directory-style bookmark as well as architecture.html.
     legacy_architecture_dir = output_dir / "architecture.md"
     legacy_architecture_dir.mkdir(parents=True, exist_ok=True)

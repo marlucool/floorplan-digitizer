@@ -109,7 +109,8 @@ document.documentElement.dataset.planlinePreview = "true";
       "deleteWall", "clearWalls",
       "startCalibration", "applyCalibration", "clearCalibration",
       "calibrationDistance", "calibrationUnit",
-      "overlayToggle", "zoomIn", "zoomOut", "resetZoom"
+      "overlayToggle", "zoomIn", "zoomOut", "fitView",
+      "removeFile", "geometrySnap", "clearRecentProjects"
     ]);
     document.querySelectorAll("input, select, textarea, button").forEach((control) => {
       if (
@@ -119,7 +120,8 @@ document.documentElement.dataset.planlinePreview = "true";
         control.id === "documentationSidebarSearch" ||
         localEditorControls.has(control.id) ||
         control.classList.contains("nav-menu-toggle") ||
-        control.classList.contains("view-nav-button")
+        control.classList.contains("view-nav-button") ||
+        control.classList.contains("recent-project-open")
       ) return;
       control.disabled = true;
     });

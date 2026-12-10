@@ -364,9 +364,13 @@ function setFile(file, options = {}) {
       img.classList.add("hidden");
       $("#emptyState").classList.remove("hidden");
       $("#emptyState").querySelector("strong").textContent = "Preview unavailable";
-      $("#emptyState").querySelector("p").textContent = PREVIEW_MODE
-        ? "This browser cannot display this image format. Try PNG, JPG or WEBP."
+      const message = PREVIEW_MODE
+        ? "This browser cannot display this image format. Try PNG, JPG or WEBP, or remove it to choose another file."
         : "The local API can still analyse this image format.";
+      $("#emptyState").querySelector("p").textContent = message;
+      $("#sourceState").textContent = "Preview unavailable";
+      $("#detectionCount").textContent = "Image preview unavailable";
+      showNotice("Preview unavailable", message);
     };
   }
 }
@@ -2229,7 +2233,7 @@ function renderResults(payload) {
   if (!manualPreviewOnly) {
     $("#candidateReview h2").textContent = "Candidate regions";
     $("#candidateReview .eyebrow").textContent = "03 / REVIEW DETECTIONS";
-    $(".review-toolbar")?.classList.remove("hidden");
+    $(".review-toolbar")?.classList.remove("hidden", "manual-preview-toolbar");
     $("#detectionList").classList.remove("hidden");
     $("#noDetectionMatches").classList.remove("hidden");
     $(".limitations")?.classList.remove("hidden");
@@ -2307,7 +2311,9 @@ function renderResults(payload) {
     $("#dimensionTextReview").open = false;
     $("#candidateReview h2").textContent = "Manual editing";
     $("#candidateReview .eyebrow").textContent = "03 / MANUAL EDITING";
-    $(".review-toolbar")?.classList.add("hidden");
+    const reviewToolbar = $(".review-toolbar");
+    reviewToolbar?.classList.remove("hidden");
+    reviewToolbar?.classList.add("manual-preview-toolbar");
     $("#summary").classList.add("hidden");
     $("#detectionList").classList.add("hidden");
     $("#noDetectionMatches").classList.add("hidden");

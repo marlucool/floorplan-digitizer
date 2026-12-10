@@ -41,6 +41,8 @@ jobs:
       github.event.action == 'closed' ||
       contains(github.event.pull_request.labels.*.name, 'preview') ||
       (github.event.action == 'unlabeled' && github.event.label.name == 'preview')
+    outputs:
+      published_preview_numbers: ${{ steps.build-pr-previews.outputs.published_preview_numbers }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -65,11 +67,13 @@ jobs:
         run: python scripts/build_ui_preview.py --output _site
 
       - name: Build previews for every open PR labelled preview
+        id: build-pr-previews
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
+          published_numbers=()
           mkdir -p _site/pr-preview
           prs="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --label preview --limit 1000 --json number,headRepository)"
           count=0
@@ -90,19 +94,17 @@ jobs:
             tmp="$(mktemp -d)"
             mkdir -p "$tmp/scripts" "$tmp/planline"
             cp scripts/build_ui_preview.py "$tmp/scripts/"
-            # Import only trusted documentation and architecture renderers;
-            # PR Python code is never executed by the Pages preview workflow.
-            cp planline/__init__.py planline/documentation.py planline/architecture.py "$tmp/planline/"
-            # The trusted renderers on main still use the legacy stylesheet name.
-            # Keep executing trusted Python, but adapt its static asset reference
-            # to the PR's canonical stylesheet before rendering the PR's web assets.
-            sed -i 's/styles[.]css/planline-ui.css/g' "$tmp/planline/documentation.py" "$tmp/planline/architecture.py"
+            # Import only trusted documentation rendering code; PR Python code
+            # is never executed by the Pages preview workflow.
+            cp planline/__init__.py planline/documentation.py "$tmp/planline/"
+            # Adapt only the trusted documentation renderer's legacy stylesheet URL.
+            sed -i 's/styles[.]css/planline-ui.css/g' "$tmp/planline/documentation.py"
             git archive --format=tar FETCH_HEAD web docs | tar -xf - -C "$tmp"
 
             # The preview harness is trusted build infrastructure, not PR code.
             # Older PR branches may predate these static-only assets, so supply
             # the main-branch versions when they are absent from the PR snapshot.
-            for asset in preview.js demo-floorplan.svg; do
+            for asset in preview.js; do
               if [[ ! -s "$tmp/web/$asset" ]]; then
                 echo "PR #$number is missing web/$asset; using the trusted main-branch preview asset."
                 cp "web/$asset" "$tmp/web/$asset"
@@ -120,8 +122,9 @@ jobs:
                 cp "$tmp/web/product-shell.css" "$tmp/web/planline-ui.css"
                 echo "PR #$number uses legacy web/product-shell.css; created the canonical preview stylesheet alias."
               else
-                echo "PR #$number has no supported stylesheet to use for documentation pages." >&2
-                exit 1
+                echo "Skipping PR #$number: no supported stylesheet is available for its documentation pages." >&2
+                rm -rf "$tmp"
+                continue
               fi
             fi
 
@@ -141,6 +144,7 @@ jobs:
             test -s "$destination/architecture.html"
             test -s "$destination/architecture.md/index.html"
             test -s "$destination/documentation/index.html"
+            test -s "$destination/documentation/ARCHITECTURE.md.html"
             test -s "$destination/preview.js"
             # Fail deployment if any generated page points at a missing stylesheet.
             python - "$destination" <<'PY'
@@ -175,10 +179,13 @@ jobs:
             for script in "$destination"/*.js; do
               node --check "$script"
             done
+            published_numbers+=("$number")
             rm -rf "$tmp"
             count=$((count + 1))
           done < <(jq -c '.[]' <<<"$prs")
 
+          published_preview_numbers="$(IFS=,; printf '%s' "${published_numbers[*]}")"
+          echo "published_preview_numbers=$published_preview_numbers" >> "$GITHUB_OUTPUT"
           echo "Built $count labelled PR preview(s)."
 
       - name: Check main preview JavaScript syntax
@@ -262,7 +269,7 @@ jobs:
           )
         )
       )
-    needs: deploy
+    needs: [build, deploy]
     runs-on: ubuntu-latest
     permissions:
       issues: write
@@ -272,9 +279,13 @@ jobs:
         uses: actions/github-script@v7
         env:
           PAGES_URL: ${{ needs.deploy.outputs.page_url }}
+          PUBLISHED_PREVIEW_NUMBERS: ${{ needs.build.outputs.published_preview_numbers }}
         with:
           script: |
             const marker = '<!-- planline-pr-preview -->';
+            const publishedPreviews = new Set(
+              (process.env.PUBLISHED_PREVIEW_NUMBERS || '').split(',').filter(Boolean)
+            );
             const baseUrl = (process.env.PAGES_URL || '').replace(/\/$/, '');
             const eventIsPullRequest = context.eventName === 'pull_request_target';
             const prs = eventIsPullRequest
@@ -289,7 +300,8 @@ jobs:
             for (const pr of prs) {
               const labels = (pr.labels || []).map(label => label.name);
               const sameRepository = pr.head?.repo?.full_name === context.repo.owner + '/' + context.repo.repo;
-              const active = pr.state !== 'closed' && sameRepository && labels.includes('preview');
+              const active = pr.state !== 'closed' && sameRepository &&
+                labels.includes('preview') && publishedPreviews.has(String(pr.number));
               const previewUrl = `${baseUrl}/pr-preview/${pr.number}/`;
               const body = active
                 ? `${marker}
@@ -300,7 +312,7 @@ jobs:
             Local image/project editing and SVG export work in-browser; AI analysis, OCR, training and backend CAD operations require the installed app.`
                 : `${marker}
             ## Planline preview
-            This preview is no longer published because the \`preview\` label was removed or the pull request was closed.`;
+            This preview is not currently published. Its label may have been removed, the pull request may have closed, or its UI assets may not be compatible with the static preview builder.`;
 
               const comments = await github.paginate(github.rest.issues.listComments, {
                 owner: context.repo.owner,
@@ -327,4 +339,54 @@ jobs:
                   body
                 });
               }
+            }
+
+  # Stacked ui/* pull_request_target workflows cannot publish Pages themselves.
+  # Ask the trusted main-branch publisher to remove stale preview artifacts.
+  request-trusted-preview-withdrawal:
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.base_ref, 'ui/') &&
+      (
+        github.event.action == 'closed' ||
+        (github.event.action == 'unlabeled' && github.event.label.name == 'preview')
+      )
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      issues: write
+    steps:
+      - name: Request trusted main-branch withdrawal
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.actions.createWorkflowDispatch({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: 'desktop-ui-preview.yml',
+              ref: 'main'
+            });
+
+            const marker = '<!-- planline-pr-preview -->';
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              per_page: 100
+            });
+            const existing = comments.find(comment =>
+              comment.user?.type === 'Bot' && comment.body?.includes(marker)
+            );
+            const body = marker + '\n## Planline preview\n' +
+              'This stacked PR preview has been removed from the active build set. ' +
+              'A trusted main-branch Pages rebuild was requested to withdraw any previously published copy. ' +
+              'The old URL may remain reachable until that rebuild completes.';
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body
+              });
             }

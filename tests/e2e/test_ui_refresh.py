@@ -97,12 +97,14 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 assert page.locator(".projects-heading").bounding_box()["y"] < page.locator(".dashboard-recents").bounding_box()["y"]
                 recent_open = page.get_by_role("button", name="Find kitchen.planline to reopen")
                 expect(recent_open).to_be_visible()
-                expect(recent_open).to_be_disabled()
+                expect(recent_open).to_be_enabled()
+                with page.expect_file_chooser() as chooser_info:
+                    recent_open.click()
+                chooser_info.value.set_files([])
                 clear_history = page.get_by_role("button", name="Clear list")
                 expect(clear_history).to_be_visible()
-                expect(clear_history).to_be_disabled()
-                page.evaluate("window.PlanlineRecentProjects.clear()")
-                page.reload(wait_until="networkidle")
+                expect(clear_history).to_be_enabled()
+                clear_history.click()
                 empty_recent = page.locator(".recent-projects-empty")
                 expect(empty_recent).to_contain_text("No drawings yet")
                 assert empty_recent.evaluate("(node) => node.getBoundingClientRect().height") <= 150, (
@@ -805,7 +807,7 @@ def test_workspace_layouts_reflow_without_overlapping_at_breakpoints() -> None:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
                 page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=1)
-                page.add_init_script("""localStorage.setItem("planline-recent-projects-v1", JSON.stringify([
+                page.add_init_script("""sessionStorage.setItem("planline-recent-projects-v1", JSON.stringify([
                   {
                     fileName: "kitchen-extension-review-2026.planline",
                     sourceName: "Downstairs kitchen, laundry and living-area renovation — revised floor plan.pdf",
@@ -821,6 +823,7 @@ def test_workspace_layouts_reflow_without_overlapping_at_breakpoints() -> None:
                     # Projects: heading/actions and the recent-file tile must
                     # remain separate, with buttons kept inside their flex row.
                     page.goto(url, wait_until="networkidle")
+                    expect(page.locator(".recent-project-row")).to_be_visible()
                     _assert_responsive_geometry(page, {
                         "projects-heading": [".projects-heading-copy", ".projects-actions"],
                         "projects-actions": [".projects-actions > a", ".projects-actions > button"],
@@ -887,16 +890,51 @@ def test_workspace_layouts_reflow_without_overlapping_at_breakpoints() -> None:
 
                 # Generated documentation uses a different body class from
                 # app pages, so check its layout independently at key widths.
-                for width in (390, 761, 1024, 1440):
+                for width in (390, 761, 1024, 1180, 1440):
                     page.set_viewport_size({"width": width, "height": 900})
                     for route in (
                         "documentation/index.html",
                         "documentation/ENGINEERING_ROADMAP.md.html",
                     ):
                         page.goto(url.rstrip("/") + "/" + route, wait_until="networkidle")
-                        _assert_responsive_geometry(page, {
-                            "documentation-layout": [".documentation-layout > *"],
-                        }, route, width)
+                        if route == "documentation/index.html":
+                            expect(page.locator(".documentation-hub")).to_be_visible()
+                            _assert_responsive_geometry(page, {
+                                "documentation-library": [
+                                    ".documentation-hero",
+                                    ".documentation-library-section",
+                                    ".documentation-secondary",
+                                    ".documentation-footer",
+                                ],
+                            }, route, width)
+                        else:
+                            expect(page.locator(".documentation-article")).to_be_visible()
+                            expect(page.locator(".documentation-outline")).to_be_visible()
+                            _assert_responsive_geometry(page, {
+                                "documentation-reader-columns": [
+                                    ".documentation-article",
+                                    ".documentation-outline",
+                                ],
+                                "documentation-reader-content": [
+                                    ".documentation-article-heading",
+                                    ".documentation-prose",
+                                ],
+                            }, route, width)
+                        if width == 1180:
+                            header_geometry = page.locator(".topbar").evaluate("""header => {
+                                const nav = header.querySelector("#primaryNavigation");
+                                const headerRect = header.getBoundingClientRect();
+                                const navRect = nav.getBoundingClientRect();
+                                return {
+                                    headerHeight: headerRect.height,
+                                    headerBottom: headerRect.bottom,
+                                    navTop: navRect.top,
+                                    navBottom: navRect.bottom
+                                };
+                            }""")
+                            assert header_geometry["navTop"] >= -1, header_geometry
+                            assert header_geometry["navBottom"] <= header_geometry["headerBottom"] + 1, header_geometry
+                            assert header_geometry["headerHeight"] > 68, header_geometry
                         if width in screenshot_widths:
                             name = "docs-library" if route.endswith("index.html") else "docs-article"
                             _capture_ui_review(page, f"responsive-{name}-{width}.png", full_page=True)

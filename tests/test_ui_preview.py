@@ -67,7 +67,9 @@ def test_preview_contains_all_pages_and_the_canonical_ui_system(tmp_path: Path) 
     assert (output / "documentation" / "ARCHITECTURE.md.html").is_file()
     assert (output / "documentation" / "OCR_DATASET_QUALITY.md.html").is_file()
     assert (output / "documentation" / "ENGINEERING_ROADMAP.md.html").is_file()
-    assert not (output / "documentation" / "PLANLINE_ARCHITECTURE.md.html").exists()
+    legacy_article = (output / "documentation" / "PLANLINE_ARCHITECTURE.md.html").read_text(encoding="utf-8")
+    assert "url=ARCHITECTURE.md.html" in legacy_article
+    assert 'window.location.replace("ARCHITECTURE.md.html")' in legacy_article
     assert (output / "documentation" / "archive" / "planline-webui-prototype" / "backend" / "app.py.html").is_file()
     assert (output / "docs" / "rysunek.png").is_file()
     assert not (output / "demo-floorplan.svg").exists()

@@ -552,6 +552,7 @@ def test_drawing_pipeline_marks_source_import_only_after_a_file_is_selected() ->
             expect(source_step).to_have_class("complete")
             expect(source_step.locator("i")).to_have_text("●")
             expect(page.locator("#sourceState")).to_have_text("Selected")
+            expect(page.locator(".pipeline")).to_be_visible()
 
             page.locator("#removeFile").click()
             expect(source_step).not_to_have_class("complete")
