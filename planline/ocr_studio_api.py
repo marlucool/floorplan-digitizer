@@ -588,6 +588,8 @@ def create_ocr_dataset(request: CreateDatasetRequest) -> dict[str, Any]:
         # initial manifest is ready and the directory is atomically published.
         staging = Path(tempfile.mkdtemp(prefix=f".{slug}.creating-", dir=OCR_DATASET_ROOT))
         (staging / MANIFEST_NAME).write_text("", encoding="utf-8")
+        if target.exists() or target.is_symlink():
+            raise FileExistsError(target)
         staging.rename(target)
     except FileExistsError as exc:
         if staging is not None:
