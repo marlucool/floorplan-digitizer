@@ -217,6 +217,82 @@ def test_exported_inference_model_requires_nonempty_parameter_file(tmp_path: Pat
     weights.write_bytes(b"model-weights")
     assert _has_exported_inference_weights(inference_dir)
 
+def test_cancel_terminates_child_processes_that_inherit_stdout_pipe(tmp_path: Path) -> None:
+    import os
+    import sys
+    import threading
+    import time
+    import uuid
+
+    if os.name == "nt" or not Path("/proc").is_dir():
+        pytest.skip("This regression test uses Linux process-group and /proc semantics.")
+
+    from planline import ocr_training
+
+    job_id = uuid.uuid4().hex[:12]
+    cancel_event = threading.Event()
+    child_pid_path = tmp_path / "child.pid"
+    child_code = "import time; time.sleep(30)"
+    parent_code = (
+        "import pathlib, subprocess, sys, time; "
+        f"child = subprocess.Popen([sys.executable, '-c', {child_code!r}]); "
+        f"pathlib.Path({str(child_pid_path)!r}).write_text(str(child.pid)); "
+        "time.sleep(30)"
+    )
+    with ocr_training._JOB_LOCK:
+        ocr_training._JOBS[job_id] = {
+            "job_id": job_id,
+            "status": "queued",
+            "cancel_event": cancel_event,
+            "_log_lines": [],
+        }
+
+    runner = threading.Thread(
+        target=lambda: ocr_training._run_process(
+            job_id, [sys.executable, "-c", parent_code], tmp_path, "process-tree-test"
+        ),
+        daemon=True,
+    )
+    runner.start()
+    process = None
+    try:
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not child_pid_path.exists():
+            time.sleep(0.02)
+        assert child_pid_path.exists(), "The descendant process did not start."
+        with ocr_training._JOB_LOCK:
+            process = ocr_training._PROCESSES.get(job_id)
+        assert process is not None
+
+        cancel_event.set()
+        runner.join(timeout=7)
+        assert not runner.is_alive(), "The inherited stdout handle kept the OCR job alive after cancellation."
+        child_pid = int(child_pid_path.read_text(encoding="utf-8"))
+        for _ in range(40):
+            stat_path = Path(f"/proc/{child_pid}/stat")
+            if not stat_path.exists():
+                break
+            try:
+                os.kill(child_pid, 0)
+            except ProcessLookupError:
+                break
+            if stat_path.read_text(encoding="utf-8").split()[2] == "Z":
+                break
+            time.sleep(0.05)
+        else:
+            raise AssertionError("The OCR subprocess descendant remained alive after cancellation.")
+    finally:
+        if process is not None:
+            try:
+                os.killpg(process.pid, 9)
+            except ProcessLookupError:
+                pass
+        runner.join(timeout=5)
+        with ocr_training._JOB_LOCK:
+            ocr_training._PROCESSES.pop(job_id, None)
+            ocr_training._JOBS.pop(job_id, None)
+
+
 def test_training_job_cancelled_during_smoke_test_is_not_reported_complete(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -296,7 +372,7 @@ def test_finish_respects_cancellation_requested_before_terminal_commit(
         job = ocr_training.get_job(job_id)
         assert job is not None
         assert job["status"] == "cancelled"
-        assert job.get("model_dir") == "should-not-publish"
+        assert job.get("model_dir") is None
     finally:
         with ocr_training._JOB_LOCK:
             ocr_training._JOBS.pop(job_id, None)

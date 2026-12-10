@@ -281,7 +281,7 @@ def get_job(job_id: str) -> dict[str, Any] | None:
 def _signal_process_tree(process: subprocess.Popen[str], *, force: bool) -> None:
     """Signal the whole OCR subprocess group, including DataLoader workers."""
     if os.name == "nt":
-        taskkill = Path(os.environ.get("SystemRoot", r"C:\\Windows")) / "System32" / "taskkill.exe"
+        taskkill = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "taskkill.exe"
         command = [str(taskkill), "/PID", str(process.pid), "/T"]
         if force:
             command.append("/F")
@@ -454,6 +454,7 @@ def _finish(job_id: str, status: str, **fields: Any) -> None:
         if status in {"completed", "completed_no_export"} and job["cancel_event"].is_set():
             status = "cancelled"
             fields.pop("error", None)
+            fields.pop("model_dir", None)
         job.update(fields)
         job["status"] = status
         job["finished_at"] = datetime.now(timezone.utc).isoformat()
@@ -770,14 +771,10 @@ def cancel_job(job_id: str) -> dict[str, Any] | None:
         return None
     with _JOB_LOCK:
         job["cancel_event"].set()
-        process = _PROCESSES.get(job_id)
-        if process is not None and process.poll() is None:
-            try:
-                process.terminate()
-            except OSError:
-                # The process may have exited between poll() and terminate().
-                pass
-        elif job.get("status") == "interrupted":
+        # The running worker observes this event and terminates the
+        # process group. Do not terminate only the parent here: multiprocessing
+        # workers may inherit its stdout pipe and otherwise remain orphaned.
+        if job.get("status") == "interrupted":
             job["status"] = "cancelled"
             job["current_step"] = "cancelled"
             job["finished_at"] = datetime.now(timezone.utc).isoformat()
