@@ -244,6 +244,36 @@ def _union_near_hashes(
             node = child
 
 
+_WINDOWS_RESERVED_PATH_NAMES = {
+    "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+    *(f"COM{number}" for number in range(1, 10)),
+    *(f"LPT{number}" for number in range(1, 10)),
+    *(f"COM{number}" for number in ("¹", "²", "³")),
+    *(f"LPT{number}" for number in ("¹", "²", "³")),
+}
+
+
+def _dataset_image_path(dataset_dir: Path, image_rel: Any) -> Path:
+    """Resolve a portable, relative crop path inside a dataset directory."""
+    if not isinstance(image_rel, str) or not image_rel or "\\" in image_rel:
+        raise ValueError("Sample has an invalid or non-portable image_path.")
+    pure = PurePosixPath(image_rel)
+    if pure.is_absolute() or not pure.parts or any(
+        part in {"", ".", ".."}
+        or ":" in part
+        or part.endswith((".", " "))
+        or any(ord(character) < 32 for character in part)
+        or part.split(".", 1)[0].rstrip(" .").upper() in _WINDOWS_RESERVED_PATH_NAMES
+        for part in pure.parts
+    ):
+        raise ValueError("Sample has an unsafe or non-portable image_path.")
+    root = dataset_dir.resolve()
+    image_path = (root / Path(*pure.parts)).resolve()
+    if not image_path.is_relative_to(root):
+        raise ValueError("Sample image path escapes the dataset directory.")
+    return image_path
+
+
 def _normalise_writer(value: Any) -> str | None:
     if value is None:
         return None
@@ -297,13 +327,8 @@ def _existing_crop_image_labels(
     for item in entries:
         digest = item.get("crop_sha256")
         image_rel = item.get("image_path")
-        if not isinstance(image_rel, str) or not image_rel:
-            raise ValueError("Existing dataset contains a sample without an image path.")
-        pure = PurePosixPath(image_rel)
-        if pure.is_absolute() or ".." in pure.parts:
-            raise ValueError("Existing dataset contains an unsafe crop image path.")
-        image_path = (dataset_root / Path(*pure.parts)).resolve()
-        if not image_path.is_relative_to(dataset_root) or not image_path.is_file():
+        image_path = _dataset_image_path(dataset_dir, image_rel)
+        if not image_path.is_file():
             raise ValueError("Existing dataset contains a missing or unsafe crop image.")
         actual_digest = _sha256_file(image_path)
         if isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest):
@@ -701,7 +726,10 @@ def _validate_dataset_unlocked(dataset_dir: Path, *, validate_splits: bool = Tru
         if not isinstance(source_id, str) or not source_id.strip():
             raise ValueError(f"Sample {crop_id} has no source_id.")
         groups.add(source_id)
-        writer_id = _normalise_writer(item.get("writer_id"))
+        raw_writer_id = item.get("writer_id")
+        if raw_writer_id is not None and not isinstance(raw_writer_id, str):
+            raise ValueError(f"Sample {crop_id} has an invalid writer_id; use a string or null.")
+        writer_id = _normalise_writer(raw_writer_id)
         if writer_id:
             writers.add(writer_id)
         for hash_field in ("source_phash", "crop_phash"):
@@ -732,21 +760,23 @@ def _validate_dataset_unlocked(dataset_dir: Path, *, validate_splits: bool = Tru
             raise ValueError(f"source_id {source_id!r} maps to more than one source SHA-256.")
 
         image_rel = item.get("image_path")
-        if not isinstance(image_rel, str) or not image_rel:
-            raise ValueError(f"Sample {crop_id} has no image_path.")
-        pure = PurePosixPath(image_rel)
-        if pure.is_absolute() or ".." in pure.parts:
-            raise ValueError(f"Sample {crop_id} has an unsafe image_path.")
-        image_path = (dataset_dir / Path(*pure.parts)).resolve()
-        if not image_path.is_relative_to(dataset_dir.resolve()):
-            raise ValueError(f"Sample {crop_id} image path escapes the dataset directory.")
+        try:
+            image_path = _dataset_image_path(dataset_dir, image_rel)
+        except ValueError as exc:
+            raise ValueError(f"Sample {crop_id} has an unsafe image_path: {exc}") from exc
         if not image_path.is_file():
             raise ValueError(f"Image file is missing for sample {crop_id}: {image_rel}")
         image = _decode_raster(image_path)
         actual_hash = _sha256_file(image_path)
         stored_hash = item.get("crop_sha256")
-        if stored_hash and actual_hash != stored_hash:
-            raise ValueError(f"Image checksum mismatch for sample {crop_id}.")
+        if stored_hash not in (None, ""):
+            if (
+                not isinstance(stored_hash, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", stored_hash)
+            ):
+                raise ValueError(f"Sample {crop_id} has an invalid crop_sha256.")
+            if actual_hash != stored_hash:
+                raise ValueError(f"Image checksum mismatch for sample {crop_id}.")
         previous_image = labels_by_image_hash.get(actual_hash)
         if previous_image is not None and previous_image[0] != label.strip():
             raise ValueError(
@@ -878,11 +908,12 @@ def _connected_group_ids(
         image_rel = item.get("image_path")
         image_path: Path | None = None
         if root is not None and isinstance(image_rel, str):
-            pure = PurePosixPath(image_rel)
-            if not pure.is_absolute() and ".." not in pure.parts:
-                candidate = (root / Path(*pure.parts)).resolve()
-                if candidate.is_relative_to(root) and candidate.is_file():
-                    image_path = candidate
+            try:
+                candidate = _dataset_image_path(dataset_dir, image_rel)
+            except ValueError:
+                candidate = None
+            if candidate is not None and candidate.is_file():
+                image_path = candidate
 
         if image_path is not None:
             # Preserve exact-content identity for old v1 manifests and use a
@@ -1152,15 +1183,7 @@ def delete_crop_sample(dataset_dir: Path, crop_id: str) -> dict[str, Any]:
         target = next((item for item in entries if item.get("crop_id") == crop_id), None)
         if target is None:
             raise ValueError(f"Unknown crop_id: {crop_id}")
-        image_rel = target.get("image_path")
-        if not isinstance(image_rel, str):
-            raise ValueError("Sample has an invalid image_path.")
-        pure = PurePosixPath(image_rel)
-        if pure.is_absolute() or ".." in pure.parts:
-            raise ValueError("Sample has an unsafe image_path.")
-        image_path = (dataset_dir / Path(*pure.parts)).resolve()
-        if not image_path.is_relative_to(dataset_dir.resolve()):
-            raise ValueError("Sample image path escapes the dataset directory.")
+        image_path = _dataset_image_path(dataset_dir, target.get("image_path"))
         remaining = [item for item in entries if item.get("crop_id") != crop_id]
         # Older/imported manifests may legitimately reference the same image
         # path from multiple samples. Keep the shared file while any remaining
@@ -1170,11 +1193,11 @@ def delete_crop_sample(dataset_dir: Path, crop_id: str) -> dict[str, Any]:
             other_rel = item.get("image_path")
             if not isinstance(other_rel, str):
                 continue
-            other_pure = PurePosixPath(other_rel)
-            if other_pure.is_absolute() or ".." in other_pure.parts:
+            try:
+                other_path = _dataset_image_path(dataset_dir, other_rel)
+            except ValueError:
                 continue
-            other_path = (dataset_dir / Path(*other_pure.parts)).resolve()
-            if other_path.is_relative_to(dataset_dir.resolve()) and other_path == image_path:
+            if other_path == image_path:
                 image_is_referenced = True
                 break
 

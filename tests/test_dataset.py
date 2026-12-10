@@ -181,6 +181,40 @@ def test_validate_dataset_rejects_wrong_manifest_field_types_as_value_errors(
         validate_dataset(dataset)
 
 
+@pytest.mark.parametrize(
+    ("field", "invalid_value", "message"),
+    [
+        ("writer_id", 1234, "invalid writer_id"),
+        ("writer_id", {"name": "writer"}, "invalid writer_id"),
+        ("crop_sha256", ["not-a-digest"], "invalid crop_sha256"),
+        ("image_path", "images\\\\crop.png", "non-portable image_path"),
+        ("image_path", "images/crop.png:metadata", "non-portable image_path"),
+        ("image_path", "CON.png", "non-portable image_path"),
+        ("image_path", "images/trailing./crop.png", "non-portable image_path"),
+    ],
+)
+def test_validate_dataset_rejects_nonportable_or_mistyped_manifest_fields(
+    tmp_path: Path,
+    field: str,
+    invalid_value: object,
+    message: str,
+) -> None:
+    source = tmp_path / "survey.png"
+    review_path = tmp_path / "review.json"
+    dataset = tmp_path / "dataset"
+    _write_source(source)
+    review_path.write_text(json.dumps(_review()), encoding="utf-8")
+    export_review_crops(review_path, source, dataset)
+
+    manifest_path = dataset / "manifest.jsonl"
+    entry = json.loads(manifest_path.read_text(encoding="utf-8").splitlines()[0])
+    entry[field] = invalid_value
+    manifest_path.write_text(json.dumps(entry) + "\\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match=message):
+        validate_dataset(dataset)
+
+
 def test_export_review_requires_exact_source_dimensions(tmp_path: Path) -> None:
     source = tmp_path / "survey.png"
     review_path = tmp_path / "review.json"
