@@ -216,8 +216,8 @@ function resetWorkspace() {
 function setFile(file, options = {}) {
   if (!file) return;
   const isRasterImage = /\.(png|jpe?g|webp|tiff?)$/i.test(file.name);
-  const isPdf = /\.pdf$/i.test(file.name);
-  const allowed = isRasterImage || (isPdf && (!PREVIEW_MODE || options.projectSource));
+  const isPdfFile = /\.pdf$/i.test(file.name);
+  const allowed = isRasterImage || (isPdfFile && (!PREVIEW_MODE || options.projectSource));
   if (!allowed) {
     resetWorkspace();
     return showNotice("Unsupported file type", PREVIEW_MODE
