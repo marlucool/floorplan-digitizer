@@ -2739,7 +2739,7 @@ body[data-page] .top-links .repo-link[href="/documentation"] {
 body[data-page] .top-links .theme-toggle {
   display: grid;
   place-items: center;
-  align-self: flex-start;
+  align-self: center;
   width: 42px;
   min-width: 42px;
   height: 42px;
@@ -4676,7 +4676,7 @@ html[data-theme="light"] .topbar {
   display: grid;
   flex: none;
   place-items: center;
-  align-self: flex-start;
+  align-self: center;
   width: 42px;
   min-width: 42px;
   height: 42px;
