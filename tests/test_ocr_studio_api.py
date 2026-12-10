@@ -249,6 +249,73 @@ def test_dataset_archive_import_accepts_normalized_nested_csv_member(
     assert response.json()["dataset"]["summary"]["samples"] == 1
 
 
+def test_dataset_archive_import_rejects_case_colliding_paths(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", tmp_path / "ocr")
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+    dataset_id = client.post(
+        "/api/ocr/datasets",
+        json={"name": "case collision"},
+    ).json()["dataset_id"]
+
+    archive_buffer = io.BytesIO()
+    with zipfile.ZipFile(archive_buffer, "w") as archive:
+        archive.writestr(
+            "annotations.csv",
+            "image,text,source_id,text_style,verified\\n"
+            "crop.png,4200,plan-a,handwritten,true\\n",
+        )
+        archive.writestr("crop.png", _png((30, 60, 90)))
+        archive.writestr("CROP.PNG", _png((90, 120, 150)))
+
+    response = client.post(
+        f"/api/ocr/datasets/{dataset_id}/import-archive",
+        files={"file": ("dataset.zip", archive_buffer.getvalue(), "application/zip")},
+    )
+
+    assert response.status_code == 422
+    assert "filesystem-colliding" in response.json()["detail"]
+    assert response.json()["dataset"] if "dataset" in response.json() else True
+
+
+@pytest.mark.parametrize(
+    "member_name",
+    ["images/crop.png:metadata", "CON.txt", "nested/NUL.png", "trailing./crop.png"],
+)
+def test_dataset_archive_import_rejects_nonportable_windows_paths(
+    tmp_path: Path, monkeypatch, member_name: str
+) -> None:
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", tmp_path / "ocr")
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+    dataset_id = client.post(
+        "/api/ocr/datasets",
+        json={"name": "windows path archive"},
+    ).json()["dataset_id"]
+
+    archive_buffer = io.BytesIO()
+    with zipfile.ZipFile(archive_buffer, "w") as archive:
+        archive.writestr(
+            "annotations.csv",
+            "image,text,source_id,text_style,verified\\n"
+            "crop.png,4200,plan-a,handwritten,true\\n",
+        )
+        archive.writestr("crop.png", _png())
+        archive.writestr(member_name, b"not a portable path")
+
+    response = client.post(
+        f"/api/ocr/datasets/{dataset_id}/import-archive",
+        files={"file": ("dataset.zip", archive_buffer.getvalue(), "application/zip")},
+    )
+
+    assert response.status_code == 422
+    assert "unsafe or non-portable" in response.json()["detail"]
+
+
 def test_dataset_archive_import_rejects_csv_path_traversal(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", tmp_path / "ocr")
     app = FastAPI()

@@ -12,6 +12,7 @@ import stat
 import sys
 import re
 import threading
+import unicodedata
 import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -764,6 +765,13 @@ async def import_ocr_dataset_archive(
 
                 extracted: dict[str, Path] = {}
                 seen: set[str] = set()
+                windows_reserved_names = {
+                    "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+                    *(f"COM{number}" for number in range(1, 10)),
+                    *(f"LPT{number}" for number in range(1, 10)),
+                    *(f"COM{number}" for number in ("¹", "²", "³")),
+                    *(f"LPT{number}" for number in ("¹", "²", "³")),
+                }
                 for member in members:
                     name = member.filename
                     relative = PurePosixPath(name)
@@ -771,13 +779,25 @@ async def import_ocr_dataset_archive(
                         relative.is_absolute()
                         or "\\" in name
                         or any(part in {"", ".", ".."} for part in relative.parts)
-                        or (relative.parts and ":" in relative.parts[0])
+                        or any(
+                            ":" in part
+                            or part.endswith((".", " "))
+                            or any(ord(character) < 32 for character in part)
+                            or part.split(".", 1)[0].rstrip(" .").upper() in windows_reserved_names
+                            for part in relative.parts
+                        )
                     ):
-                        raise ValueError("The archive contains an unsafe file path.")
+                        raise ValueError("The archive contains an unsafe or non-portable file path.")
                     normalized = relative.as_posix()
-                    if normalized in seen:
-                        raise ValueError("The archive contains duplicate file paths.")
-                    seen.add(normalized)
+                    # The desktop app runs on Windows as well as Linux/macOS.
+                    # Case-folded NFC keys catch ZIP entries that would collide
+                    # on case-insensitive or normalization-insensitive filesystems.
+                    collision_key = unicodedata.normalize("NFC", normalized).casefold()
+                    if collision_key in seen:
+                        raise ValueError(
+                            "The archive contains duplicate or filesystem-colliding file paths."
+                        )
+                    seen.add(collision_key)
                     if stat.S_ISLNK(member.external_attr >> 16):
                         raise ValueError("Symbolic links are not allowed in dataset archives.")
                     if member.flag_bits & 0x1:
