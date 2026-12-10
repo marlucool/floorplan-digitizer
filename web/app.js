@@ -698,14 +698,59 @@ function syncReconstructionSegmentCopies() {
       .filter((segment) => segment.created_by_reconstruction)
       .map((segment) => [segment.id, segment])
   );
-  state.reconstruction.segments = state.reconstruction.segments.map((segment) => {
-    const current = live.get(segment.id);
-    return current ? {
-      ...segment,
-      start_px: { ...current.start_px },
-      end_px: { ...current.end_px }
-    } : segment;
-  });
+  const staleIds = new Set(
+    state.reconstruction.segments
+      .filter((segment) => !live.has(segment.id))
+      .map((segment) => segment.id)
+  );
+
+  if (staleIds.size) {
+    state.reconstruction.junction_candidates = (
+      state.reconstruction.junction_candidates || []
+    ).filter((candidate) => {
+      const references = Array.isArray(candidate.endpoints) ? candidate.endpoints : [];
+      const referencedIds = new Set([
+        ...(Array.isArray(candidate.segment_ids) ? candidate.segment_ids : []),
+        ...references.map((reference) => reference?.segment_id)
+      ]);
+      const touchesDeletedSegment = [...referencedIds].some((id) => staleIds.has(id));
+      if (!touchesDeletedSegment) return true;
+
+      // If a joined pair loses one edge, restore the surviving edge's endpoint
+      // only when it is still at the join coordinate. Never overwrite a later
+      // manual adjustment made after the join.
+      if (candidate.review_status === "joined" &&
+          Number.isFinite(candidate.point_px?.x) &&
+          Number.isFinite(candidate.point_px?.y)) {
+        references.forEach((reference) => {
+          if (!reference || staleIds.has(reference.segment_id) ||
+              !["start_px", "end_px"].includes(reference.endpoint)) return;
+          const segment = live.get(reference.segment_id);
+          const current = segment?.[reference.endpoint];
+          const original = reference.original_point_px;
+          if (!current || !Number.isFinite(original?.x) || !Number.isFinite(original?.y)) return;
+          if (Math.hypot(
+            current.x - candidate.point_px.x,
+            current.y - candidate.point_px.y
+          ) <= 0.05) {
+            segment[reference.endpoint] = { ...original };
+          }
+        });
+      }
+      return false;
+    });
+  }
+
+  state.reconstruction.segments = state.reconstruction.segments
+    .filter((segment) => live.has(segment.id))
+    .map((segment) => {
+      const current = live.get(segment.id);
+      return {
+        ...segment,
+        start_px: { ...current.start_px },
+        end_px: { ...current.end_px }
+      };
+    });
 }
 
 function junctionCandidateHasConflict(candidate, candidateIndex) {
@@ -1504,12 +1549,40 @@ function undoManualWall() {
 
 function deleteSelectedManualWall() {
   if (!state.geometry.selectedId) return;
-  state.geometry.segments = state.geometry.segments.filter((segment) => segment.id !== state.geometry.selectedId);
+  const removed = state.geometry.segments.find((segment) => segment.id === state.geometry.selectedId);
+  if (!removed) {
+    state.geometry.selectedId = null;
+    renderGeometryControls();
+    return;
+  }
+  state.geometry.segments = state.geometry.segments.filter((segment) => segment.id !== removed.id);
+
+  if (removed.created_by_reconstruction && state.reconstruction) {
+    // Drop review candidates that refer to the deleted edge and synchronise
+    // the saved reconstruction copy with the geometry still on the canvas.
+    syncReconstructionSegmentCopies();
+    state.dimensionGraphResult = null;
+    state.dimensionGraphSolvedGeometrySignature = null;
+    state.dimensionGraphAdjustmentUndo = null;
+    const networkResult = $("#dimensionNetworkResult");
+    if (networkResult) {
+      networkResult.replaceChildren();
+      networkResult.classList.add("hidden");
+      networkResult.removeAttribute("data-status");
+    }
+  }
+
   if (!state.geometry.segments.some((segment) => segment.created_by_reconstruction)) {
     state.reconstruction = null;
     $("#reconstructionStatus").textContent = "No generated wall edges remain.";
     $("#reconstructionStatus").dataset.state = "";
     renderCalibrationStatus();
+  } else if (removed.created_by_reconstruction) {
+    $("#reconstructionStatus").textContent =
+      "One detected wall-face edge was removed. " +
+      state.geometry.segments.filter((segment) => segment.created_by_reconstruction).length +
+      " generated edges remain; review the remaining junction candidates.";
+    $("#reconstructionStatus").dataset.state = "warning";
   }
   state.geometry.selectedId = null;
   renderGeometryControls();

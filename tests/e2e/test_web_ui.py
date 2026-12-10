@@ -1924,6 +1924,41 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             assert len(project_payload["dimension_constraint_graph"]["constraints"]) == 3
             assert project_payload["dimension_constraint_graph"]["constraints"][1]["value_mm"] is None
 
+            # Deleting one generated face must remove its now-invalid junction
+            # suggestions, restore the surviving half of any joined junction,
+            # and keep the saved reconstruction metadata in sync.
+            page.locator("#projectInput").set_input_files({
+                "name": "delete-generated-edge.planline",
+                "mimeType": "application/vnd.planline.project+json",
+                "buffer": json.dumps(project_payload).encode("utf-8")
+            })
+            page.wait_for_function("document.querySelector('#notice b')?.textContent === 'Project opened'")
+            page.locator("#selectWallTool").click()
+            page.locator("#previewImage").click(position={"x":60,"y":150})
+            assert page.locator("#deleteWall").is_enabled()
+            page.locator("#deleteWall").click()
+            assert page.locator("#geometryCount").inner_text() == "7 detected draft · 1 opening marker"
+            assert page.locator("#junctionCandidateList article").count() == 2
+            assert page.locator("#junctionReviewSummary").inner_text() == "2 joined · 0 to review"
+            with page.expect_download() as pruned_download_info:
+                page.locator("#saveProject").click()
+            pruned_project = json.loads(Path(pruned_download_info.value.path()).read_text())
+            live_ids = {item["id"] for item in pruned_project["geometry"]}
+            reconstruction_ids = {item["id"] for item in pruned_project["reconstruction"]["segments"]}
+            assert "reconstructed-wall-0002" not in live_ids
+            assert reconstruction_ids == live_ids
+            assert len(pruned_project["reconstruction"]["junction_candidates"]) == 2
+            assert all(
+                reference["segment_id"] in live_ids
+                for candidate in pruned_project["reconstruction"]["junction_candidates"]
+                for reference in candidate["endpoints"]
+            )
+            restored_partner = next(
+                item for item in pruned_project["geometry"]
+                if item["id"] == "reconstructed-wall-0006"
+            )
+            assert restored_partner["start_px"] == {"x": 61.5, "y": 50}
+
             page.locator("#projectInput").set_input_files({
                 "name":"survey.planline",
                 "mimeType":"application/vnd.planline.project+json",
