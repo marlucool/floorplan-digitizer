@@ -79,7 +79,7 @@ document.documentElement.dataset.planlinePreview = "true";
     label.textContent = "STATIC DESKTOP PREVIEW";
     const message = document.createElement("span");
     message.textContent =
-      "GitHub Pages · local editor only. Manual drawing, scale references and SVG export work in your browser. AI analysis, OCR, training, backend CAD exports and live updates require the installed app.";
+      "GitHub Pages · local editor only. No backend is connected. Manual drawing, scale references and SVG export work in your browser; AI analysis, OCR, training, backend CAD exports and live updates require the installed app.";
     banner.append(label, message);
     document.body.prepend(banner);
 
