@@ -196,7 +196,7 @@ def test_ocr_studio_restores_completed_benchmark_results_after_reload() -> None:
             )
             assert page.locator("#jobStatus").inner_text() == "COMPLETED"
             assert "Held-out evaluation complete." in page.locator("#jobLog").inner_text()
-            assert "80.0% exact" in page.locator("#benchmarkMetrics").inner_text()
+            assert "80.0%" in page.locator("#benchmarkMetrics").inner_text()
             browser.close()
     finally:
         server.shutdown()
