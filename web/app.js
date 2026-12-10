@@ -2222,7 +2222,8 @@ window.addEventListener("pointercancel", endWallEndpointDrag, true);
 
 function renderResults(payload) {
   const manualPreviewOnly = payload.analysis_mode === "manual_geometry_only";
-  document.body.dataset.planlineStage = manualPreviewOnly ? "manual-preview" : "analysed";
+  // Use the established analysed workspace layout; the visible status still distinguishes manual-only work.
+  document.body.dataset.planlineStage = "analysed";
   state.detectionOverrides = {};
   const detections = payload.detections || [];
   if (!manualPreviewOnly) {
