@@ -204,6 +204,121 @@ def test_ocr_studio_restores_completed_benchmark_results_after_reload() -> None:
         thread.join(timeout=3)
 
 
+def test_ocr_job_polling_backs_off_and_recovers_after_transient_errors() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    handler = partial(QuietHandler, directory=str(web_dir))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    poll_count = 0
+
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 1440, "height": 1000})
+            page.clock.install()
+
+            def api_mock(route) -> None:
+                nonlocal poll_count
+                request = route.request
+                path = urlparse(request.url).path
+                if path == "/api/ocr/status":
+                    route.fulfill(json={
+                        "python_compatible_for_paddle": True,
+                        "training_runtime_ready": True,
+                        "inference_runtime_ready": True,
+                        "paddle_installed": True,
+                        "paddleocr_installed": True,
+                        "paddle_cuda_available": False,
+                    })
+                elif path == "/api/ocr/training-assets":
+                    route.fulfill(json={"ready": True, "model_variant": "mobile"})
+                elif path == "/api/ocr/datasets" and request.method == "GET":
+                    route.fulfill(json={"datasets": [{
+                        "dataset_id": "handwriting",
+                        "summary": {
+                            "samples": 50, "sources": 12, "writers": 3,
+                            "by_text_style": {"handwritten": 50},
+                            "splits_present": True, "independent_groups": 12,
+                            "verified_samples": 50, "valid": True,
+                            "split_counts": {"train": 40, "validation": 5, "test": 5},
+                            "split_group_counts": {"train": 8, "validation": 2, "test": 2},
+                        },
+                    }]})
+                elif path == "/api/ocr/datasets/handwriting":
+                    route.fulfill(json={
+                        "dataset_id": "handwriting", "dataset_dir": "local",
+                        "summary": {
+                            "samples": 50, "sources": 12, "writers": 3,
+                            "by_text_style": {"handwritten": 50},
+                            "splits_present": True, "independent_groups": 12,
+                            "verified_samples": 50, "valid": True,
+                            "split_counts": {"train": 40, "validation": 5, "test": 5},
+                            "split_group_counts": {"train": 8, "validation": 2, "test": 2},
+                        },
+                        "samples": [], "available_models": [],
+                    })
+                elif path == "/api/ocr/jobs" and request.method == "GET":
+                    route.fulfill(json={"jobs": []})
+                elif path == "/api/ocr/datasets/handwriting/benchmark" and request.method == "POST":
+                    route.fulfill(json={
+                        "job_id": "polling-job", "kind": "benchmark",
+                        "status": "queued", "logs": "Starting benchmark.",
+                    })
+                elif path == "/api/ocr/jobs/polling-job" and request.method == "GET":
+                    poll_count += 1
+                    if poll_count <= 5:
+                        route.fulfill(status=503, json={"detail": "Temporarily unavailable."})
+                    elif poll_count == 6:
+                        route.fulfill(status=408, json={"detail": "Request timeout."})
+                    elif poll_count == 7:
+                        route.fulfill(status=429, json={"detail": "Rate limited."})
+                    else:
+                        route.fulfill(json={
+                            "job_id": "polling-job", "kind": "benchmark",
+                            "status": "running", "logs": "Benchmark is still running.",
+                        })
+                else:
+                    route.fulfill(status=404, json={"detail": f"Unexpected route: {path}"})
+
+            page.route("**/api/ocr/**", api_mock)
+            page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html")
+            page.locator("#benchmarkBaseButton").click()
+            page.wait_for_function("document.querySelector('#jobStatus').textContent === 'RECONNECTING (1)'")
+            assert poll_count == 1
+
+            for expected in range(2, 6):
+                page.clock.fast_forward(1800)
+                page.wait_for_function(
+                    f"document.querySelector('#jobStatus').textContent === 'RECONNECTING ({expected})'"
+                )
+                assert poll_count == expected
+
+            page.clock.fast_forward(9999)
+            assert poll_count == 5
+            page.clock.fast_forward(1)
+            page.wait_for_function("document.querySelector('#jobStatus').textContent === 'RECONNECTING (6)'")
+            assert poll_count == 6
+
+            page.clock.fast_forward(10000)
+            page.wait_for_function("document.querySelector('#jobStatus').textContent === 'RECONNECTING (7)'")
+            assert poll_count == 7
+            page.clock.fast_forward(10000)
+            page.wait_for_function("document.querySelector('#jobStatus').textContent === 'RUNNING'")
+            assert poll_count == 8
+
+            page.clock.fast_forward(1799)
+            assert poll_count == 8
+            page.clock.fast_forward(1)
+            page.wait_for_function("document.querySelector('#jobStatus').textContent === 'RUNNING'")
+            assert poll_count == 9
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
 def test_ocr_benchmark_shows_style_scores_and_limited_test_scope() -> None:
     web_dir = Path(__file__).resolve().parents[2] / "web"
     handler = partial(QuietHandler, directory=str(web_dir))
