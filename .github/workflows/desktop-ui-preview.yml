@@ -38,6 +38,7 @@ jobs:
   build:
     if: >-
       github.event_name != 'pull_request_target' ||
+      github.event.action == 'closed' ||
       contains(github.event.pull_request.labels.*.name, 'preview') ||
       (github.event.action == 'unlabeled' && github.event.label.name == 'preview')
     runs-on: ubuntu-latest
@@ -253,6 +254,7 @@ jobs:
             startsWith(github.base_ref, 'ui/')
           ) &&
           (
+            github.event.action == 'closed' ||
             contains(github.event.pull_request.labels.*.name, 'preview') ||
             (github.event.action == 'unlabeled' && github.event.label.name == 'preview')
           )
