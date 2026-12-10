@@ -239,6 +239,18 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#calibrationState")).to_have_text("Applied")
                     assert page.evaluate("new URLSearchParams(window.location.search).has('handoff')") is False
 
+                    # Metadata-only recent history must let users locate and
+                    # reselect the source file; it must not pretend to retain it.
+                    page.goto(url, wait_until="networkidle")
+                    expect(page.locator(".recent-project-row")).to_be_visible()
+                    with page.expect_file_chooser() as chooser_info:
+                        page.locator(".recent-project-open").click()
+                    chooser_info.value.set_files(project_download.path())
+                    page.wait_for_function(
+                        "document.querySelector('#notice b')?.textContent === 'Project opened'"
+                    )
+                    expect(page.locator("#geometryCount")).to_contain_text("1 manual wall")
+
                     page.goto(url + "ocr.html", wait_until="networkidle")
                     _assert_canonical_stylesheet(page)
                     expect(page.locator("#datasetHint")).to_be_visible()
