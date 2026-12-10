@@ -209,6 +209,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     )
                     assert project_payload["analysis_result"]["analysis_mode"] == "manual_geometry_only"
                     assert project_payload["review"]["analysis"]["model"] == "none"
+                    assert project_payload["review"]["analysis"]["confidence_threshold"] is None
                     assert project_payload["review"]["analysis"]["status"] == "manual_geometry_only"
                     assert len(project_payload["geometry"]) == 1
                     assert project_payload["review"]["calibration"]["known_distance_mm"] == 4200
