@@ -9,6 +9,7 @@ import json
 import os
 import queue
 import signal
+import stat
 import re
 import subprocess
 import sys
@@ -438,11 +439,22 @@ def _smoke_test_exported_recognizer(
 
 
 def _has_exported_inference_weights(inference_dir: Path) -> bool:
-    """Require a non-empty Paddle Inference parameter file before publishing a model."""
-    return inference_dir.is_dir() and any(
-        path.is_file() and path.stat().st_size > 0
-        for path in inference_dir.glob("*.pdiparams")
-    )
+    """Require a non-empty regular parameter file, tolerating concurrent cleanup."""
+    try:
+        if not inference_dir.is_dir():
+            return False
+    except OSError:
+        return False
+
+    for path in inference_dir.glob("*.pdiparams"):
+        try:
+            metadata = path.stat()
+        except OSError:
+            # A model cleanup can remove a candidate after glob() returned it.
+            continue
+        if stat.S_ISREG(metadata.st_mode) and metadata.st_size > 0:
+            return True
+    return False
 
 
 def _finish(job_id: str, status: str, **fields: Any) -> None:

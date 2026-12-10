@@ -397,10 +397,54 @@ def test_job_state_persistence_uses_atomic_unique_temporary_file(tmp_path: Path)
         }
         try:
             ocr_training._persist_job_locked(ocr_training._JOBS[job_id])
-            assert json.loads(state_path.read_text(encoding="utf-8"))["logs"] == "line one\\nline two"
+            assert json.loads(state_path.read_text(encoding="utf-8"))["logs"] == "line one" + chr(10) + "line two"
             assert list(tmp_path.glob("*.tmp")) == []
         finally:
             ocr_training._JOBS.pop(job_id, None)
+
+
+def test_exported_inference_scan_ignores_weight_file_removed_mid_scan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from planline.ocr_training import _has_exported_inference_weights
+
+    inference_dir = tmp_path / "inference"
+    inference_dir.mkdir()
+    disappearing = inference_dir / "first.pdiparams"
+    valid = inference_dir / "second.pdiparams"
+    disappearing.write_bytes(b"weights")
+    valid.write_bytes(b"weights")
+
+    original_stat = Path.stat
+
+    def disappearing_stat(path: Path, *args, **kwargs):
+        if path == disappearing:
+            raise FileNotFoundError(path)
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", disappearing_stat)
+    assert _has_exported_inference_weights(inference_dir) is True
+
+
+def test_exported_inference_scan_returns_false_when_all_weight_files_disappear(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from planline.ocr_training import _has_exported_inference_weights
+
+    inference_dir = tmp_path / "inference"
+    inference_dir.mkdir()
+    disappearing = inference_dir / "first.pdiparams"
+    disappearing.write_bytes(b"weights")
+
+    original_stat = Path.stat
+
+    def disappearing_stat(path: Path, *args, **kwargs):
+        if path == disappearing:
+            raise FileNotFoundError(path)
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", disappearing_stat)
+    assert _has_exported_inference_weights(inference_dir) is False
 
 
 def test_persisted_running_job_is_restored_as_interrupted_after_restart(
