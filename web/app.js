@@ -2225,6 +2225,14 @@ function renderResults(payload) {
   document.body.dataset.planlineStage = manualPreviewOnly ? "manual-preview" : "analysed";
   state.detectionOverrides = {};
   const detections = payload.detections || [];
+  if (!manualPreviewOnly) {
+    $("#candidateReview h2").textContent = "Candidate regions";
+    $("#candidateReview .eyebrow").textContent = "03 / REVIEW DETECTIONS";
+    $(".review-toolbar")?.classList.remove("hidden");
+    $("#detectionList").classList.remove("hidden");
+    $("#noDetectionMatches").classList.remove("hidden");
+    $(".limitations")?.classList.remove("hidden");
+  }
   if (payload.source?.source_type === "pdf") {
     const pageNumber = Number(payload.source.page_index || 0) + 1;
     const pageCount = Number(payload.source.page_count || 1);
