@@ -1117,6 +1117,35 @@ def test_theme_toggle_icon_is_centered_in_desktop_rail_and_mobile_menu() -> None
                 for width in (1440, 1024, 768, 390, 320):
                     page.set_viewport_size({"width": width, "height": 844})
                     page.goto(f"{base_url}/dashboard.html?theme-align={width}", wait_until="networkidle")
+                    header_geometry = page.locator(".topbar").evaluate("""header => {
+                        const visible = [...header.children].map((node, index) => {
+                            const style = getComputedStyle(node);
+                            const rect = node.getBoundingClientRect();
+                            if (style.display === "none" || style.visibility === "hidden" || rect.width < 1 || rect.height < 1) return null;
+                            return {
+                                index, tag: node.tagName, className: node.className,
+                                left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom
+                            };
+                        }).filter(Boolean);
+                        const collisions = [];
+                        for (let i = 0; i < visible.length; i++) {
+                            for (let j = i + 1; j < visible.length; j++) {
+                                const a = visible[i], b = visible[j];
+                                if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1
+                                    && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) {
+                                    collisions.push([a, b]);
+                                }
+                            }
+                        }
+                        return {
+                            viewport: document.documentElement.clientWidth,
+                            documentWidth: document.documentElement.scrollWidth,
+                            children: visible,
+                            collisions
+                        };
+                    }""")
+                    assert header_geometry["documentWidth"] <= header_geometry["viewport"] + 1, header_geometry
+                    assert not header_geometry["collisions"], header_geometry
                     if width <= 760:
                         page.locator(".nav-menu-toggle").click()
                     geometry = page.locator("#themeToggle").evaluate("""button => {
