@@ -1130,12 +1130,13 @@ def test_theme_toggle_icon_is_centered_in_desktop_rail_and_mobile_menu() -> None
                             button: {
                                 left: buttonRect.left, right: buttonRect.right,
                                 width: buttonRect.width, height: buttonRect.height,
-                                center: buttonRect.left + buttonRect.width / 2
+                                center: buttonRect.left + buttonRect.width / 2,
+                                centerY: buttonRect.top + buttonRect.height / 2
                             },
                             icon: {
                                 left: iconRect.left, right: iconRect.right,
                                 center: iconRect.left + iconRect.width / 2,
-                                top: iconRect.top, bottom: iconRect.bottom
+                                centerY: iconRect.top + iconRect.height / 2
                             },
                             navCenter: navRect.left + navRect.width / 2
                         };
@@ -1144,7 +1145,7 @@ def test_theme_toggle_icon_is_centered_in_desktop_rail_and_mobile_menu() -> None
                     assert geometry["button"]["height"] == 42, geometry
                     assert abs(geometry["button"]["center"] - geometry["navCenter"]) <= 1, geometry
                     assert abs(geometry["icon"]["center"] - geometry["button"]["center"]) <= 1, geometry
-                    assert geometry["icon"]["top"] >= geometry["button"]["top"] if "top" in geometry["button"] else True
+                    assert abs(geometry["icon"]["centerY"] - geometry["button"]["centerY"]) <= 1, geometry
                 browser.close()
         finally:
             server.shutdown()
