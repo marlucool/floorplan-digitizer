@@ -130,8 +130,8 @@ jobs:
 
             destination="$GITHUB_WORKSPACE/_site/pr-preview/$number"
             python "$tmp/scripts/build_ui_preview.py" --output "$destination"
-            # The trusted architecture renderer adds this stylesheet after the
-            # builder has collected page dependencies. Older PR pages may not
+            # The trusted documentation renderer can add this stylesheet after the
+            # builder collects page dependencies. Older PR pages may not
             # reference it themselves, so copy the generated alias explicitly.
             if [[ ! -s "$destination/planline-ui.css" && -s "$tmp/web/planline-ui.css" ]]; then
               cp "$tmp/web/planline-ui.css" "$destination/planline-ui.css"

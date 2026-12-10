@@ -214,8 +214,10 @@ def build_preview(output_dir: Path) -> Path:
     legacy_architecture_article.write_text(
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta http-equiv="refresh" content="0; url=ARCHITECTURE.md.html">'
+        '<link rel="stylesheet" href="../planline-ui.css?v=20261202-docs-shell-v1">'
         '<link rel="canonical" href="ARCHITECTURE.md.html">'
         '<title>Architecture moved — Planline</title></head><body>'
+        '<nav aria-label="Primary navigation"><a class="repo-link" href="index.html">Documentation</a></nav>'
         '<p>Architecture is now part of Documentation. '
         '<a href="ARCHITECTURE.md.html">Open the architecture overview</a>.</p>'
         '<script>window.location.replace("ARCHITECTURE.md.html");</script>'

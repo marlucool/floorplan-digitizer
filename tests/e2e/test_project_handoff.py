@@ -94,7 +94,7 @@ def test_project_handoff_storage_is_correct_for_installed_and_preview_modes() ->
                     }
                 }""")
                 assert "could not store the selected project" in preview_error.lower()
-                preview_databases = await preview.evaluate(
+                preview_databases = preview.evaluate(
                     "async () => (await indexedDB.databases()).map(database => database.name)"
                 )
                 assert "planline-project-handoff" not in preview_databases
