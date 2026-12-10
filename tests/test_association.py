@@ -139,8 +139,9 @@ def test_non_adjacent_wall_pairs_remain_available_for_overall_dimensions() -> No
         detection("wall-right", "wall", (180, 60, 190, 180)),
     ]
     result = associate_dimensions(detections)[0]
-    wall_pairs = [span["wall_ids"] for span in result["candidate_lines"][0]["wall_spans"]]
-    assert ["wall-left", "wall-right"] in wall_pairs or result["candidate_lines"][0]["wall_spans"][0]["intervening_wall_count"] > 0
+    spans = result["candidate_lines"][0]["wall_spans"]
+    outer = next(span for span in spans if span["wall_ids"] == ["wall-left", "wall-right"])
+    assert outer["intervening_wall_count"] == 1
 
 
 def test_invalid_boxes_and_ambiguous_orientations_are_not_forced() -> None:
