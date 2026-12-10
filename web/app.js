@@ -4925,7 +4925,7 @@ $("#checkChain").addEventListener("click", checkDimensionChain);
 renumberChainRows();
 
 document.addEventListener("keydown", (event) => {
-  if (PREVIEW_MODE || event.repeat) return;
+  if (event.repeat) return;
   const command = (event.ctrlKey || event.metaKey) && !event.altKey;
   const target = event.target;
   const active = document.activeElement;
@@ -4970,7 +4970,7 @@ $("#removeFile").addEventListener("click", () => {
 });
 const dropzone = $("#dropzone");
 dropzone.addEventListener("keydown", (event) => {
-  if (PREVIEW_MODE || dropzone.getAttribute("aria-disabled") === "true") return;
+  if (dropzone.getAttribute("aria-disabled") === "true") return;
   if (event.key === "Enter" || event.key === " ") {
     event.preventDefault();
     $("#fileInput").click();
