@@ -205,8 +205,10 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                         page.locator("#saveProject").click()
                     project_download = project_download_info.value
                     assert project_download.suggested_filename.endswith(".planline")
+                    project_file = Path(temporary) / project_download.suggested_filename
+                    project_download.save_as(str(project_file))
                     project_payload = __import__("json").loads(
-                        Path(project_download.path()).read_text(encoding="utf-8")
+                        project_file.read_text(encoding="utf-8")
                     )
                     assert project_payload["analysis_result"]["analysis_mode"] == "manual_geometry_only"
                     assert project_payload["review"]["analysis"]["model"] == "none"
@@ -215,7 +217,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     assert len(project_payload["geometry"]) == 1
                     assert project_payload["review"]["calibration"]["known_distance_mm"] == 4200
 
-                    page.locator("#projectInput").set_input_files(project_download.path())
+                    page.locator("#projectInput").set_input_files(str(project_file))
                     page.wait_for_function(
                         "document.querySelector('#notice b')?.textContent === 'Project opened'"
                     )
