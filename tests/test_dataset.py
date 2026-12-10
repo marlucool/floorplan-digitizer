@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import csv
+import io
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 
@@ -8,7 +10,13 @@ import pytest
 from PIL import Image
 
 from planline.dataset import (
+    _atomic_write_text,
+    _connected_group_ids,
+    _perceptual_hash,
+    _perceptual_hash_variants,
+    add_crop_sample,
     create_grouped_splits,
+    delete_crop_sample,
     export_review_crops,
     import_crop_csv,
     update_crop_sample,
@@ -25,43 +33,58 @@ def _write_source(path: Path, size: tuple[int, int] = (40, 30)) -> None:
 
 
 def _review(width: int = 40, height: int = 30) -> dict:
+    entries = [
+        ("det-001", " 4,200 mm ", "handwritten", True, {"x1": 4, "y1": 5, "x2": 16, "y2": 15}),
+        ("det-002", "2500", "handwritten", False, {"x1": 1, "y1": 1, "x2": 10, "y2": 10}),
+        ("det-003", "3000", "printed", True, {"x1": 1, "y1": 1, "x2": 10, "y2": 10}),
+        ("det-004", "", "handwritten", True, {"x1": 1, "y1": 1, "x2": 10, "y2": 10}),
+    ]
+    detections = []
+    review_items = []
+    for detection_id, raw_text, style, verified, crop_bbox in entries:
+        detector_bbox = (
+            {"x1": 5, "y1": 6, "x2": 15, "y2": 14, "width": 10, "height": 8}
+            if detection_id == "det-001"
+            else {"x1": 2, "y1": 2, "x2": 9, "y2": 9, "width": 7, "height": 7}
+        )
+        detections.append({
+            "id": detection_id,
+            "class_name": "dimension_value",
+            "confidence": 0.98,
+            "bbox": detector_bbox,
+        })
+        review_items.append({
+            "detection_id": detection_id,
+            "raw_text": raw_text,
+            "text_style": style,
+            "verified": verified,
+            "detector_confidence": 0.98,
+            "bbox": dict(detector_bbox),
+            "crop_bbox": {
+                **crop_bbox,
+                "width": crop_bbox["x2"] - crop_bbox["x1"],
+                "height": crop_bbox["y2"] - crop_bbox["y1"],
+            },
+        })
     return {
         "schema_version": "planline-detection-review/v1",
+        "generated_at": "2026-12-08T00:00:00Z",
         "source": {
             "filename": "survey.png",
             "image_width_px": width,
             "image_height_px": height,
+            "page_index": 0,
         },
-        "manual_dimension_text_review": [
-            {
-                "detection_id": "det-001",
-                "raw_text": " 4,200 mm ",
-                "text_style": "handwritten",
-                "verified": True,
-                "crop_bbox": {"x1": 4, "y1": 5, "x2": 16, "y2": 15},
-            },
-            {
-                "detection_id": "det-002",
-                "raw_text": "2500",
-                "text_style": "handwritten",
-                "verified": False,
-                "crop_bbox": {"x1": 1, "y1": 1, "x2": 10, "y2": 10},
-            },
-            {
-                "detection_id": "det-003",
-                "raw_text": "3000",
-                "text_style": "printed",
-                "verified": True,
-                "crop_bbox": {"x1": 1, "y1": 1, "x2": 10, "y2": 10},
-            },
-            {
-                "detection_id": "det-004",
-                "raw_text": "",
-                "text_style": "handwritten",
-                "verified": True,
-                "crop_bbox": {"x1": 1, "y1": 1, "x2": 10, "y2": 10},
-            },
-        ],
+        "analysis": {
+            "model": "test-detector",
+            "confidence_threshold": 0.25,
+            "status": "candidate_detection_only",
+            "coordinate_system": "source-image pixels",
+        },
+        "counts": {"wall": 0, "dimension_line": 0, "dimension_value": 4},
+        "detections": detections,
+        "limitations": ["Test review export contains candidate detections only."],
+        "manual_dimension_text_review": review_items,
     }
 
 
@@ -90,6 +113,108 @@ def test_export_review_uses_only_verified_handwritten_full_strings(tmp_path: Pat
     assert validate_dataset(output)["samples"] == 1
 
 
+def test_review_export_rejects_crop_that_does_not_contain_detector_region(tmp_path: Path) -> None:
+    source = tmp_path / "survey.png"
+    review_path = tmp_path / "review.json"
+    payload = _review()
+    payload["manual_dimension_text_review"][0]["crop_bbox"] = {
+        "x1": 7, "y1": 7, "x2": 16, "y2": 15, "width": 9, "height": 8
+    }
+    _write_source(source)
+    review_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="do not contain its detector region"):
+        export_review_crops(review_path, source, tmp_path / "dataset")
+
+
+def test_review_export_rejects_bbox_not_matching_detector_output(tmp_path: Path) -> None:
+    source = tmp_path / "survey.png"
+    review_path = tmp_path / "review.json"
+    payload = _review()
+    payload["manual_dimension_text_review"][0]["bbox"]["x1"] = 8
+    _write_source(source)
+    review_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="does not match its detector region"):
+        export_review_crops(review_path, source, tmp_path / "dataset")
+
+
+def test_review_export_rejects_transcription_that_violates_dataset_label_rules(tmp_path: Path) -> None:
+    source = tmp_path / "survey.png"
+    review_path = tmp_path / "review.json"
+    payload = _review()
+    payload["manual_dimension_text_review"][0]["raw_text"] = "4200\n4800"
+    _write_source(source)
+    review_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="one line, at most 128 characters"):
+        export_review_crops(review_path, source, tmp_path / "dataset")
+
+
+@pytest.mark.parametrize(
+    ("field", "invalid_value", "message"),
+    [
+        ("text_style", ["handwritten"], "invalid text_style"),
+        ("source_sha256", {"value": "not-a-digest"}, "invalid source_sha256"),
+        ("source_sha256", 1234, "invalid source_sha256"),
+    ],
+)
+def test_validate_dataset_rejects_wrong_manifest_field_types_as_value_errors(
+    tmp_path: Path,
+    field: str,
+    invalid_value: object,
+    message: str,
+) -> None:
+    source = tmp_path / "survey.png"
+    review_path = tmp_path / "review.json"
+    dataset = tmp_path / "dataset"
+    _write_source(source)
+    review_path.write_text(json.dumps(_review()), encoding="utf-8")
+    export_review_crops(review_path, source, dataset)
+
+    manifest_path = dataset / "manifest.jsonl"
+    entry = json.loads(manifest_path.read_text(encoding="utf-8").splitlines()[0])
+    entry[field] = invalid_value
+    manifest_path.write_text(json.dumps(entry) + "\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match=message):
+        validate_dataset(dataset)
+
+
+@pytest.mark.parametrize(
+    ("field", "invalid_value", "message"),
+    [
+        ("writer_id", 1234, "invalid writer_id"),
+        ("writer_id", {"name": "writer"}, "invalid writer_id"),
+        ("crop_sha256", ["not-a-digest"], "invalid crop_sha256"),
+        ("image_path", "images\\\\crop.png", "non-portable image_path"),
+        ("image_path", "images/crop.png:metadata", "non-portable image_path"),
+        ("image_path", "CON.png", "non-portable image_path"),
+        ("image_path", "images/trailing./crop.png", "non-portable image_path"),
+    ],
+)
+def test_validate_dataset_rejects_nonportable_or_mistyped_manifest_fields(
+    tmp_path: Path,
+    field: str,
+    invalid_value: object,
+    message: str,
+) -> None:
+    source = tmp_path / "survey.png"
+    review_path = tmp_path / "review.json"
+    dataset = tmp_path / "dataset"
+    _write_source(source)
+    review_path.write_text(json.dumps(_review()), encoding="utf-8")
+    export_review_crops(review_path, source, dataset)
+
+    manifest_path = dataset / "manifest.jsonl"
+    entry = json.loads(manifest_path.read_text(encoding="utf-8").splitlines()[0])
+    entry[field] = invalid_value
+    manifest_path.write_text(json.dumps(entry) + "\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match=message):
+        validate_dataset(dataset)
+
+
 def test_export_review_requires_exact_source_dimensions(tmp_path: Path) -> None:
     source = tmp_path / "survey.png"
     review_path = tmp_path / "review.json"
@@ -105,7 +230,7 @@ def test_export_review_rejects_out_of_bounds_crop(tmp_path: Path) -> None:
     review_path = tmp_path / "review.json"
     payload = _review()
     payload["manual_dimension_text_review"][0]["crop_bbox"] = {
-        "x1": 1, "y1": 1, "x2": 90, "y2": 90
+        "x1": 1, "y1": 1, "x2": 90, "y2": 90, "width": 89, "height": 89
     }
     _write_source(source)
     review_path.write_text(json.dumps(payload), encoding="utf-8")
@@ -159,6 +284,54 @@ def test_import_csv_accepts_manual_crops_and_skips_unverified(tmp_path: Path) ->
     assert rows[0]["source_id"] == "sheet-01"
     assert rows[0]["origin"] == "manually_cropped_image"
     assert validate_dataset(output)["samples"] == 1
+
+
+def test_atomic_text_writer_uses_unique_temporary_files_and_cleans_up(tmp_path: Path) -> None:
+    destination = tmp_path / "manifest.jsonl"
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [
+            executor.submit(_atomic_write_text, destination, "first\n"),
+            executor.submit(_atomic_write_text, destination, "second\n"),
+        ]
+        for future in futures:
+            future.result()
+
+    assert destination.read_text(encoding="utf-8") in {"first\n", "second\n"}
+    assert not list(tmp_path.glob(".manifest.jsonl.*.tmp"))
+
+
+def test_concurrent_crop_additions_preserve_all_manifest_entries(tmp_path: Path) -> None:
+    dataset_dir = tmp_path / "dataset"
+
+    def add_sample(index: int) -> str:
+        image = io.BytesIO()
+        Image.new(
+            "RGB",
+            (18, 12),
+            (index * 13 % 256, index * 37 % 256, index * 71 % 256),
+        ).save(image, format="PNG")
+        result = add_crop_sample(
+            dataset_dir,
+            image.getvalue(),
+            f"crop-{index}.png",
+            text=f"{index + 1000} mm",
+            source_id=f"plan-{index}",
+            writer_id=f"writer-{index}",
+        )
+        return result["crop_id"]
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        crop_ids = list(pool.map(add_sample, range(24)))
+
+    entries = [
+        json.loads(line)
+        for line in (dataset_dir / "manifest.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert len(entries) == 24
+    assert len({item["crop_id"] for item in entries}) == 24
+    assert set(crop_ids) == {item["crop_id"] for item in entries}
+    assert validate_dataset(dataset_dir)["samples"] == 24
 
 
 def test_grouped_splits_keep_both_sources_and_writers_together(tmp_path: Path) -> None:
@@ -322,6 +495,93 @@ def test_identical_crop_images_are_grouped_together_across_sources(tmp_path: Pat
     assert all(count > 0 for count in split["sample_counts"].values())
 
 
+def test_perceptual_hash_groups_reencoded_source_and_shifted_crop_copies() -> None:
+    entries = [
+        {
+            "crop_id": "png-copy",
+            "source_id": "sha256:png-bytes",
+            "source_phash": "0000000000000000",
+            "crop_phash": "0000000000000000",
+        },
+        {
+            "crop_id": "jpeg-copy",
+            "source_id": "sha256:jpeg-bytes",
+            "source_phash": "0000000000000007",
+            "crop_phash": "000000000000000f",
+        },
+        {
+            "crop_id": "different-plan",
+            "source_id": "sha256:other-bytes",
+            "source_phash": "ffffffffffffffff",
+            "crop_phash": "ffffffffffffffff",
+        },
+    ]
+
+    components = _connected_group_ids(entries)
+    grouped = next(component for component in components if "png-copy" in component)
+
+    assert set(grouped) == {"png-copy", "jpeg-copy"}
+    assert all("different-plan" not in component for component in components if "png-copy" in component)
+
+
+def test_perceptual_hash_is_stable_across_png_and_jpeg_encodings(tmp_path: Path) -> None:
+    import cv2
+    import numpy as np
+
+    source = np.full((180, 240, 3), 255, dtype=np.uint8)
+    cv2.rectangle(source, (20, 25), (95, 150), (0, 0, 0), 4)
+    cv2.line(source, (20, 80), (95, 80), (0, 0, 0), 4)
+    cv2.line(source, (130, 25), (210, 25), (0, 0, 0), 4)
+    cv2.line(source, (130, 25), (130, 150), (0, 0, 0), 4)
+    cv2.line(source, (130, 150), (210, 150), (0, 0, 0), 4)
+
+    png_path = tmp_path / "plan.png"
+    jpeg_path = tmp_path / "plan.jpg"
+    assert cv2.imwrite(str(png_path), source)
+    assert cv2.imwrite(str(jpeg_path), source, [cv2.IMWRITE_JPEG_QUALITY, 90])
+
+    from planline.dataset import _decode_raster
+    png_hash = _perceptual_hash(_decode_raster(png_path))
+    jpeg_hash = _perceptual_hash(_decode_raster(jpeg_path))
+
+    assert png_hash is not None
+    assert jpeg_hash is not None
+    assert (int(png_hash, 16) ^ int(jpeg_hash, 16)).bit_count() <= 3
+
+
+def test_perceptual_hash_groups_crop_images_shifted_by_one_pixel() -> None:
+    import cv2
+    import numpy as np
+
+    original = np.full((64, 64, 3), 255, dtype=np.uint8)
+    cv2.line(original, (13, 12), (13, 52), (0, 0, 0), 5)
+    cv2.line(original, (13, 12), (44, 12), (0, 0, 0), 5)
+    shifted = np.full_like(original, 255)
+    shifted[:, 1:] = original[:, :-1]
+
+    first_hashes = _perceptual_hash_variants(original)
+    second_hashes = _perceptual_hash_variants(shifted)
+
+    assert first_hashes
+    assert second_hashes
+    assert set(first_hashes).intersection(second_hashes)
+
+    entries = [
+        {
+            "crop_id": "crop-before-shift",
+            "source_id": "source-a",
+            "crop_phashes": first_hashes,
+        },
+        {
+            "crop_id": "crop-after-shift",
+            "source_id": "source-b",
+            "crop_phashes": second_hashes,
+        },
+    ]
+    groups = _connected_group_ids(entries)
+    assert len(groups) == 1
+
+
 def test_identical_crop_image_cannot_be_imported_with_conflicting_labels(tmp_path: Path) -> None:
     crop = tmp_path / "same-crop.png"
     Image.new("RGB", (12, 8), "white").save(crop)
@@ -411,6 +671,95 @@ def test_split_validation_requires_train_validation_and_test_samples(tmp_path: P
         validate_dataset(dataset_dir)
 
 
+def test_deleting_sample_keeps_image_referenced_by_another_manifest_entry(tmp_path: Path) -> None:
+    dataset_dir = _three_group_dataset(tmp_path)
+    manifest_path = dataset_dir / "manifest.jsonl"
+    entries = [
+        json.loads(line)
+        for line in manifest_path.read_text(encoding="utf-8").splitlines()
+    ]
+    shared = entries[0]
+    survivor = entries[1]
+    survivor["image_path"] = shared["image_path"]
+    survivor["crop_sha256"] = shared["crop_sha256"]
+    survivor["crop_phash"] = shared.get("crop_phash")
+    survivor["crop_phashes"] = shared.get("crop_phashes")
+    survivor["text"] = shared["text"]
+    manifest_path.write_text(
+        "".join(json.dumps(item, sort_keys=True) + "\n" for item in entries),
+        encoding="utf-8",
+    )
+    shared_path = dataset_dir / shared["image_path"]
+    assert shared_path.is_file()
+
+    result = delete_crop_sample(dataset_dir, shared["crop_id"])
+
+    assert result["samples"] == 2
+    assert shared_path.is_file()
+    remaining = [
+        json.loads(line)
+        for line in manifest_path.read_text(encoding="utf-8").splitlines()
+    ]
+    assert any(item["image_path"] == shared["image_path"] for item in remaining)
+    assert validate_dataset(dataset_dir)["samples"] == 2
+
+
+def test_split_metadata_reports_achieved_ratios_and_large_group_imbalance(tmp_path: Path) -> None:
+    csv_path = tmp_path / "imbalanced-labels.csv"
+    rows: list[tuple[str, str, str]] = []
+    # One large source group and five independent single-sample groups. The
+    # connected groups must remain indivisible even though the resulting
+    # distribution cannot approach the requested 80/10/10 proportions.
+    for index in range(100):
+        colour = (index, (index * 3) % 256, (index * 7) % 256)
+        filename = f"large-{index}.png"
+        Image.new("RGB", (12, 8), colour).save(tmp_path / filename)
+        rows.append((filename, "large-source", str(1000 + index)))
+    for index in range(5):
+        filename = f"small-{index}.png"
+        Image.new("RGB", (12, 8), (200 + index, 80 + index, 30 + index)).save(tmp_path / filename)
+        rows.append((filename, f"small-source-{index}", str(2000 + index)))
+
+    with csv_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=["image", "text", "source_id", "text_style", "verified"],
+        )
+        writer.writeheader()
+        for filename, source_id, label in rows:
+            writer.writerow({
+                "image": filename,
+                "text": label,
+                "source_id": source_id,
+                "text_style": "handwritten",
+                "verified": "true",
+            })
+
+    dataset_dir = tmp_path / "imbalanced-dataset"
+    import_crop_csv(csv_path, dataset_dir)
+    split_data = create_grouped_splits(dataset_dir)
+
+    total = sum(split_data["sample_counts"].values())
+    assert split_data["achieved_ratios"] == {
+        name: round(count / total, 6)
+        for name, count in split_data["sample_counts"].items()
+    }
+    assert split_data["target_ratios"] == {"train": 0.8, "validation": 0.1, "test": 0.1}
+    assert any("Achieved split ratios differ materially" in warning for warning in split_data["warnings"])
+    assert validate_dataset(dataset_dir)["splits_present"] is True
+
+
+def test_split_validation_rejects_achieved_ratios_that_do_not_match_assignments(tmp_path: Path) -> None:
+    dataset_dir = _three_group_dataset(tmp_path)
+    split_path = dataset_dir / "splits.json"
+    split_data = json.loads(split_path.read_text(encoding="utf-8"))
+    split_data["achieved_ratios"] = {"train": 0.8, "validation": 0.1, "test": 0.1}
+    split_path.write_text(json.dumps(split_data), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="achieved_ratios do not match"):
+        validate_dataset(dataset_dir)
+
+
 def test_legacy_manifest_without_crop_hash_still_groups_identical_images(tmp_path: Path) -> None:
     csv_path = tmp_path / "labels.csv"
     Image.new("RGB", (12, 8), "white").save(tmp_path / "duplicate-a.png")
@@ -495,6 +844,47 @@ def test_legacy_manifest_import_rejects_conflicting_identical_crop_label(tmp_pat
     assert len(manifest_path.read_text(encoding="utf-8").splitlines()) == 1
 
 
+def test_update_sample_cannot_promote_unverified_label(tmp_path: Path) -> None:
+    csv_path = tmp_path / "labels.csv"
+    crop = tmp_path / "crop.png"
+    Image.new("RGB", (18, 12), "white").save(crop)
+    with csv_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(
+            handle,
+            fieldnames=["image", "text", "source_id", "text_style", "verified"],
+        )
+        writer.writeheader()
+        writer.writerow({
+            "image": crop.name,
+            "text": "4200 mm",
+            "source_id": "sheet-A",
+            "text_style": "handwritten",
+            "verified": "true",
+        })
+    dataset = tmp_path / "dataset"
+    import_crop_csv(csv_path, dataset)
+    manifest_path = dataset / "manifest.jsonl"
+    entries = [json.loads(line) for line in manifest_path.read_text(encoding="utf-8").splitlines()]
+    entries[0]["verified"] = False
+    manifest_path.write_text(
+        "".join(json.dumps(item, sort_keys=True) + "\n" for item in entries),
+        encoding="utf-8",
+    )
+    before = manifest_path.read_text(encoding="utf-8")
+
+    with pytest.raises(ValueError, match="explicitly verified"):
+        update_crop_sample(
+            dataset,
+            entries[0]["crop_id"],
+            text="4200 mm",
+            source_id="sheet-A",
+            verified=False,
+            text_style="handwritten",
+        )
+
+    assert manifest_path.read_text(encoding="utf-8") == before
+
+
 def test_editing_sample_cannot_create_conflicting_label_for_identical_image(tmp_path: Path) -> None:
     crop = tmp_path / "same-crop.png"
     Image.new("RGB", (18, 12), "white").save(crop)
@@ -526,6 +916,7 @@ def test_editing_sample_cannot_create_conflicting_label_for_identical_image(tmp_
             entries[1]["crop_id"],
             text="4300 mm",
             source_id="sheet-B",
+            verified=True,
             text_style="handwritten",
         )
 

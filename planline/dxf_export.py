@@ -7,13 +7,13 @@ OCR suggestions and unverified dimensions are never converted to CAD.
 from __future__ import annotations
 
 import math
-from typing import Literal
-from pydantic import BaseModel, Field, model_validator
+from typing import Any, Literal
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class PointPx(BaseModel):
-    x: float = Field(ge=0, le=25_000_000)
-    y: float = Field(ge=0, le=25_000_000)
+    x: float = Field(ge=0, le=25_000_000, allow_inf_nan=False)
+    y: float = Field(ge=0, le=25_000_000, allow_inf_nan=False)
 
 
 class WallSegmentInput(BaseModel):
@@ -25,7 +25,38 @@ class WallSegmentInput(BaseModel):
 
 class RoomPolygonInput(BaseModel):
     id: str = Field(min_length=1, max_length=80)
-    vertices_px: list[PointPx] = Field(min_length=3, max_length=10_000)
+    vertices_px: list[PointPx] = Field(min_length=3, max_length=1_000)
+
+    @field_validator("vertices_px", mode="before")
+    @classmethod
+    def normalise_polygon_vertices(cls, vertices: Any) -> Any:
+        """Remove redundant adjacent and explicit closing vertices from a ring."""
+        if not isinstance(vertices, list):
+            return vertices
+
+        def coordinates(point: Any) -> tuple[Any, Any] | None:
+            if isinstance(point, dict):
+                if "x" not in point or "y" not in point:
+                    return None
+                return point["x"], point["y"]
+            if isinstance(point, PointPx):
+                return point.x, point.y
+            return None
+
+        deduplicated: list[Any] = []
+        for point in vertices:
+            current = coordinates(point)
+            previous = coordinates(deduplicated[-1]) if deduplicated else None
+            if current is not None and current == previous:
+                continue
+            deduplicated.append(point)
+
+        if len(deduplicated) > 1:
+            first = coordinates(deduplicated[0])
+            last = coordinates(deduplicated[-1])
+            if first is not None and first == last:
+                deduplicated.pop()
+        return deduplicated
 
 
 class OpeningMarkerInput(BaseModel):
@@ -38,6 +69,9 @@ class OpeningMarkerInput(BaseModel):
 
 class DimensionAnnotationInput(BaseModel):
     id: str = Field(min_length=1, max_length=80)
+    # Explicit reviewer attestation that both the complete transcription and
+    # the matching dimension-line/wall-span association were checked.
+    reviewed: bool
     label: str = Field(min_length=1, max_length=80)
     value_mm: float = Field(gt=0, le=1_000_000)
     axis: Literal["x", "y"]
@@ -85,8 +119,8 @@ class ManualGeometryDXFRequest(BaseModel):
 
         point_count = (2 * len(self.segments) + sum(len(room.vertices_px) for room in self.rooms) +
                        2 * len(self.openings) + 3 * len(self.dimensions))
-        if point_count > 100_000:
-            raise ValueError("DXF export is limited to 100,000 geometry points.")
+        if point_count > 25_000:
+            raise ValueError("DXF export is limited to 25,000 geometry points.")
 
         identifiers: set[str] = set()
         for item in [*self.segments, *self.rooms, *self.openings, *self.dimensions]:
@@ -108,8 +142,24 @@ class ManualGeometryDXFRequest(BaseModel):
                 raise ValueError(f"Wall {segment.id} has zero length.")
 
         for room in self.rooms:
-            for point in room.vertices_px:
+            for index, point in enumerate(room.vertices_px):
                 check_point(point)
+                next_point = room.vertices_px[(index + 1) % len(room.vertices_px)]
+                if math.hypot(next_point.x - point.x, next_point.y - point.y) <= 1e-9:
+                    raise ValueError(
+                        f"Room {room.id} contains a zero-length edge; remove duplicate consecutive or closing vertices."
+                    )
+                previous_point = room.vertices_px[index - 1]
+                incoming_x = point.x - previous_point.x
+                incoming_y = point.y - previous_point.y
+                outgoing_x = next_point.x - point.x
+                outgoing_y = next_point.y - point.y
+                cross = incoming_x * outgoing_y - incoming_y * outgoing_x
+                dot = incoming_x * outgoing_x + incoming_y * outgoing_y
+                if abs(cross) <= 1e-9 and dot < -1e-9:
+                    raise ValueError(
+                        f"Room {room.id} contains overlapping adjacent edges."
+                    )
             if _polygon_self_intersects(room.vertices_px):
                 raise ValueError(f"Room {room.id} self-intersects.")
             if _polygon_area(room.vertices_px) <= 1e-9:
@@ -125,6 +175,10 @@ class ManualGeometryDXFRequest(BaseModel):
                 raise ValueError(f"Opening {opening.id} has zero length.")
 
         for dimension in self.dimensions:
+            if not dimension.reviewed:
+                raise ValueError(
+                    f"Dimension annotation {dimension.id} must be explicitly reviewed before DXF export."
+                )
             if dimension.unit_assumed and dimension.assumed_unit is None:
                 raise ValueError(
                     f"Dimension annotation {dimension.id} records an assumed unit but does not identify it."

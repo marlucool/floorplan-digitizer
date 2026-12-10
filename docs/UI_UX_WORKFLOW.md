@@ -15,9 +15,12 @@ The upstream [UI/UX Pro Max skill](https://github.com/nextlevelbuilder/ui-ux-pro
 
 The setup scripts install version 2.15.0 into `.agents/skills/ui-ux-pro-max/`. Review generated files and commit them if you want the complete searchable skill checked into the repository. The Planline-specific skill remains available even when the upstream skill has not been installed.
 
-Useful searches:
+Useful searches
+
+The commands below require the optional upstream skill to be installed first. Run the setup script for your platform above, then confirm that `.agents/skills/ui-ux-pro-max/scripts/search.py` exists. Without that optional installation, use the Planline-specific skill and the automated UI/UX workflow instead.
 
 ```bash
+test -f .agents/skills/ui-ux-pro-max/scripts/search.py
 python .agents/skills/ui-ux-pro-max/scripts/search.py "desktop floorplan drafting application" --design-system -p "Planline"
 python .agents/skills/ui-ux-pro-max/scripts/search.py "responsive navigation no horizontal overflow" --domain ux
 python .agents/skills/ui-ux-pro-max/scripts/search.py "readable technical dashboard typography" --domain typography

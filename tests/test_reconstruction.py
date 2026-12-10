@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+from pydantic import ValidationError
 from fastapi.testclient import TestClient
 
 from planline.api import app
@@ -57,6 +58,33 @@ def sample_request(**overrides) -> WallReconstructionRequest:
     }
     values.update(overrides)
     return WallReconstructionRequest(**values)
+
+
+def test_reconstruction_rejects_non_finite_confidence_and_scale_tolerance() -> None:
+    values = sample_request().model_dump()
+    values["detections"][0]["confidence"] = float("nan")
+    with pytest.raises(ValidationError):
+        WallReconstructionRequest(**values)
+
+    with pytest.raises(ValidationError):
+        sample_request(scale_consistency_percent=float("nan"))
+
+
+def test_opening_candidates_skip_cubic_search_for_dense_wall_detections() -> None:
+    walls = [
+        reconstruction.ReconstructionDetection(
+            id=f"wall-{index}",
+            class_name="wall",
+            confidence=0.9,
+            bbox={
+                "x1": float(index * 10), "y1": 10.0,
+                "x2": float(index * 10 + 8), "y2": 100.0,
+            },
+        )
+        for index in range(reconstruction._MAX_OPENING_CANDIDATE_WALLS + 1)
+    ]
+
+    assert reconstruction._opening_candidates(walls, 1.0, 1.0) == []
 
 
 def test_reconstructs_editable_wall_faces_from_both_confirmed_axes() -> None:

@@ -35,7 +35,7 @@ def test_desktop_crop_add_edit_delete_and_split_invalidation(tmp_path: Path) -> 
     first = json.loads((dataset / "manifest.jsonl").read_text().splitlines()[0])
     update_crop_sample(
         dataset, first["crop_id"], text="4,200 mm", source_id="plan-0",
-        writer_id="writer-a", text_style="handwritten",
+        writer_id="writer-a", text_style="handwritten", verified=True,
     )
     assert not (dataset / "splits.json").exists()
     assert validate_dataset(dataset)["samples"] == 3

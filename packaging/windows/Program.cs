@@ -17,7 +17,9 @@ internal static class Program
     internal const string ProductName = "Planline";
     internal const string InstallMarker = ".planline-installed.json";
     internal const string DataDirectoryName = "Planline";
-    internal const string Version = "0.1.2";
+    internal static string Version =>
+        typeof(Program).Assembly.GetName().Version?.ToString(3)
+        ?? throw new InvalidOperationException("The installer assembly has no version metadata.");
 
     [STAThread]
     private static int Main(string[] args)
@@ -858,8 +860,23 @@ internal sealed class SetupForm : Form
 
             return 0;
         }
-        catch
+        catch (Exception exception)
         {
+            // The recovery test runs as part of CI. Keep the original failure
+            // reason in the process output instead of reducing it to exit 1.
+            Console.Error.WriteLine("Planline installer recovery self-test failed:");
+            Console.Error.WriteLine(exception.ToString());
+            try
+            {
+                File.WriteAllText(
+                    Path.Combine(Path.GetTempPath(), "PlanlineRecoverySelfTest.failure.log"),
+                    exception.ToString()
+                );
+            }
+            catch (Exception diagnosticException)
+            {
+                Console.Error.WriteLine("Could not persist the recovery self-test diagnostic: " + diagnosticException.Message);
+            }
             return 1;
         }
         finally

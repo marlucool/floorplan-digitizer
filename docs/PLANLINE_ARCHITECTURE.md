@@ -217,7 +217,7 @@ OCR Studio now provides verified full-string crop labels, and the Drawing worksp
 | Surya | Document OCR/layout system with handwritten-document examples. | The code is Apache 2.0, but model weights use a modified AI Pubs Open Rail-M license with restrictions; the current inference path also adds deployment complexity. | Do not make it a core dependency without a separate license/deployment review. |
 
 References:
-- [PaddleOCR Text Recognition module](https://www.paddleocr.ai/v3.3.1/en/version3.x/module_usage/text_recognition.html) — documented `TextRecognition` API, model names, input arrays and output `rec_text`/`rec_score` fields.
+- [PaddleOCR Text Recognition module](https://github.com/PaddlePaddle/PaddleOCR/blob/b03f46425e8ff4442b268ce449e3eef758146cd4/docs/version3.x/module_usage/text_recognition.en.md) — API reference pinned to the same verified source revision used for training, including `TextRecognition` model names, input arrays and output fields.
 - [PaddleOCR PP-OCRv5 documentation](https://www.paddleocr.ai/v3.3.0/en/version3.x/algorithm/PP-OCRv5/PP-OCRv5.html) — pipeline-level handwriting evaluation.
 - [PaddleOCR repository](https://github.com/PaddlePaddle/PaddleOCR) — Apache 2.0 project license.
 - [Microsoft TrOCR base-handwritten model card](https://huggingface.co/microsoft/trocr-base-handwritten) — MIT license, IAM fine-tuning and single-line OCR use.

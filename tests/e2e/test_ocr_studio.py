@@ -26,7 +26,11 @@ class QuietHandler(SimpleHTTPRequestHandler):
 
 def test_ocr_studio_manual_crop_and_typed_label() -> None:
     web_dir = Path(__file__).resolve().parents[2] / "web"
-    samples: list[dict[str, object]] = []
+    samples: list[dict[str, object]] = [
+        {"crop_id": "crop-existing", "text": "4200", "text_style": "handwritten",
+         "source_id": "plan-01", "writer_id": "", "verified": True,
+         "split": None, "image_url": "/placeholder.png"}
+    ]
     png = make_png()
 
     def dataset_payload() -> dict[str, object]:
@@ -37,6 +41,9 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
                         "independent_groups": len(samples), "verified_samples": len(samples),
                         "valid": True, "split_counts": {}, "split_group_counts": {}},
             "samples": samples,
+            # The first manifest page spans 100 records, but malformed legacy
+            # rows may be omitted from the returned sample list.
+            "sample_pagination": {"limit": 100, "offset": 0, "total": 101, "has_more": True},
         }
 
     handler = partial(QuietHandler, directory=str(web_dir))
@@ -76,6 +83,15 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
                                     "source_id": "plan-01", "writer_id": "", "verified": True,
                                     "split": None, "image_url": "/placeholder.png"})
                     route.fulfill(status=201, json={"added": 1, "dataset": dataset_payload()})
+                elif path.endswith("/api/ocr/datasets/handwriting/samples") and request.method == "GET":
+                    assert "limit=100" in request.url
+                    assert "offset=100" in request.url, "Pagination must advance by the manifest offset, not returned row count."
+                    route.fulfill(json={
+                        "samples": [{"crop_id": "crop-last", "text": "800", "text_style": "handwritten",
+                                     "source_id": "plan-02", "writer_id": "", "verified": True,
+                                     "split": None, "image_url": "/placeholder.png"}],
+                        "pagination": {"limit": 100, "offset": 100, "total": 101, "has_more": False},
+                    })
                 else:
                     route.fulfill(status=404, json={"detail": f"Unexpected test route: {path}"})
 
@@ -102,14 +118,76 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
             page.locator("#labelVerified").check()
             page.wait_for_function("!document.querySelector('#saveCropButton').disabled")
             page.locator("#saveCropButton").click()
-            page.wait_for_selector(".sample-row")
-            assert page.locator(".sample-row-info strong").inner_text() == "4,200 mm"
+            page.wait_for_function(
+                "Array.from(document.querySelectorAll('.sample-row-info strong')).some(item => item.textContent === '4,200 mm')"
+            )
+            assert "4,200 mm" in page.locator(".sample-row-info strong").all_text_contents()
             assert "QUEUE COMPLETE" in page.locator("#queueStatus").inner_text()
+            page.locator("#loadMoreSamplesButton").click()
+            page.wait_for_function("document.querySelectorAll('.sample-row').length === 3")
+            assert page.locator("#sampleCount").inner_text().endswith("3 loaded / 101 samples")
             browser.close()
     finally:
         server.shutdown()
         server.server_close()
         thread.join(timeout=3)
+
+
+def test_ocr_studio_explains_corrupt_dataset_manifest() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    summary = {
+        "samples": 0, "sources": 0, "writers": 0, "by_text_style": {},
+        "splits_present": False, "independent_groups": 0, "verified_samples": 0,
+        "valid": False, "validation_error": "Invalid JSON in manifest.jsonl line 1.",
+        "split_counts": {}, "split_group_counts": {},
+    }
+    payload = {
+        "dataset_id": "broken",
+        "dataset_dir": "local",
+        "summary": summary,
+        "samples": [],
+        "sample_pagination": {"limit": 100, "offset": 0, "total": 0, "has_more": False},
+        "available_models": [],
+    }
+
+    handler = partial(QuietHandler, directory=str(web_dir))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 1440, "height": 1000})
+
+            def api_mock(route) -> None:
+                path = route.request.url.split("?", 1)[0]
+                if path.endswith("/api/ocr/status"):
+                    route.fulfill(json={
+                        "status": "ok", "paddleocr_installed": True,
+                        "paddle_installed": True, "training_supported": True,
+                    })
+                elif path.endswith("/api/ocr/datasets") and route.request.method == "GET":
+                    route.fulfill(json={"datasets": [{"dataset_id": "broken", "summary": summary}]})
+                elif path.endswith("/api/ocr/datasets/broken") and route.request.method == "GET":
+                    route.fulfill(json=payload)
+                else:
+                    route.fulfill(status=404, json={"detail": "Not available in this test."})
+
+            page.route("**/api/ocr/**", api_mock)
+            page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html")
+            page.wait_for_function(
+                "document.querySelector('#datasetSelect option[value=broken]') !== null"
+            )
+            page.locator("#datasetSelect").select_option("broken")
+            page.wait_for_function(
+                "document.querySelector('#datasetHint').textContent.includes('Invalid JSON in manifest.jsonl line 1.') && document.querySelector('#datasetState').textContent === 'CHECK DATA'"
+            )
+            assert page.locator("#datasetState").inner_text() == "CHECK DATA"
+            assert page.locator("#exportDatasetButton").is_disabled()
+            browser.close()
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
 
 
 def test_ocr_benchmark_shows_style_scores_and_limited_test_scope() -> None:

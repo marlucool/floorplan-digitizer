@@ -67,6 +67,69 @@ def test_local_ocr_studio_dataset_and_annotation_routes(tmp_path: Path, monkeypa
     assert deleted.json()["dataset"]["summary"]["samples"] == 2
 
 
+def test_dataset_samples_endpoint_returns_limited_pages_and_summary_skips_full_image_validation(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", tmp_path / "ocr")
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+    dataset_id = client.post("/api/ocr/datasets", json={"name": "paged crops"}).json()["dataset_id"]
+
+    for index in range(3):
+        response = client.post(
+            f"/api/ocr/datasets/{dataset_id}/samples",
+            files={"file": ("crop.png", _png((20 + index * 40, 30 + index * 30, 40 + index * 20)), "image/png")},
+            data={"text": f"{index + 1000}", "source_id": f"plan-{index}", "text_style": "handwritten", "verified": "true"},
+        )
+        assert response.status_code == 201, response.text
+
+    first = client.get(f"/api/ocr/datasets/{dataset_id}?limit=2&offset=0")
+    assert first.status_code == 200
+    assert len(first.json()["samples"]) == 2
+    assert first.json()["sample_pagination"] == {
+        "limit": 2, "offset": 0, "total": 3, "has_more": True
+    }
+    assert first.json()["summary"]["valid"] is None
+    assert first.json()["summary"]["validation_status"] == "not_checked"
+
+    second = client.get(f"/api/ocr/datasets/{dataset_id}/samples?limit=2&offset=2")
+    assert second.status_code == 200
+    assert len(second.json()["samples"]) == 1
+    assert second.json()["pagination"]["has_more"] is False
+
+    quality = client.get(f"/api/ocr/datasets/{dataset_id}/quality")
+    assert quality.status_code == 200
+    assert quality.json()["valid"] is True
+
+
+def test_ocr_job_list_paginates_and_reports_total(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", tmp_path / "ocr")
+    from planline import ocr_training
+    monkeypatch.setattr(ocr_training, "_job_roots", lambda: [tmp_path / "jobs"])
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+    jobs_root = tmp_path / "jobs"
+    for index in range(3):
+        job_dir = jobs_root / "dataset" / "training_runs" / f"job-{index}"
+        job_dir.mkdir(parents=True)
+        (job_dir / "job.json").write_text(json.dumps({
+            "job_id": f"{index + 1:012x}",
+            "kind": "training",
+            "status": "completed",
+            "created_at": f"2026-12-08T00:00:0{index}+00:00",
+            "output_dir": str(job_dir),
+            "logs": "",
+            "current_step": "finished",
+        }), encoding="utf-8")
+    response = client.get("/api/ocr/jobs?limit=2&offset=1")
+    assert response.status_code == 200
+    payload = response.json()
+    assert len(payload["jobs"]) == 2
+    assert payload["pagination"] == {"limit": 2, "offset": 1, "total": 3, "has_more": False}
+
+
 def test_dataset_archive_import_and_export_round_trip(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", tmp_path / "ocr")
     app = FastAPI()
@@ -80,25 +143,179 @@ def test_dataset_archive_import_and_export_round_trip(tmp_path: Path, monkeypatc
     with zipfile.ZipFile(archive_buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr(
             "annotations.csv",
-            "image,text,source_id,writer_id,text_style,verified\ncrop.png,4200 mm,plan-a,writer-a,handwritten,true\n",
+            "image,text,source_id,writer_id,text_style,verified\n"
+            "crop-a.png,4200 mm,plan-a,writer-a,handwritten,true\n"
+            "crop-b.png,4300 mm,plan-b,writer-b,handwritten,true\n"
+            "crop-c.png,4400 mm,plan-c,writer-c,handwritten,true\n",
         )
-        archive.writestr("crop.png", _png())
+        archive.writestr("crop-a.png", _png((30, 60, 90)))
+        archive.writestr("crop-b.png", _png((90, 120, 150)))
+        archive.writestr("crop-c.png", _png((150, 180, 210)))
 
     imported = client.post(
         f"/api/ocr/datasets/{dataset_id}/import-archive",
         files={"file": ("dataset.zip", archive_buffer.getvalue(), "application/zip")},
     )
     assert imported.status_code == 201, imported.text
-    assert imported.json()["added"] == 1
-    assert imported.json()["dataset"]["summary"]["samples"] == 1
+    assert imported.json()["added"] == 3
+    assert imported.json()["dataset"]["summary"]["samples"] == 3
+
+    splits = client.post(
+        f"/api/ocr/datasets/{dataset_id}/splits",
+        json={"seed": 42, "force": True},
+    )
+    assert splits.status_code == 200, splits.text
 
     exported = client.get(f"/api/ocr/datasets/{dataset_id}/export")
     assert exported.status_code == 200
     with zipfile.ZipFile(io.BytesIO(exported.content)) as archive:
         names = set(archive.namelist())
     assert ocr_studio_api.MANIFEST_NAME in names
+    assert ocr_studio_api.SPLITS_NAME in names
     assert any(name.startswith("images/") and name.endswith(".png") for name in names)
     assert not any("training_runs" in name or "benchmarks" in name for name in names)
+
+    restored_id = client.post(
+        "/api/ocr/datasets",
+        json={"name": "restored native archive"},
+    ).json()["dataset_id"]
+    restored = client.post(
+        f"/api/ocr/datasets/{restored_id}/import-archive",
+        files={"file": ("planline-dataset.zip", exported.content, "application/zip")},
+    )
+    assert restored.status_code == 201, restored.text
+    assert restored.json()["added"] == 3
+    assert restored.json()["dataset"]["summary"]["samples"] == 3
+    assert restored.json()["dataset"]["summary"]["splits_present"] is True
+
+    duplicate = client.post(
+        f"/api/ocr/datasets/{restored_id}/import-archive",
+        files={"file": ("planline-dataset.zip", exported.content, "application/zip")},
+    )
+    assert duplicate.status_code == 201, duplicate.text
+    assert duplicate.json()["added"] == 0
+    assert duplicate.json()["dataset"]["summary"]["samples"] == 3
+    assert duplicate.json()["dataset"]["summary"]["splits_present"] is True
+
+
+
+def test_dataset_archive_import_rejects_oversized_native_manifest(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", tmp_path / "ocr")
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+    dataset_id = client.post("/api/ocr/datasets", json={"name": "oversized manifest"}).json()["dataset_id"]
+
+    archive_buffer = io.BytesIO()
+    with zipfile.ZipFile(archive_buffer, "w") as archive:
+        archive.writestr("manifest.jsonl", " " * (50 * 1024 * 1024 + 1))
+
+    response = client.post(
+        f"/api/ocr/datasets/{dataset_id}/import-archive",
+        files={"file": ("dataset.zip", archive_buffer.getvalue(), "application/zip")},
+    )
+
+    assert response.status_code == 422
+    assert "manifest must be 50 MB or smaller" in response.json()["detail"]
+
+
+def test_dataset_archive_import_accepts_normalized_nested_csv_member(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", tmp_path / "ocr")
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+    dataset_id = client.post(
+        "/api/ocr/datasets",
+        json={"name": "normalized nested archive"},
+    ).json()["dataset_id"]
+
+    archive_buffer = io.BytesIO()
+    with zipfile.ZipFile(archive_buffer, "w") as archive:
+        archive.writestr(
+            "nested//annotations.csv",
+            "image,text,source_id,text_style,verified\ncrop.png,4200,plan-a,handwritten,true\n",
+        )
+        archive.writestr("nested//crop.png", _png())
+
+    response = client.post(
+        f"/api/ocr/datasets/{dataset_id}/import-archive",
+        files={"file": ("dataset.zip", archive_buffer.getvalue(), "application/zip")},
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["added"] == 1
+    assert response.json()["dataset"]["summary"]["samples"] == 1
+
+
+def test_dataset_archive_import_rejects_case_colliding_paths(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", tmp_path / "ocr")
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+    dataset_id = client.post(
+        "/api/ocr/datasets",
+        json={"name": "case collision"},
+    ).json()["dataset_id"]
+
+    archive_buffer = io.BytesIO()
+    with zipfile.ZipFile(archive_buffer, "w") as archive:
+        archive.writestr(
+            "annotations.csv",
+            "image,text,source_id,text_style,verified" + chr(10) +
+            "crop.png,4200,plan-a,handwritten,true" + chr(10),
+        )
+        archive.writestr("crop.png", _png((30, 60, 90)))
+        archive.writestr("CROP.PNG", _png((90, 120, 150)))
+
+    response = client.post(
+        f"/api/ocr/datasets/{dataset_id}/import-archive",
+        files={"file": ("dataset.zip", archive_buffer.getvalue(), "application/zip")},
+    )
+
+    assert response.status_code == 422
+    assert "filesystem-colliding" in response.json()["detail"]
+    restored = client.get(f"/api/ocr/datasets/{dataset_id}")
+    assert restored.status_code == 200
+    assert restored.json()["summary"]["samples"] == 0
+
+
+@pytest.mark.parametrize(
+    "member_name",
+    ["images/crop.png:metadata", "CON.txt", "nested/NUL.png", "trailing./crop.png"],
+)
+def test_dataset_archive_import_rejects_nonportable_windows_paths(
+    tmp_path: Path, monkeypatch, member_name: str
+) -> None:
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", tmp_path / "ocr")
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+    dataset_id = client.post(
+        "/api/ocr/datasets",
+        json={"name": "windows path archive"},
+    ).json()["dataset_id"]
+
+    archive_buffer = io.BytesIO()
+    with zipfile.ZipFile(archive_buffer, "w") as archive:
+        archive.writestr(
+            "annotations.csv",
+            "image,text,source_id,text_style,verified" + chr(10) +
+            "crop.png,4200,plan-a,handwritten,true" + chr(10),
+        )
+        archive.writestr("crop.png", _png())
+        archive.writestr(member_name, b"not a portable path")
+
+    response = client.post(
+        f"/api/ocr/datasets/{dataset_id}/import-archive",
+        files={"file": ("dataset.zip", archive_buffer.getvalue(), "application/zip")},
+    )
+
+    assert response.status_code == 422
+    assert "unsafe or non-portable" in response.json()["detail"]
 
 
 def test_dataset_archive_import_rejects_csv_path_traversal(tmp_path: Path, monkeypatch) -> None:
@@ -130,28 +347,46 @@ def test_import_review_bulk_saves_only_verified_dimension_crops(tmp_path: Path, 
     app.include_router(ocr_studio_api.router)
     client = TestClient(app)
     dataset_id = client.post("/api/ocr/datasets", json={"name": "review import"}).json()["dataset_id"]
+    detector_bbox = {"x1": 4, "y1": 4, "x2": 22, "y2": 12, "width": 18, "height": 8}
     review = {
         "schema_version": "planline-detection-review/v1",
+        "generated_at": "2026-12-08T00:00:00Z",
         "source": {
             "filename": "plan.png",
             "page_index": 0,
             "image_width_px": 28,
             "image_height_px": 16,
         },
+        "analysis": {
+            "model": "test-detector",
+            "confidence_threshold": 0.25,
+            "status": "candidate_detection_only",
+            "coordinate_system": "source-image pixels",
+        },
+        "counts": {"wall": 0, "dimension_line": 0, "dimension_value": 2},
+        "detections": [
+            {"id": "det-001", "class_name": "dimension_value", "confidence": 0.98, "bbox": detector_bbox},
+            {"id": "det-002", "class_name": "dimension_value", "confidence": 0.98, "bbox": detector_bbox},
+        ],
+        "limitations": ["Test review only."],
         "manual_dimension_text_review": [
             {
-                "detection_id": "det-verified",
+                "detection_id": "det-001",
                 "raw_text": "4,200 mm",
                 "text_style": "handwritten",
                 "verified": True,
-                "crop_bbox": {"x1": 2, "y1": 2, "x2": 24, "y2": 14},
+                "detector_confidence": 0.98,
+                "bbox": dict(detector_bbox),
+                "crop_bbox": {"x1": 2, "y1": 2, "x2": 24, "y2": 14, "width": 22, "height": 12},
             },
             {
-                "detection_id": "det-unverified",
+                "detection_id": "det-002",
                 "raw_text": "2500",
                 "text_style": "handwritten",
                 "verified": False,
-                "crop_bbox": {"x1": 2, "y1": 2, "x2": 24, "y2": 14},
+                "detector_confidence": 0.98,
+                "bbox": dict(detector_bbox),
+                "crop_bbox": {"x1": 2, "y1": 2, "x2": 24, "y2": 14, "width": 22, "height": 12},
             },
         ],
     }
@@ -201,9 +436,65 @@ def test_malformed_split_metadata_does_not_break_dataset_views(
     assert listing.status_code == 200, listing.text
     summary = detail.json()["summary"]
     assert summary["valid"] is False
-    assert summary["split_error"] == "splits.json must contain a JSON object."
+    assert summary["split_error"] == "Saved split metadata is invalid."
+    assert summary["validation_error"] == "Saved split metadata could not be read. Regenerate the dataset splits."
+    assert str(root) not in str(summary)
     assert detail.json()["samples"][0]["split"] is None
     assert listing.json()["datasets"][0]["summary"]["valid"] is False
+
+
+def test_dataset_is_published_only_after_manifest_initialisation(
+    tmp_path: Path, monkeypatch
+) -> None:
+    root = tmp_path / "ocr"
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", root)
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+    original_write_text = Path.write_text
+    observed_staging_path: Path | None = None
+
+    def inspect_manifest_write(path: Path, data: str, *args, **kwargs):
+        nonlocal observed_staging_path
+        if path.name == ocr_studio_api.MANIFEST_NAME:
+            observed_staging_path = path.parent
+            assert path.parent != root / "handwriting"
+            assert not (root / "handwriting").exists()
+        return original_write_text(path, data, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", inspect_manifest_write)
+    response = client.post("/api/ocr/datasets", json={"name": "handwriting"})
+
+    assert response.status_code == 201, response.text
+    assert observed_staging_path is not None
+    assert not observed_staging_path.exists()
+    assert (root / "handwriting" / ocr_studio_api.MANIFEST_NAME).is_file()
+
+
+def test_dataset_initialisation_failure_cleans_only_staging_directory(
+    tmp_path: Path, monkeypatch
+) -> None:
+    root = tmp_path / "ocr"
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", root)
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+    original_write_text = Path.write_text
+    staging_paths: list[Path] = []
+
+    def fail_manifest_write(path: Path, data: str, *args, **kwargs):
+        if path.name == ocr_studio_api.MANIFEST_NAME:
+            staging_paths.append(path.parent)
+            raise OSError("simulated manifest initialisation failure")
+        return original_write_text(path, data, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", fail_manifest_write)
+    response = client.post("/api/ocr/datasets", json={"name": "handwriting"})
+
+    assert response.status_code == 500
+    assert not (root / "handwriting").exists()
+    assert len(staging_paths) == 1
+    assert not staging_paths[0].exists()
 
 
 def test_local_ocr_studio_requires_verified_labels(tmp_path: Path, monkeypatch) -> None:
@@ -248,6 +539,118 @@ def test_ocr_model_list_includes_base_and_local_fine_tuned_models(tmp_path: Path
     models = response.json()["models"]
     assert any(item["model_id"] == "base:PP-OCRv5_mobile_rec" for item in models)
     assert any(item["model_id"] == f"trained:{dataset_id}:012345abcdef" for item in models)
+
+
+def test_dataset_payload_keeps_models_when_run_mtime_disappears(
+    tmp_path: Path, monkeypatch
+) -> None:
+    dataset_dir = tmp_path / "dataset"
+    run_dir = dataset_dir / "training_runs" / "012345abcdef"
+    inference_dir = run_dir / "inference"
+    inference_dir.mkdir(parents=True)
+    (inference_dir / "inference.pdiparams").write_bytes(b"valid model")
+
+    original_stat = Path.stat
+
+    def disappearing_run_stat(path: Path, *args, **kwargs):
+        if path == run_dir:
+            raise FileNotFoundError(path)
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", disappearing_run_stat)
+    payload = ocr_studio_api._dataset_payload("dataset", dataset_dir)
+
+    assert len(payload["available_models"]) == 1
+    assert payload["available_models"][0]["label"] == "012345abcdef"
+
+
+def test_dataset_payload_survives_training_runs_directory_disappearing(
+    tmp_path: Path, monkeypatch
+) -> None:
+    dataset_dir = tmp_path / "dataset"
+    runs_dir = dataset_dir / "training_runs"
+    runs_dir.mkdir(parents=True)
+
+    original_iterdir = Path.iterdir
+
+    def disappearing_iterdir(path: Path):
+        if path == runs_dir:
+            raise FileNotFoundError(path)
+        return original_iterdir(path)
+
+    monkeypatch.setattr(Path, "iterdir", disappearing_iterdir)
+    payload = ocr_studio_api._dataset_payload("dataset", dataset_dir)
+
+    assert payload["available_models"] == []
+
+
+def test_list_ocr_datasets_survives_root_disappearing_during_scan(
+    tmp_path: Path, monkeypatch
+) -> None:
+    root = tmp_path / "ocr"
+    root.mkdir()
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", root)
+
+    original_iterdir = Path.iterdir
+
+    def disappearing_iterdir(path: Path):
+        if path == root:
+            raise FileNotFoundError(path)
+        return original_iterdir(path)
+
+    monkeypatch.setattr(Path, "iterdir", disappearing_iterdir)
+    assert ocr_studio_api.list_ocr_datasets()["datasets"] == []
+
+
+def test_dataset_payload_keeps_corrupt_manifest_visible_for_repair(
+    tmp_path: Path
+) -> None:
+    dataset_dir = tmp_path / "handwriting"
+    dataset_dir.mkdir()
+    (dataset_dir / ocr_studio_api.MANIFEST_NAME).write_text("{not-json}\n", encoding="utf-8")
+
+    payload = ocr_studio_api._dataset_payload("handwriting", dataset_dir)
+
+    assert payload["samples"] == []
+    assert payload["sample_pagination"]["total"] == 0
+    assert payload["summary"]["valid"] is False
+    assert "Invalid JSON" in payload["summary"]["validation_error"]
+
+
+def test_list_ocr_datasets_keeps_corrupt_manifest_visible_for_repair(
+    tmp_path: Path, monkeypatch
+) -> None:
+    root = tmp_path / "ocr"
+    dataset_dir = root / "handwriting"
+    dataset_dir.mkdir(parents=True)
+    (dataset_dir / ocr_studio_api.MANIFEST_NAME).write_text("{not-json}\n", encoding="utf-8")
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", root)
+
+    datasets = ocr_studio_api.list_ocr_datasets()["datasets"]
+
+    assert len(datasets) == 1
+    assert datasets[0]["dataset_id"] == "handwriting"
+    assert datasets[0]["summary"]["valid"] is False
+    assert "Invalid JSON" in datasets[0]["summary"]["validation_error"]
+
+
+def test_list_ocr_datasets_skips_dataset_removed_during_summary(
+    tmp_path: Path, monkeypatch
+) -> None:
+    root = tmp_path / "ocr"
+    dataset_dir = root / "handwriting"
+    dataset_dir.mkdir(parents=True)
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", root)
+
+    original_summary = ocr_studio_api._dataset_summary
+
+    def disappearing_summary(path: Path):
+        if path == dataset_dir:
+            raise FileNotFoundError(path)
+        return original_summary(path)
+
+    monkeypatch.setattr(ocr_studio_api, "_dataset_summary", disappearing_summary)
+    assert ocr_studio_api.list_ocr_datasets()["datasets"] == []
 
 
 def test_review_recognition_returns_unverified_crop_predictions(tmp_path, monkeypatch) -> None:
@@ -372,7 +775,9 @@ def test_review_recognition_returns_unverified_crop_predictions(tmp_path, monkey
     ("version", "expected"),
     [
         ((3, 8, 20), False),
-        ((3, 9, 0), True),
+        ((3, 9, 0), False),
+        ((3, 10, 0), False),
+        ((3, 11, 0), True),
         ((3, 12, 5), True),
         ((3, 13, 18), True),
         ((3, 14, 0), False),
@@ -466,17 +871,20 @@ def test_ocr_jobs_reject_unsupported_python_before_starting(monkeypatch, tmp_pat
     )
 
     assert training.status_code == 422
-    assert "CPython 3.9" in training.json()["detail"]
+    assert "CPython 3.11" in training.json()["detail"]
     assert benchmark.status_code == 422
-    assert "CPython 3.9" in benchmark.json()["detail"]
+    assert "CPython 3.11" in benchmark.json()["detail"]
 
 
 
 def test_ocr_training_defaults_to_cpu_unless_gpu_is_explicitly_selected() -> None:
-    assert ocr_studio_api.StartTrainingRequest(
-        paddleocr_dir="paddleocr",
-        pretrained_model="model.pdparams",
-    ).use_gpu is False
+    request = ocr_studio_api.StartTrainingRequest.model_validate({
+        "paddleocr_dir": "untrusted-source",
+        "pretrained_model": "untrusted-checkpoint.pdparams",
+    })
+    assert request.use_gpu is False
+    assert not hasattr(request, "paddleocr_dir")
+    assert not hasattr(request, "pretrained_model")
 
 
 def test_gpu_training_is_rejected_when_paddle_cuda_is_unavailable(monkeypatch, tmp_path: Path) -> None:
@@ -497,6 +905,32 @@ def test_gpu_training_is_rejected_when_paddle_cuda_is_unavailable(monkeypatch, t
 
     assert response.status_code == 422
     assert "PaddlePaddle GPU support is not available" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"model": "untrusted-custom-model"},
+        {"device": "gpu:1"},
+        {"device": "remote"},
+    ],
+)
+def test_benchmark_route_rejects_unsupported_model_and_device_before_starting(
+    monkeypatch, payload: dict[str, str]
+) -> None:
+    monkeypatch.setattr(ocr_studio_api, "_require_supported_paddle_python", lambda: None)
+    monkeypatch.setattr(
+        ocr_studio_api,
+        "start_benchmark_job",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("benchmark must not start")),
+    )
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+
+    response = client.post("/api/ocr/datasets/example/benchmark", json=payload)
+
+    assert response.status_code == 422
 
 
 def test_gpu_benchmark_and_recognition_are_rejected_without_cuda(monkeypatch, tmp_path: Path) -> None:
@@ -568,6 +1002,60 @@ def test_training_asset_status_and_prepare_routes(monkeypatch, tmp_path: Path) -
     assert ready.json()["pretrained_model"] == prepared["pretrained_model"]
 
 
+def test_prepare_training_assets_route_does_not_expose_internal_errors(
+    monkeypatch, caplog
+) -> None:
+    monkeypatch.setattr(
+        ocr_studio_api,
+        "ensure_training_assets",
+        lambda _variant: (_ for _ in ()).throw(OSError("private cache path /secret/assets.zip")),
+    )
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+
+    with caplog.at_level("ERROR", logger="planline.ocr_studio_api"):
+        response = client.post(
+            "/api/ocr/training-assets/prepare",
+            json={"model_variant": "mobile"},
+        )
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == (
+        "Could not prepare official PaddleOCR training assets. Check the local server log."
+    )
+    assert "/secret/assets.zip" not in response.json()["detail"]
+    assert "private cache path" in caplog.text
+
+
+def test_training_route_does_not_expose_asset_provisioning_exceptions(
+    monkeypatch, tmp_path: Path, caplog
+) -> None:
+    monkeypatch.setattr(ocr_studio_api, "_require_supported_paddle_python", lambda: None)
+    monkeypatch.setattr(ocr_studio_api, "_paddle_gpu_available", lambda: False)
+    monkeypatch.setattr(
+        ocr_studio_api,
+        "ensure_training_assets",
+        lambda _variant: (_ for _ in ()).throw(OSError("private cache path /secret/model.pdparams")),
+    )
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+
+    with caplog.at_level("ERROR", logger="planline.ocr_studio_api"):
+        response = client.post(
+            "/api/ocr/datasets/example/train",
+            json={"epochs": 2, "batch_size": 4, "use_gpu": False},
+        )
+
+    assert response.status_code == 502
+    assert response.json()["detail"] == (
+        "Could not prepare official PaddleOCR training assets. Check the local server log."
+    )
+    assert "/secret/model.pdparams" not in response.json()["detail"]
+    assert "private cache path" in caplog.text
+
+
 def test_training_route_automatically_provisions_missing_asset_paths(
     monkeypatch, tmp_path: Path
 ) -> None:
@@ -597,7 +1085,12 @@ def test_training_route_automatically_provisions_missing_asset_paths(
 
     response = client.post(
         "/api/ocr/datasets/example/train",
-        json={"epochs": 2, "batch_size": 4},
+        json={
+            "epochs": 2,
+            "batch_size": 4,
+            "paddleocr_dir": str(tmp_path / "attacker-controlled-source"),
+            "pretrained_model": str(tmp_path / "attacker-controlled-checkpoint.pdparams"),
+        },
     )
 
     assert response.status_code == 202
@@ -605,3 +1098,5 @@ def test_training_route_automatically_provisions_missing_asset_paths(
     assert captured["paddleocr_dir"] == Path(prepared["paddleocr_dir"])
     assert captured["pretrained_model"] == Path(prepared["pretrained_model"])
     assert captured["model_variant"] == "mobile"
+    assert captured["paddleocr_dir"] == Path(prepared["paddleocr_dir"])
+    assert captured["pretrained_model"] == Path(prepared["pretrained_model"])

@@ -7,6 +7,39 @@ from scripts.build_ui_preview import PAGE_SOURCES, build_preview
 from planline.documentation import discover_documents
 
 
+def test_review_export_binds_dimension_fields_to_detection_ids() -> None:
+    app_js = (Path(__file__).resolve().parents[1] / "web" / "app.js").read_text(encoding="utf-8")
+    start = app_js.index("function buildReviewObject()")
+    end = app_js.index("function exportReviewJson()", start)
+    review_builder = app_js[start:end]
+
+    assert 'document.querySelectorAll(".dimension-text-item")' in review_builder
+    assert 'item.dataset.detectionId === region.id' in review_builder
+    assert '[index]' not in review_builder
+    assert 'querySelector(".dimension-text-verified-input")' in review_builder
+    assert 'querySelector(".dimension-association-verified-input")' in review_builder
+
+
+def test_project_restore_rejects_missing_duplicate_and_unknown_dimension_review_ids() -> None:
+    app_js = (Path(__file__).resolve().parents[1] / "web" / "app.js").read_text(encoding="utf-8")
+    start = app_js.index("async function openProjectFile(file)")
+    end = app_js.index('$("#saveProject").addEventListener', start)
+    project_loader = app_js[start:end]
+
+    assert "project.analysis_result.dimension_regions.map((region) => region?.id)" in project_loader
+    assert "project.review.manual_dimension_text_review.map((entry) => entry?.detection_id)" in project_loader
+    assert "new Set(ids).size === ids.length" in project_loader
+    assert "expectedIds.some((id) => !detectorIds.has(id))" in project_loader
+    assert "expectedIds.length !== savedIds.length" in project_loader
+    assert "expectedIds.some((id) => !savedIdSet.has(id))" in project_loader
+    assert project_loader.index("validationFailures.length") < project_loader.index("setFile(sourceFile)")
+    restore_start = app_js.index("function restoreProjectReview(review)")
+    restore_end = app_js.index("function isValidReconstructionState", restore_start)
+    restore = app_js[restore_start:restore_end]
+    assert "has no matching rendered dimension row" in restore
+    assert "if (!row) return" not in restore
+
+
 def test_preview_contains_every_workspace_and_uses_one_stylesheet(tmp_path: Path) -> None:
     output = build_preview(tmp_path / "site")
 
@@ -99,6 +132,18 @@ def test_preview_contains_every_workspace_and_uses_one_stylesheet(tmp_path: Path
                 assert (page.parent / local).resolve().is_file(), f"{page.relative_to(output)} references missing {local}"
 
 
+def test_osv_scan_includes_archived_files_without_exclusion() -> None:
+    root = Path(__file__).resolve().parents[1]
+    workflow = (root / ".github" / "workflows" / "osv-scanner.yml").read_text(encoding="utf-8")
+    archive_manifest = root / "docs" / "archive" / "planline-webui-prototype" / "backend" / "requirements.txt"
+    archive_readme = (root / "docs" / "archive" / "planline-webui-prototype" / "backend" / "README.md").read_text(encoding="utf-8")
+
+    assert "--x-exclude=g:**/docs/archive/**" not in workflow
+    assert not archive_manifest.exists()
+    assert "Retired reference only" in archive_readme
+    assert "must not be installed or exposed" in archive_readme
+
+
 def test_preview_navigation_opens_dashboard_and_keeps_pages_separate(tmp_path: Path) -> None:
     output = build_preview(tmp_path / "site")
     dashboard = (output / "index.html").read_text(encoding="utf-8")
@@ -128,6 +173,101 @@ def test_preview_navigation_opens_dashboard_and_keeps_pages_separate(tmp_path: P
     assert 'ocr-studio.css' not in ocr
 
 
+def test_scorecard_workflow_has_no_dead_pull_request_condition_and_uses_v4_upload() -> None:
+    root = Path(__file__).resolve().parents[1]
+    workflow = (root / ".github" / "workflows" / "scorecard.yml").read_text(encoding="utf-8")
+
+    assert "github.event_name == 'pull_request'" not in workflow
+    assert "if: github.event.repository.default_branch == github.ref_name" in workflow
+    assert "publish_results: true" in workflow
+    assert "permissions: read-all" in workflow
+    assert "security-events: write" in workflow
+    assert "id-token: write" in workflow
+    assert "github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4" in workflow
+    assert "github/codeql-action/upload-sarif@v3" not in workflow
+
+
+def test_preview_asset_audit_checks_scripts_images_links_and_css_urls(tmp_path: Path) -> None:
+    import importlib.util
+
+    root = Path(__file__).resolve().parents[1]
+    script_path = root / "scripts" / "audit_preview_stylesheets.py"
+    spec = importlib.util.spec_from_file_location("preview_asset_audit", script_path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "styles.css").write_text("@font-face{src:url('fonts/app.woff2')}", encoding="utf-8")
+    (site / "index.html").write_text(
+        '<link rel="stylesheet" href="styles.css">'
+        '<link rel="icon" href="icons/app.svg">'
+        '<script src="app.js"></script>'
+        '<img src="images/plan.png" srcset="images/plan@2x.png 2x">'
+        '<iframe src="docs/help.html"></iframe>',
+        encoding="utf-8",
+    )
+    (site / "app.js").write_text("void 0;", encoding="utf-8")
+    (site / "icons").mkdir()
+    (site / "icons" / "app.svg").write_text("<svg/>", encoding="utf-8")
+    (site / "images").mkdir()
+    (site / "images" / "plan.png").write_bytes(b"png")
+    (site / "docs").mkdir()
+    (site / "docs" / "help.html").write_text("help", encoding="utf-8")
+
+    count, problems = module.audit_preview(site)
+
+    assert count == 2
+    assert any("plan@2x.png" in problem for problem in problems)
+    assert any("app.woff2" in problem for problem in problems)
+
+    (site / "images" / "plan@2x.png").write_bytes(b"png")
+    (site / "fonts").mkdir()
+    (site / "fonts" / "app.woff2").write_bytes(b"font")
+    count, problems = module.audit_preview(site)
+    assert count == 2
+    assert problems == []
+
+
+def test_preview_asset_audit_reports_missing_reference_without_traceback(tmp_path: Path) -> None:
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    script = root / "scripts" / "audit_preview_stylesheets.py"
+    site = tmp_path / "site"
+    site.mkdir()
+    (site / "index.html").write_text('<script src="missing.js"></script>', encoding="utf-8")
+
+    completed = subprocess.run(
+        [sys.executable, str(script), str(site)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert completed.returncode == 1
+    assert "Preview asset audit failed: index.html: missing script missing.js" in completed.stderr
+    assert "Traceback" not in completed.stderr
+
+
+def test_ci_runs_recursive_python_and_browser_suites_with_concurrency_controls() -> None:
+    root = Path(__file__).resolve().parents[1]
+    matrix = (root / ".github" / "workflows" / "planline-tests.yml").read_text(encoding="utf-8")
+    installer = (root / ".github" / "workflows" / "windows-installer.yml").read_text(encoding="utf-8")
+
+    assert "python -m pytest -q tests --ignore=tests/e2e" in matrix
+    assert "python -m pytest -q tests/e2e" in matrix
+    assert "tests/test_*.py" not in matrix
+    assert "test_accessibility.py" not in matrix
+    assert "quality-gates workflow" not in matrix
+    assert "group: planline-tests-${{ github.ref }}" in matrix
+    assert "cancel-in-progress: true" in matrix
+    assert "group: planline-installer-${{ github.ref }}" in installer
+    assert "cancel-in-progress: false" in installer
+
+
 def test_nested_pr_preview_contains_dashboard_and_drawing_entry_points(tmp_path: Path) -> None:
     output = build_preview(tmp_path / "_site" / "pr-preview" / "34")
 
@@ -150,7 +290,7 @@ def test_trusted_pages_workflow_adapts_legacy_renderer_stylesheet_for_new_ui() -
     assert 'if [[ -s "$tmp/web/planline-ui.css" ]]; then' in workflow
     assert "sed -i 's/styles[.]css/planline-ui.css/g'" in workflow
     assert 'python scripts/audit_preview_stylesheets.py "$destination"' in workflow
-    assert "Verified stylesheet links on" in audit
+    assert "Verified local assets and links on" in audit
     assert 'root.rglob("*.html")' in audit
     assert "name: Preview not requested" in workflow
     assert "github.event_name == 'pull_request_target'" in workflow

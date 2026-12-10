@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import asyncio
 import cv2
 import numpy as np
 import pytest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
 from planline import api
@@ -179,6 +183,368 @@ def test_analyse_accepts_selected_pdf_page(monkeypatch) -> None:
     assert payload["source"]["page_index"] == 1
     assert payload["source"]["page_count"] == 2
     assert payload["image"]["width"] > payload["image"]["height"]
+
+
+def test_slow_analysis_does_not_block_other_local_requests(monkeypatch) -> None:
+    started = Event()
+    release = Event()
+    original_detect = api.detect_regions
+
+    def slow_detect(*args, **kwargs):
+        started.set()
+        if not release.wait(timeout=5):
+            raise RuntimeError("Test did not release the detector worker.")
+        return original_detect(*args, **kwargs)
+
+    def detector_factory():
+        return FakeDetector()
+
+    detector_factory.cache_info = lambda: SimpleNamespace(currsize=0)  # type: ignore[attr-defined]
+    monkeypatch.setattr(api, "get_detector", detector_factory)
+    monkeypatch.setattr(api, "detect_regions", slow_detect)
+    client = TestClient(api.app)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        analysis = pool.submit(
+            client.post,
+            "/api/analyze",
+            files={"file": ("plan.png", image_bytes(), "image/png")},
+        )
+        assert started.wait(timeout=2), "analysis never reached detector inference"
+        health = pool.submit(client.get, "/api/health")
+        try:
+            response = health.result(timeout=2)
+        finally:
+            release.set()
+        assert response.status_code == 200
+        assert analysis.result(timeout=5).status_code == 200
+
+
+def _local_request_scope(
+    *,
+    host: str = "localhost",
+    client: str = "127.0.0.1",
+    scheme: str = "http",
+    method: str = "GET",
+) -> dict:
+    return {
+        "type": "http",
+        "method": method,
+        "scheme": scheme,
+        "path": "/api/health",
+        "headers": [],
+        "client": (client, 8000),
+        "server": ("localhost", 8000),
+        "http_version": "1.1",
+    }
+
+
+def test_local_api_rejects_untrusted_host_header_from_loopback_client() -> None:
+    rejection = api.LocalApiRequestGuardMiddleware._request_rejection(
+        _local_request_scope(),
+        {"host": "attacker.example"},
+    )
+    assert rejection is not None
+    assert rejection[0] == 400
+
+
+def test_local_api_rejects_non_loopback_peers_even_with_local_host() -> None:
+    rejection = api.LocalApiRequestGuardMiddleware._request_rejection(
+        _local_request_scope(client="192.0.2.10"),
+        {"host": "localhost"},
+    )
+    assert rejection is not None
+    assert rejection[0] == 403
+
+
+def test_local_api_rejects_cross_origin_and_cross_site_requests() -> None:
+    middleware = api.LocalApiRequestGuardMiddleware
+    scope = _local_request_scope()
+    assert middleware._request_rejection(
+        scope,
+        {"host": "localhost", "origin": "https://attacker.example"},
+    )[0] == 403
+    assert middleware._request_rejection(
+        scope,
+        {"host": "localhost", "sec-fetch-site": "cross-site"},
+    )[0] == 403
+
+
+def test_local_api_rejects_state_changing_requests_without_origin() -> None:
+    rejection = api.LocalApiRequestGuardMiddleware._request_rejection(
+        _local_request_scope(method="POST"),
+        {"host": "localhost"},
+    )
+    assert rejection is not None
+    assert rejection[0] == 403
+
+
+def test_local_api_accepts_same_origin_requests_from_loopback_peer() -> None:
+    scope = _local_request_scope()
+    assert api.LocalApiRequestGuardMiddleware._request_rejection(
+        scope,
+        {
+            "host": "localhost",
+            "origin": "http://localhost",
+            "sec-fetch-site": "same-origin",
+        },
+    ) is None
+
+
+
+
+def test_chunked_upload_is_capped_before_multipart_parsing(monkeypatch) -> None:
+    monkeypatch.setattr(api, "MAX_UPLOAD_BYTES", 32)
+    monkeypatch.setattr(api, "_MULTIPART_BODY_OVERHEAD_BYTES", 0)
+    middleware = next(
+        item.cls for item in api.app.user_middleware
+        if item.cls is api.LocalApiRequestGuardMiddleware
+    )
+    reached_app = False
+    messages = [
+        {"type": "http.request", "body": b"x" * 20, "more_body": True},
+        {"type": "http.request", "body": b"y" * 20, "more_body": False},
+    ]
+    sent = []
+
+    async def receive():
+        return messages.pop(0)
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        nonlocal reached_app
+        reached_app = True
+
+    async def run():
+        guard = middleware(downstream)
+        await guard(
+            {
+                "type": "http",
+                "method": "POST",
+                "scheme": "http",
+                "path": "/api/analyze",
+                "headers": [(b"host", b"localhost"), (b"origin", b"http://localhost")],
+                "client": ("127.0.0.1", 8000),
+                "server": ("localhost", 8000),
+                "http_version": "1.1",
+            },
+            receive,
+            send,
+        )
+
+    asyncio.run(run())
+    assert reached_app is False
+    assert sent[0]["status"] == 413, sent
+
+
+def test_local_api_middleware_decodes_and_rejects_cross_origin_asgi_headers() -> None:
+    middleware = next(
+        item.cls for item in api.app.user_middleware
+        if item.cls is api.LocalApiRequestGuardMiddleware
+    )
+    sent = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        raise AssertionError("Cross-origin request reached the application.")
+
+    async def run():
+        guard = middleware(downstream)
+        await guard(
+            {
+                "type": "http",
+                "method": "POST",
+                "scheme": "http",
+                "path": "/api/analyze",
+                "headers": [
+                    (b"host", b"localhost"),
+                    (b"origin", b"https://attacker.example"),
+                ],
+                "client": ("127.0.0.1", 8000),
+                "server": ("localhost", 8000),
+                "http_version": "1.1",
+            },
+            receive,
+            send,
+        )
+
+    asyncio.run(run())
+    assert sent[0]["status"] == 403
+
+
+def test_local_api_middleware_rejects_duplicate_host_headers() -> None:
+    middleware = next(
+        item.cls for item in api.app.user_middleware
+        if item.cls is api.LocalApiRequestGuardMiddleware
+    )
+    sent = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        raise AssertionError("Ambiguous Host request reached the application.")
+
+    async def run():
+        guard = middleware(downstream)
+        await guard(
+            {
+                "type": "http",
+                "method": "GET",
+                "scheme": "http",
+                "path": "/api/health",
+                "headers": [
+                    (b"host", b"localhost"),
+                    (b"host", b"attacker.example"),
+                ],
+                "client": ("127.0.0.1", 8000),
+                "server": ("localhost", 8000),
+                "http_version": "1.1",
+            },
+            receive,
+            send,
+        )
+
+    asyncio.run(run())
+    assert sent[0]["status"] == 400
+
+
+def test_local_api_mutations_require_the_per_launch_session_cookie() -> None:
+    middleware = api.LocalApiRequestGuardMiddleware
+    token = "test-session-secret"
+    assert middleware._session_rejection("POST", {}, token) == (
+        403, "The local Planline session is missing or invalid."
+    )
+    assert middleware._session_rejection(
+        "POST", {"cookie": "planline_local_session=wrong"}, token
+    ) == (403, "The local Planline session is missing or invalid.")
+    assert middleware._session_rejection(
+        "POST", {"cookie": f"planline_local_session={token}"}, token
+    ) is None
+    assert middleware._session_rejection("GET", {}, token) is None
+
+
+def test_local_api_issues_session_cookie_on_initial_document_request() -> None:
+    from types import SimpleNamespace
+
+    middleware = api.LocalApiRequestGuardMiddleware
+    sent = []
+    scope = _local_request_scope(method="GET")
+    scope["path"] = "/"
+    scope["app"] = SimpleNamespace(state=SimpleNamespace(local_api_token="test-session-secret"))
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok", "more_body": False})
+
+    async def run():
+        await middleware(downstream)(scope, receive, send)
+
+    asyncio.run(run())
+    response_headers = dict(sent[0]["headers"])
+    cookie = response_headers[b"set-cookie"].decode("ascii")
+    assert cookie.startswith("planline_local_session=test-session-secret;")
+    assert "HttpOnly" in cookie
+    assert "SameSite=Strict" in cookie
+    assert "Path=/" in cookie
+
+
+def test_local_api_middleware_rejects_mutation_without_current_session_cookie() -> None:
+    from types import SimpleNamespace
+
+    middleware = next(
+        item.cls for item in api.app.user_middleware
+        if item.cls is api.LocalApiRequestGuardMiddleware
+    )
+    reached_app = False
+    sent = []
+    scope = _local_request_scope(method="POST")
+    scope["path"] = "/api/validate-dimension-chain"
+    scope["headers"] = [
+        (b"host", b"localhost"),
+        (b"origin", b"http://localhost"),
+    ]
+    scope["app"] = SimpleNamespace(state=SimpleNamespace(local_api_token="launch-secret"))
+
+    async def receive():
+        return {"type": "http.request", "body": b"{}", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        nonlocal reached_app
+        reached_app = True
+
+    async def run():
+        await middleware(downstream)(scope, receive, send)
+
+    asyncio.run(run())
+    assert reached_app is False
+    assert sent[0]["status"] == 403
+
+
+def test_local_api_middleware_accepts_mutation_with_current_session_cookie() -> None:
+    from types import SimpleNamespace
+
+    middleware = next(
+        item.cls for item in api.app.user_middleware
+        if item.cls is api.LocalApiRequestGuardMiddleware
+    )
+    reached_app = False
+    sent = []
+    scope = _local_request_scope(method="POST")
+    scope["path"] = "/api/validate-dimension-chain"
+    scope["headers"] = [
+        (b"host", b"localhost"),
+        (b"origin", b"http://localhost"),
+        (b"cookie", b"planline_local_session=launch-secret"),
+    ]
+    scope["app"] = SimpleNamespace(state=SimpleNamespace(local_api_token="launch-secret"))
+
+    async def receive():
+        return {"type": "http.request", "body": b"{}", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        nonlocal reached_app
+        reached_app = True
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok", "more_body": False})
+
+    async def run():
+        await middleware(downstream)(scope, receive, send)
+
+    asyncio.run(run())
+    assert reached_app is True
+    assert sent[0]["status"] == 200
+
+
+def test_local_api_accepts_same_origin_browser_requests() -> None:
+    client = TestClient(api.app)
+    response = client.get(
+        "/api/health",
+        headers={"origin": "http://testserver", "sec-fetch-site": "same-origin"},
+    )
+    assert response.status_code == 200
 
 
 def test_dimension_review_crops_are_bounded(monkeypatch) -> None:
@@ -376,9 +742,10 @@ def test_rejects_large_upload(monkeypatch) -> None:
     assert response.status_code == 413
 
 
-def test_health_does_not_load_models() -> None:
+def test_health_does_not_load_models(monkeypatch) -> None:
+    monkeypatch.setattr(api.importlib.util, "find_spec", lambda _name: None)
     response = TestClient(api.app).get("/api/health")
-    assert response.status_code == 200
+    assert response.status_code == 200, response.text
     payload = response.json()
     assert payload["ocr_available"] is False
     assert payload["dimension_chain_validation_available"] is True
@@ -386,6 +753,13 @@ def test_health_does_not_load_models() -> None:
     assert payload["manual_geometry_available"] is True
     assert payload["automatic_geometry_available"] is False
     assert payload["geometry_available"] is False
+
+
+def test_documentation_svg_is_not_classified_as_inline_image() -> None:
+    from planline.documentation import SUPPORTED_IMAGE_SUFFIXES
+
+    assert ".svg" not in SUPPORTED_IMAGE_SUFFIXES
+    assert {".png", ".jpg", ".jpeg", ".webp", ".gif"}.issubset(SUPPORTED_IMAGE_SUFFIXES)
 
 
 def test_web_ui_assets_and_architecture_notes_are_served() -> None:

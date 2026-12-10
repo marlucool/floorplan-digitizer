@@ -53,7 +53,9 @@ flowchart TD
   N --> O[Grouped splits, training and held-out evaluation]
 ```
 
-The API uses bounded image decoding and explicit PDF page selection. Uploads are parsed by the web framework before the endpoint's application-level size check; multipart parsing can therefore spool data to temporary storage. Do not describe the upload path as memory-only. For sensitive drawings, keep the service local, review temporary-file handling and use appropriate request-body limits at the server boundary.
+The Windows desktop shell starts the API on an ephemeral loopback address; it is not intended to be exposed on a LAN or public interface. The request guard requires a loopback peer and validates Host, Origin and Fetch Metadata headers. In desktop mode, the initial workspace response issues a random per-launch, host-only HttpOnly/SameSite=Strict session cookie, and every state-changing request must present it. The initial document response is not cacheable. This is a local-app boundary, not a general-purpose remote authentication system.
+
+Request bodies are counted and buffered into a bounded spooled file before FastAPI/Starlette multipart parsing begins. Route-aware aggregate limits and a message-count limit prevent an unbounded chunked upload from reaching the multipart parser. Larger accepted request bodies may still spool to temporary storage; do not describe the upload path as memory-only.
 
 ## Recognition and association boundaries
 

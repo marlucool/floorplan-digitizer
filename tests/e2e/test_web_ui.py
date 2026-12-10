@@ -921,6 +921,62 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert page.locator(".constraint-value").nth(1).input_value() == "2685"
             assert not page.locator(".constraint-verified").nth(1).is_checked()
 
+            # A stale saved line ID must fail visibly instead of silently
+            # dropping a previously confirmed dimension-to-wall association.
+            stale_association_project = json.loads(json.dumps(project_payload))
+            stale_association_project["review"]["manual_dimension_text_review"][0]["association"]["dimension_line_id"] = "det-missing"
+            page.locator("#projectInput").set_input_files({
+                "name": "stale-association.planline",
+                "mimeType": "application/vnd.planline.project+json",
+                "buffer": json.dumps(stale_association_project).encode("utf-8"),
+            })
+            page.wait_for_function("document.querySelector('#notice b')?.textContent === 'Could not open project'")
+            # A rejected project must not replace the workspace that was already open.
+            assert page.locator("#fileName").inner_text() == "plan.png"
+            assert page.locator(".dimension-text-value").input_value() == "2685 mm"
+            assert page.locator("#geometryCount").inner_text() == "1 manual wall"
+
+            # An unconfirmed line-only choice is valid review progress; it
+            # must restore the line without inventing a wall-span confirmation.
+            line_only_project = json.loads(json.dumps(project_payload))
+            line_only_association = line_only_project["review"]["manual_dimension_text_review"][0]["association"]
+            line_only_association["confirmed"] = False
+            line_only_association["wall_ids"] = []
+            page.locator("#projectInput").set_input_files({
+                "name": "line-only-association.planline",
+                "mimeType": "application/vnd.planline.project+json",
+                "buffer": json.dumps(line_only_project).encode("utf-8"),
+            })
+            page.wait_for_function("document.querySelector('#notice b')?.textContent === 'Project opened'")
+            assert page.locator(".dimension-line-select").input_value() == "det-002"
+            assert not page.locator(".dimension-association-verified-input").is_checked()
+
+            # Older/edited v1 projects may omit the next-ID counters. Recover
+            # each counter from the highest existing manual ID before editing.
+            legacy_project = json.loads(json.dumps(project_payload))
+            legacy_project.pop("geometry_next_id", None)
+            legacy_project.pop("room_next_id", None)
+            legacy_project.pop("opening_next_id", None)
+            page.locator("#projectInput").set_input_files({
+                "name": "legacy-counters.planline",
+                "mimeType": "application/vnd.planline.project+json",
+                "buffer": json.dumps(legacy_project).encode("utf-8"),
+            })
+            page.wait_for_function("document.querySelector('#notice b')?.textContent === 'Project opened'")
+            page.locator("#drawWallTool").click()
+            page.locator("#previewImage").click(position={"x": 15, "y": 275})
+            page.locator("#previewImage").click(position={"x": 45, "y": 275})
+            with page.expect_download() as migrated_download_info:
+                page.locator("#saveProject").click()
+            migrated_project = json.loads(Path(migrated_download_info.value.path()).read_text())
+            manual_wall_ids = [
+                item["id"] for item in migrated_project["geometry"]
+                if item.get("created_by_user") is True
+            ]
+            assert "manual-wall-002" in manual_wall_ids
+            assert "manual-wall-003" in manual_wall_ids
+            assert len(manual_wall_ids) == len(set(manual_wall_ids))
+
             page.locator("#fitView").click()
             assert page.locator("#zoomLevel").inner_text() == "100%"
             page.set_viewport_size({"width": 390, "height": 844})
@@ -1142,12 +1198,17 @@ def test_ocr_studio_ignores_stale_training_asset_and_dataset_responses() -> None
             with page.expect_request(lambda request: "/api/ocr/training-assets?model_variant=mobile" in request.url):
                 page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html", wait_until="domcontentloaded")
             page.locator("#modelVariant").select_option("server")
-            page.wait_for_function("document.querySelector('#pretrainedPath')?.value === '/models/server'")
+            page.wait_for_function(
+                "document.querySelector('#trainingAssetsStatus')?.textContent.includes('server checkpoint')"
+            )
 
             # The delayed mobile response must not overwrite the newer server selection.
-            with page.expect_request(lambda request: request.url.endswith("/api/ocr/datasets/dataset-one")):
+            with page.expect_request(
+                lambda request: urlparse(request.url).path.endswith("/api/ocr/datasets/dataset-one")
+            ):
                 page.wait_for_timeout(1100)
-            assert page.locator("#pretrainedPath").input_value() == "/models/server"
+            assert "server checkpoint" in page.locator("#trainingAssetsStatus").inner_text()
+            assert "mobile checkpoint" not in page.locator("#trainingAssetsStatus").inner_text()
 
             # Select another dataset while the first dataset's detail request is still pending.
             page.locator("#datasetSelect").select_option("dataset-two")
@@ -1893,6 +1954,41 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
             assert len(project_payload["dimension_constraint_graph"]["constraints"]) == 3
             assert project_payload["dimension_constraint_graph"]["constraints"][1]["value_mm"] is None
 
+            # Deleting one generated face must remove its now-invalid junction
+            # suggestions, restore the surviving half of any joined junction,
+            # and keep the saved reconstruction metadata in sync.
+            page.locator("#projectInput").set_input_files({
+                "name": "delete-generated-edge.planline",
+                "mimeType": "application/vnd.planline.project+json",
+                "buffer": json.dumps(project_payload).encode("utf-8")
+            })
+            page.wait_for_function("document.querySelector('#notice b')?.textContent === 'Project opened'")
+            page.locator("#selectWallTool").click()
+            page.locator("#previewImage").click(position={"x":60,"y":150})
+            assert page.locator("#deleteWall").is_enabled()
+            page.locator("#deleteWall").click()
+            assert page.locator("#geometryCount").inner_text() == "7 detected draft · 1 opening marker"
+            assert page.locator("#junctionCandidateList article").count() == 2
+            assert page.locator("#junctionReviewSummary").inner_text() == "2 joined · 0 to review"
+            with page.expect_download() as pruned_download_info:
+                page.locator("#saveProject").click()
+            pruned_project = json.loads(Path(pruned_download_info.value.path()).read_text())
+            live_ids = {item["id"] for item in pruned_project["geometry"]}
+            reconstruction_ids = {item["id"] for item in pruned_project["reconstruction"]["segments"]}
+            assert "reconstructed-wall-0002" not in live_ids
+            assert reconstruction_ids == live_ids
+            assert len(pruned_project["reconstruction"]["junction_candidates"]) == 2
+            assert all(
+                reference["segment_id"] in live_ids
+                for candidate in pruned_project["reconstruction"]["junction_candidates"]
+                for reference in candidate["endpoints"]
+            )
+            restored_partner = next(
+                item for item in pruned_project["geometry"]
+                if item["id"] == "reconstructed-wall-0006"
+            )
+            assert restored_partner["start_px"] == {"x": 61.5, "y": 50}
+
             page.locator("#projectInput").set_input_files({
                 "name":"survey.planline",
                 "mimeType":"application/vnd.planline.project+json",
@@ -1964,6 +2060,73 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
 
             assert page_errors==[]
             assert not requests.get("unexpected")
+
+            # Moving an endpoint after joining it must demote the candidate,
+            # update its undo baseline, and keep the project reopenable.
+            no_room_project = json.loads(json.dumps(project_payload))
+            no_room_project["rooms"] = []
+            no_room_project["room_next_id"] = 1
+            page.locator("#projectInput").set_input_files({
+                "name": "edited-joined-endpoint.planline",
+                "mimeType": "application/vnd.planline.project+json",
+                "buffer": json.dumps(no_room_project).encode("utf-8")
+            })
+            page.wait_for_function("document.querySelector('#notice b')?.textContent === 'Project opened'")
+            page.locator("#selectWallTool").click()
+            page.locator("#previewImage").click(position={"x":60,"y":150})
+            image_box = page.locator("#previewImage").bounding_box()
+            assert image_box is not None
+            page.mouse.move(image_box["x"] + 60.75, image_box["y"] + 50)
+            page.mouse.down()
+            page.mouse.move(image_box["x"] + 70, image_box["y"] + 60, steps=4)
+            page.mouse.up()
+            assert page.locator("#junctionCandidateList button").first.inner_text() == "Join endpoints"
+            with page.expect_download() as edited_join_download_info:
+                page.locator("#saveProject").click()
+            edited_join_project = json.loads(Path(edited_join_download_info.value.path()).read_text())
+            edited_wall = next(
+                item for item in edited_join_project["geometry"]
+                if item["id"] == "reconstructed-wall-0002"
+            )
+            assert edited_wall["start_px"] == {"x": 70, "y": 60}
+            edited_candidate = edited_join_project["reconstruction"]["junction_candidates"][0]
+            assert edited_candidate["review_status"] == "pending"
+            assert edited_candidate["endpoints"][0]["original_point_px"] == {"x": 70, "y": 60}
+
+            # Reopen the pristine joined project and delete one generated edge.
+            # Candidates that refer to the deleted edge are removed, while an
+            # untouched partner endpoint is restored to its pre-join location.
+            page.locator("#projectInput").set_input_files({
+                "name": "delete-generated-edge.planline",
+                "mimeType": "application/vnd.planline.project+json",
+                "buffer": json.dumps(no_room_project).encode("utf-8")
+            })
+            page.wait_for_function("document.querySelector('#notice b')?.textContent === 'Project opened'")
+            page.locator("#selectWallTool").click()
+            page.locator("#previewImage").click(position={"x":60,"y":150})
+            assert page.locator("#deleteWall").is_enabled()
+            page.locator("#deleteWall").click()
+            assert page.locator("#geometryCount").inner_text() == "7 detected draft · 1 opening marker"
+            assert page.locator("#junctionCandidateList article").count() == 2
+            assert page.locator("#junctionReviewSummary").inner_text() == "2 joined · 0 to review"
+            with page.expect_download() as pruned_download_info:
+                page.locator("#saveProject").click()
+            pruned_project = json.loads(Path(pruned_download_info.value.path()).read_text())
+            live_ids = {item["id"] for item in pruned_project["geometry"]}
+            reconstruction_ids = {item["id"] for item in pruned_project["reconstruction"]["segments"]}
+            assert "reconstructed-wall-0002" not in live_ids
+            assert reconstruction_ids == live_ids
+            assert len(pruned_project["reconstruction"]["junction_candidates"]) == 2
+            assert all(
+                reference["segment_id"] in live_ids
+                for candidate in pruned_project["reconstruction"]["junction_candidates"]
+                for reference in candidate["endpoints"]
+            )
+            restored_partner = next(
+                item for item in pruned_project["geometry"]
+                if item["id"] == "reconstructed-wall-0006"
+            )
+            assert restored_partner["start_px"] == {"x": 61.5, "y": 50}
             browser.close()
     finally:
         server.shutdown()

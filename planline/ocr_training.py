@@ -8,10 +8,13 @@ from __future__ import annotations
 import json
 import os
 import queue
+import signal
+import stat
 import re
 import subprocess
 import sys
 import threading
+import tempfile
 import time
 import uuid
 from datetime import datetime, timezone
@@ -67,6 +70,8 @@ def exported_recognition_model_name(model_dir: Path) -> str:
 _JOBS: dict[str, dict[str, Any]] = {}
 _PROCESSES: dict[str, subprocess.Popen[str]] = {}
 _JOB_LOCK = threading.RLock()
+_PERSISTED_JOBS_RESTORE_LOCK = threading.Lock()
+_PERSISTED_JOBS_RESTORED = False
 
 
 def _yaml_string(value: Path | str) -> str:
@@ -168,68 +173,170 @@ def _persist_job_locked(job: dict[str, Any]) -> None:
         return
     state_path = Path(state_path_value)
     state_path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = state_path.with_name(state_path.name + ".tmp")
-    temporary.write_text(
-        json.dumps(_public_job(job), indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
-    temporary.replace(state_path)
+    temporary: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            newline="\n",
+            prefix=f".{state_path.name}.",
+            suffix=".tmp",
+            dir=state_path.parent,
+            delete=False,
+        ) as handle:
+            temporary = Path(handle.name)
+            handle.write(json.dumps(_public_job(job), indent=2, ensure_ascii=False) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, state_path)
+        temporary = None
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def _job_from_persisted_payload(
+    job_id: str,
+    payload: dict[str, Any],
+    state_path: Path,
+) -> dict[str, Any] | None:
+    """Build a safe in-memory job record from one already-validated state file."""
+    if payload.get("job_id") != job_id:
+        return None
+    status = payload.get("status")
+    if not isinstance(status, str):
+        return None
+
+    # Persisted job.json is data, not a source of live Python objects or
+    # internal paths. Reconstruct those fields locally instead of trusting
+    # similarly named keys in a hand-edited or damaged file.
+    job = {
+        key: value
+        for key, value in payload.items()
+        if not key.startswith("_") and key not in {"thread", "cancel_event", "logs"}
+    }
+    logs = payload.get("logs", "")
+    job["_state_path"] = str(state_path)
+    job["_log_lines"] = logs.splitlines()[-300:] if isinstance(logs, str) else []
+    job["cancel_event"] = threading.Event()
+
+    if status in {"queued", "running"}:
+        job["status"] = "interrupted"
+        job["current_step"] = "interrupted"
+        job["error"] = (
+            "The application restarted while this job was running. "
+            "Its log and output files were preserved; rerun the job to continue."
+        )
+        job["finished_at"] = datetime.now(timezone.utc).isoformat()
+    return job
 
 
 def _restore_job(job_id: str) -> dict[str, Any] | None:
     if not re.fullmatch(r"[a-f0-9]{12}", job_id):
         return None
+    with _JOB_LOCK:
+        existing = _JOBS.get(job_id)
+    if existing is not None:
+        return existing
+
     for root in _job_roots():
-        if not root.is_dir():
+        try:
+            root_resolved = root.resolve()
+            if not root_resolved.is_dir():
+                continue
+        except OSError:
             continue
         for pattern in ("*/training_runs/*/job.json", "*/benchmarks/*/job.json"):
-            for state_path in root.glob(pattern):
-                try:
-                    if not state_path.resolve().is_relative_to(root.resolve()):
+            try:
+                state_paths = root_resolved.glob(pattern)
+                for state_path in state_paths:
+                    try:
+                        resolved_path = state_path.resolve()
+                        if not resolved_path.is_relative_to(root_resolved):
+                            continue
+                        payload = json.loads(resolved_path.read_text(encoding="utf-8"))
+                    except (OSError, json.JSONDecodeError, ValueError):
                         continue
-                    payload = json.loads(state_path.read_text(encoding="utf-8"))
-                except (OSError, json.JSONDecodeError, ValueError):
-                    continue
-                if not isinstance(payload, dict) or payload.get("job_id") != job_id:
-                    continue
-                logs = payload.pop("logs", "")
-                job = {
-                    **payload,
-                    "_state_path": str(state_path),
-                    "_log_lines": logs.splitlines()[-300:] if isinstance(logs, str) else [],
-                    "cancel_event": threading.Event(),
-                }
-                if job.get("status") in {"queued", "running"}:
-                    job["status"] = "interrupted"
-                    job["current_step"] = "interrupted"
-                    job["error"] = (
-                        "The application restarted while this job was running. "
-                        "Its log and output files were preserved; rerun the job to continue."
-                    )
-                    job["finished_at"] = datetime.now(timezone.utc).isoformat()
-                with _JOB_LOCK:
-                    _JOBS[job_id] = job
-                    _persist_job_locked(job)
-                return job
+                    if not isinstance(payload, dict) or payload.get("job_id") != job_id:
+                        continue
+                    job = _job_from_persisted_payload(job_id, payload, resolved_path)
+                    if job is None:
+                        return None
+                    with _JOB_LOCK:
+                        existing = _JOBS.setdefault(job_id, job)
+                        if existing is job:
+                            _persist_job_locked(job)
+                        return existing
+            except OSError:
+                continue
     return None
 
 
-def list_jobs(limit: int = 25) -> list[dict[str, Any]]:
-    for root in _job_roots():
-        if not root.is_dir():
-            continue
-        for pattern in ("*/training_runs/*/job.json", "*/benchmarks/*/job.json"):
-            for state_path in root.glob(pattern):
-                try:
-                    payload = json.loads(state_path.read_text(encoding="utf-8"))
-                    job_id = payload.get("job_id") if isinstance(payload, dict) else None
-                except (OSError, json.JSONDecodeError):
+def _restore_persisted_jobs() -> None:
+    """Restore all previous jobs once, in one bounded pass over the job tree."""
+    global _PERSISTED_JOBS_RESTORED
+    with _PERSISTED_JOBS_RESTORE_LOCK:
+        if _PERSISTED_JOBS_RESTORED:
+            return
+
+        for root in _job_roots():
+            try:
+                root_resolved = root.resolve()
+                if not root_resolved.is_dir():
                     continue
-                if isinstance(job_id, str) and job_id not in _JOBS:
-                    _restore_job(job_id)
+            except OSError:
+                continue
+
+            for pattern in ("*/training_runs/*/job.json", "*/benchmarks/*/job.json"):
+                try:
+                    for state_path in root_resolved.glob(pattern):
+                        try:
+                            resolved_path = state_path.resolve()
+                            if not resolved_path.is_relative_to(root_resolved):
+                                continue
+                            payload = json.loads(resolved_path.read_text(encoding="utf-8"))
+                        except (OSError, json.JSONDecodeError, ValueError):
+                            continue
+
+                        if not isinstance(payload, dict):
+                            continue
+                        job_id = payload.get("job_id")
+                        if not isinstance(job_id, str) or not re.fullmatch(r"[a-f0-9]{12}", job_id):
+                            continue
+                        job = _job_from_persisted_payload(job_id, payload, resolved_path)
+                        if job is None:
+                            continue
+
+                        with _JOB_LOCK:
+                            if job_id in _JOBS:
+                                continue
+                            _JOBS[job_id] = job
+                            _persist_job_locked(job)
+                except OSError:
+                    continue
+
+        _PERSISTED_JOBS_RESTORED = True
+
+def list_jobs_page(
+    limit: int = 25,
+    offset: int = 0,
+) -> tuple[list[dict[str, Any]], int]:
+    """Restore persisted jobs once and return one page plus the total count."""
+    _restore_persisted_jobs()
     with _JOB_LOCK:
         jobs = sorted(_JOBS.values(), key=lambda item: item.get("created_at", ""), reverse=True)
-        return [_public_job(job) for job in jobs[:max(1, min(limit, 100))]]
+        total = len(jobs)
+        start = max(0, offset)
+        end = start + max(1, min(limit, 100))
+        return [_public_job(job) for job in jobs[start:end]], total
+
+
+def count_jobs() -> int:
+    return list_jobs_page(limit=1, offset=0)[1]
+
+
+def list_jobs(limit: int = 25, offset: int = 0) -> list[dict[str, Any]]:
+    return list_jobs_page(limit=limit, offset=offset)[0]
 
 
 def get_job(job_id: str) -> dict[str, Any] | None:
@@ -243,6 +350,42 @@ def get_job(job_id: str) -> dict[str, Any] | None:
         return _public_job(job)
 
 
+def _signal_process_tree(process: subprocess.Popen[str], *, force: bool) -> None:
+    """Signal the whole OCR subprocess group, including DataLoader workers."""
+    if os.name == "nt":
+        taskkill = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "taskkill.exe"
+        command = [str(taskkill), "/PID", str(process.pid), "/T"]
+        if force:
+            command.append("/F")
+        try:
+            subprocess.run(
+                command,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+                timeout=5,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, subprocess.SubprocessError):
+            # Fall back to the direct child if taskkill is unavailable.
+            try:
+                process.kill() if force else process.terminate()
+            except OSError:
+                pass
+        return
+
+    try:
+        os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    except OSError:
+        try:
+            process.kill() if force else process.terminate()
+        except OSError:
+            pass
+
+
 def _run_process(job_id: str, command: list[str], cwd: Path, step: str) -> int:
     with _JOB_LOCK:
         job = _JOBS[job_id]
@@ -252,6 +395,11 @@ def _run_process(job_id: str, command: list[str], cwd: Path, step: str) -> int:
         job["status"] = "running"
         _persist_job_locked(job)
     _append_log(job_id, "$ " + subprocess.list2cmdline(command))
+    process_options: dict[str, Any] = {}
+    if os.name == "nt":
+        process_options["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    else:
+        process_options["start_new_session"] = True
     process = subprocess.Popen(
         command,
         cwd=str(cwd),
@@ -262,12 +410,13 @@ def _run_process(job_id: str, command: list[str], cwd: Path, step: str) -> int:
         errors="replace",
         bufsize=1,
         env=os.environ.copy(),
+        **process_options,
     )
     assert process.stdout is not None
 
-    # Drain stdout on a dedicated thread. Reading the pipe directly in this
-    # thread made cancellation depend on the child printing another line:
-    # quiet or stalled processes could therefore run forever after Cancel.
+    # Drain stdout on a dedicated thread so cancellation never depends on the
+    # child producing another line. The process-group signal also terminates
+    # multiprocessing workers that inherited the pipe from the training process.
     output: queue.Queue[str | None] = queue.Queue()
 
     def _read_output() -> None:
@@ -288,21 +437,27 @@ def _run_process(job_id: str, command: list[str], cwd: Path, step: str) -> int:
     reader.start()
 
     cancel_started: float | None = None
+    orphan_drain_started: float | None = None
+    forced_termination = False
     reader_finished = False
     try:
         while not reader_finished or process.poll() is None:
-            if cancel_event.is_set() and process.poll() is None:
+            now = time.monotonic()
+            if cancel_event.is_set():
                 if cancel_started is None:
-                    cancel_started = time.monotonic()
-                    try:
-                        process.terminate()
-                    except OSError:
-                        pass
-                elif time.monotonic() - cancel_started >= 3:
-                    try:
-                        process.kill()
-                    except OSError:
-                        pass
+                    cancel_started = now
+                    _signal_process_tree(process, force=False)
+                elif not forced_termination and now - cancel_started >= 3:
+                    _signal_process_tree(process, force=True)
+                    forced_termination = True
+            elif process.poll() is not None and not reader_finished:
+                # A grandchild can inherit stdout after its parent exits. Do
+                # not leave the reader blocked forever on that orphaned pipe.
+                if orphan_drain_started is None:
+                    orphan_drain_started = now
+                elif not forced_termination and now - orphan_drain_started >= 3:
+                    _signal_process_tree(process, force=True)
+                    forced_termination = True
 
             try:
                 line = output.get(timeout=0.1)
@@ -316,23 +471,61 @@ def _run_process(job_id: str, command: list[str], cwd: Path, step: str) -> int:
 
         return process.wait()
     finally:
+        if process.poll() is None or reader.is_alive():
+            _signal_process_tree(process, force=True)
         if process.poll() is None:
-            try:
-                process.kill()
-            except OSError:
-                pass
             process.wait()
         reader.join(timeout=2)
         with _JOB_LOCK:
             _PROCESSES.pop(job_id, None)
 
+def _smoke_test_exported_recognizer(
+    inference_dir: Path,
+    model_variant: str,
+    *,
+    use_gpu: bool,
+) -> None:
+    """Load and run an exported model through the installed PaddleOCR runtime."""
+    if model_variant not in MODEL_NAMES:
+        raise ValueError("model_variant must be mobile or server.")
+    inference_dir = inference_dir.expanduser().resolve()
+    if not _has_exported_inference_weights(inference_dir):
+        raise ValueError("The exported recogniser has no non-empty inference parameter file.")
+
+    # Preserve the supported Windows import order: PyTorch first loads its
+    # OpenMP runtime before Paddle/PaddleOCR load their own native libraries.
+    import torch  # noqa: F401
+    import numpy as np
+    from paddleocr import TextRecognition
+
+    recognizer = TextRecognition(
+        model_name=MODEL_NAMES[model_variant],
+        model_dir=str(inference_dir),
+        device="gpu:0" if use_gpu else "cpu",
+    )
+    probe = np.full((48, 320, 3), 255, dtype=np.uint8)
+    results = recognizer.predict(input=probe, batch_size=1)
+    if not results:
+        raise RuntimeError("PaddleOCR loaded the exported model but returned no result for the compatibility probe.")
+
 
 def _has_exported_inference_weights(inference_dir: Path) -> bool:
-    """Require a non-empty Paddle Inference parameter file before publishing a model."""
-    return inference_dir.is_dir() and any(
-        path.is_file() and path.stat().st_size > 0
-        for path in inference_dir.glob("*.pdiparams")
-    )
+    """Require a non-empty regular parameter file, tolerating concurrent cleanup."""
+    try:
+        if not inference_dir.is_dir():
+            return False
+    except OSError:
+        return False
+
+    for path in inference_dir.glob("*.pdiparams"):
+        try:
+            metadata = path.stat()
+        except OSError:
+            # A model cleanup can remove a candidate after glob() returned it.
+            continue
+        if stat.S_ISREG(metadata.st_mode) and metadata.st_size > 0:
+            return True
+    return False
 
 
 def _finish(job_id: str, status: str, **fields: Any) -> None:
@@ -340,6 +533,11 @@ def _finish(job_id: str, status: str, **fields: Any) -> None:
         job = _JOBS.get(job_id)
         if job is None:
             return
+        fields = dict(fields)
+        if status in {"completed", "completed_no_export"} and job["cancel_event"].is_set():
+            status = "cancelled"
+            fields.pop("error", None)
+            fields.pop("model_dir", None)
         job.update(fields)
         job["status"] = status
         job["finished_at"] = datetime.now(timezone.utc).isoformat()
@@ -496,6 +694,30 @@ def _training_worker(
                 checkpoint=str(weights),
             )
             return
+        _append_log(job_id, "Loading the exported recogniser with the installed PaddleOCR runtime.")
+        try:
+            _smoke_test_exported_recognizer(
+                inference_dir,
+                _JOBS[job_id]["model_variant"],
+                use_gpu=use_gpu,
+            )
+        except Exception as exc:
+            _finish(
+                job_id,
+                "completed_no_export",
+                error=(
+                    "The exported PP-OCRv5 model could not be loaded by the installed PaddleOCR inference runtime: "
+                    f"{type(exc).__name__}: {exc}"
+                ),
+                checkpoint=str(weights),
+            )
+            return
+        with _JOB_LOCK:
+            cancelled = _JOBS[job_id]["cancel_event"].is_set()
+        if cancelled:
+            _finish(job_id, "cancelled", checkpoint=str(weights))
+            return
+        _append_log(job_id, "Exported model passed the installed PaddleOCR inference smoke test.")
         _finish(
             job_id,
             "completed",
@@ -518,6 +740,10 @@ def start_benchmark_job(
     """Run OCR over all crops, then score only the held-out test split."""
     if device not in {"cpu", "gpu:0"}:
         raise ValueError("device must be cpu or gpu:0.")
+    if model_dir is None and model not in MODEL_NAMES.values():
+        raise ValueError(
+            "model must be PP-OCRv5_mobile_rec or PP-OCRv5_server_rec."
+        )
     from .dataset import validate_dataset
 
     validate_dataset(dataset_dir)
@@ -632,14 +858,10 @@ def cancel_job(job_id: str) -> dict[str, Any] | None:
         return None
     with _JOB_LOCK:
         job["cancel_event"].set()
-        process = _PROCESSES.get(job_id)
-        if process is not None and process.poll() is None:
-            try:
-                process.terminate()
-            except OSError:
-                # The process may have exited between poll() and terminate().
-                pass
-        elif job.get("status") == "interrupted":
+        # The running worker observes this event and terminates the
+        # process group. Do not terminate only the parent here: multiprocessing
+        # workers may inherit its stdout pipe and otherwise remain orphaned.
+        if job.get("status") == "interrupted":
             job["status"] = "cancelled"
             job["current_step"] = "cancelled"
             job["finished_at"] = datetime.now(timezone.utc).isoformat()

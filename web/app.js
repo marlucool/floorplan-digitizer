@@ -698,14 +698,103 @@ function syncReconstructionSegmentCopies() {
       .filter((segment) => segment.created_by_reconstruction)
       .map((segment) => [segment.id, segment])
   );
-  state.reconstruction.segments = state.reconstruction.segments.map((segment) => {
-    const current = live.get(segment.id);
-    return current ? {
-      ...segment,
-      start_px: { ...current.start_px },
-      end_px: { ...current.end_px }
-    } : segment;
-  });
+  const staleIds = new Set(
+    state.reconstruction.segments
+      .filter((segment) => !live.has(segment.id))
+      .map((segment) => segment.id)
+  );
+
+  if (staleIds.size) {
+    state.reconstruction.junction_candidates = (
+      state.reconstruction.junction_candidates || []
+    ).filter((candidate) => {
+      const references = Array.isArray(candidate.endpoints) ? candidate.endpoints : [];
+      const referencedIds = new Set([
+        ...(Array.isArray(candidate.segment_ids) ? candidate.segment_ids : []),
+        ...references.map((reference) => reference?.segment_id)
+      ]);
+      const touchesDeletedSegment = [...referencedIds].some((id) => staleIds.has(id));
+      if (!touchesDeletedSegment) return true;
+
+      // If a joined pair loses one edge, restore the surviving edge's endpoint
+      // only when it is still at the join coordinate. Never overwrite a later
+      // manual adjustment made after the join.
+      if (candidate.review_status === "joined" &&
+          Number.isFinite(candidate.point_px?.x) &&
+          Number.isFinite(candidate.point_px?.y)) {
+        references.forEach((reference) => {
+          if (!reference || staleIds.has(reference.segment_id) ||
+              !["start_px", "end_px"].includes(reference.endpoint)) return;
+          const segment = live.get(reference.segment_id);
+          const current = segment?.[reference.endpoint];
+          const original = reference.original_point_px;
+          if (!current || !Number.isFinite(original?.x) || !Number.isFinite(original?.y)) return;
+          if (Math.hypot(
+            current.x - candidate.point_px.x,
+            current.y - candidate.point_px.y
+          ) <= 0.05) {
+            segment[reference.endpoint] = { ...original };
+          }
+        });
+      }
+      return false;
+    });
+  }
+
+  // A user can drag a joined endpoint after approving it. Convert that join
+  // back into a pending candidate and make the edited positions the new undo
+  // baseline. This keeps the project valid and prevents Undo join overwriting
+  // the user's subsequent geometry edit.
+  for (const candidate of state.reconstruction.junction_candidates || []) {
+    if (candidate.review_status !== "joined" ||
+        !Array.isArray(candidate.endpoints) || candidate.endpoints.length !== 2 ||
+        !Number.isFinite(candidate.point_px?.x) ||
+        !Number.isFinite(candidate.point_px?.y)) continue;
+    const resolved = candidate.endpoints.map((reference) => {
+      const segment = live.get(reference.segment_id);
+      const point = segment?.[reference.endpoint];
+      return { reference, point };
+    });
+    if (resolved.some(({ reference, point }) =>
+      !point || !["start_px", "end_px"].includes(reference.endpoint) ||
+      !Number.isFinite(point.x) || !Number.isFinite(point.y)
+    )) continue;
+    const stillJoined = resolved.every(({ point }) =>
+      Math.hypot(
+        point.x - candidate.point_px.x,
+        point.y - candidate.point_px.y
+      ) <= 0.05
+    );
+    if (!stillJoined) {
+      candidate.review_status = "pending";
+      resolved.forEach(({ reference, point }) => {
+        reference.original_point_px = { ...point };
+      });
+    }
+  }
+
+  state.reconstruction.segments = state.reconstruction.segments
+    .filter((segment) => live.has(segment.id))
+    .map((segment) => {
+      const current = live.get(segment.id);
+      return {
+        ...segment,
+        start_px: { ...current.start_px },
+        end_px: { ...current.end_px }
+      };
+    });
+}
+
+function invalidateDimensionNetworkGeometryState() {
+  state.dimensionGraphResult = null;
+  state.dimensionGraphSolvedGeometrySignature = null;
+  state.dimensionGraphAdjustmentUndo = null;
+  const box = $("#dimensionNetworkResult");
+  if (box) {
+    box.replaceChildren();
+    box.classList.add("hidden");
+    box.removeAttribute("data-status");
+  }
 }
 
 function junctionCandidateHasConflict(candidate, candidateIndex) {
@@ -804,6 +893,7 @@ function applyJunctionCandidate(index) {
   });
   candidate.review_status = "joined";
   syncReconstructionSegmentCopies();
+  invalidateDimensionNetworkGeometryState();
   renderGeometryControls();
   if (state.previewUrl) drawDetections(state.previewUrl, state.detections, state.result.image);
   showNotice("Wall endpoints joined", "The two reviewed endpoints now share one coordinate. Inspect the connection and undo it if it does not match the drawing.");
@@ -812,18 +902,42 @@ function applyJunctionCandidate(index) {
 function undoJunctionCandidate(index) {
   const candidate = state.reconstruction?.junction_candidates?.[index];
   if (!candidate || candidate.review_status !== "joined") return;
-  for (const reference of candidate.endpoints || []) {
+  const references = candidate.endpoints || [];
+  if (references.length !== 2 ||
+      !Number.isFinite(candidate.point_px?.x) ||
+      !Number.isFinite(candidate.point_px?.y)) {
+    showNotice("Could not undo junction", "This saved candidate has no complete endpoint references. Leave the geometry unchanged and inspect it manually.");
+    return;
+  }
+  const resolved = references.map((reference) => {
     const segment = state.geometry.segments.find((item) =>
       item.id === reference.segment_id && item.created_by_reconstruction === true
     );
-    if (!segment || !["start_px", "end_px"].includes(reference.endpoint)) {
-      showNotice("Could not undo junction", "A referenced wall edge is missing. Reopen the source project or regenerate the draft.");
-      return;
-    }
-    segment[reference.endpoint] = { ...reference.original_point_px };
+    const point = segment && ["start_px", "end_px"].includes(reference.endpoint)
+      ? segment[reference.endpoint] : null;
+    return { reference, segment, point };
+  });
+  if (resolved.some(({ reference, segment, point }) =>
+    !segment || !point ||
+    !Number.isFinite(reference.original_point_px?.x) ||
+    !Number.isFinite(reference.original_point_px?.y) ||
+    Math.hypot(
+      point.x - candidate.point_px.x,
+      point.y - candidate.point_px.y
+    ) > 0.05
+  )) {
+    showNotice(
+      "Junction undo is no longer safe",
+      "At least one endpoint has changed since it was joined. No geometry was changed; review the current endpoints and adjust them manually."
+    );
+    return;
   }
+  resolved.forEach(({ reference, segment }) => {
+    segment[reference.endpoint] = { ...reference.original_point_px };
+  });
   candidate.review_status = "pending";
   syncReconstructionSegmentCopies();
+  invalidateDimensionNetworkGeometryState();
   renderGeometryControls();
   if (state.previewUrl) drawDetections(state.previewUrl, state.detections, state.result.image);
   showNotice("Wall endpoint join undone", "The original endpoint coordinates have been restored.");
@@ -1107,12 +1221,11 @@ function addOpeningCandidate(candidateId, openingType) {
   if (PREVIEW_MODE) return;
   const candidate = state.reconstruction?.opening_candidates?.find((item) => item.id === candidateId);
   if (!candidate || state.geometry.openings.some((item) => item.candidate_id === candidateId)) return;
-  let nextId = Math.max(1, state.geometry.nextOpeningId || 1);
-  let id = "manual-opening-" + String(nextId).padStart(3, "0");
-  while (state.geometry.openings.some((item) => item.id === id)) {
-    nextId += 1;
-    id = "manual-opening-" + String(nextId).padStart(3, "0");
-  }
+  const allocation = allocateProjectId(
+    "manual-opening", state.geometry.openings, state.geometry.nextOpeningId
+  );
+  const id = allocation.id;
+  state.geometry.nextOpeningId = allocation.nextCounter;
   state.geometry.openings.push({
     id,
     type: "opening_marker",
@@ -1127,7 +1240,6 @@ function addOpeningCandidate(candidateId, openingType) {
     created_by_user: true
   });
   candidate.review_status = "added";
-  state.geometry.nextOpeningId = nextId + 1;
   renderGeometryControls();
   if (state.previewUrl) drawDetections(state.previewUrl, state.detections, state.result.image);
   showNotice("Opening marker added", "The heuristic gap was added as a user-classified CAD marker. Check its position and classification before exporting.");
@@ -1287,6 +1399,29 @@ function snapPointToGeometry(point) {
   return { x: nearest.point.x, y: nearest.point.y };
 }
 
+function nextProjectIdCounter(savedCounter, items, prefix) {
+  const requested = Number.isSafeInteger(savedCounter) && savedCounter >= 1
+    ? savedCounter
+    : 1;
+  const pattern = new RegExp("^" + prefix + "-([0-9]+)$");
+  let next = requested;
+  for (const item of Array.isArray(items) ? items : []) {
+    const match = pattern.exec(item?.id || "");
+    if (!match) continue;
+    const existing = Number(match[1]);
+    if (Number.isSafeInteger(existing)) next = Math.max(next, existing + 1);
+  }
+  return next;
+}
+
+function allocateProjectId(prefix, items, savedCounter) {
+  const next = nextProjectIdCounter(savedCounter, items, prefix);
+  return {
+    id: prefix + "-" + String(next).padStart(3, "0"),
+    nextCounter: next + 1
+  };
+}
+
 function addManualWallPoint(point) {
   if (!point) return;
   point = snapPointToGeometry(point);
@@ -1299,7 +1434,11 @@ function addManualWallPoint(point) {
       $("#geometryStatus").textContent = "That segment is too short. Choose a more distant end point.";
       return;
     }
-    const id = "manual-wall-" + String(state.geometry.nextId++).padStart(3, "0");
+    const allocation = allocateProjectId(
+      "manual-wall", state.geometry.segments, state.geometry.nextId
+    );
+    const id = allocation.id;
+    state.geometry.nextId = allocation.nextCounter;
     state.geometry.segments.push({
       id,
       type: "wall_segment",
@@ -1387,7 +1526,11 @@ function finishManualRoom() {
     $("#geometryStatus").textContent = "That room outline is too small. Add more widely spaced corners.";
     return;
   }
-  const id = "manual-room-" + String(state.geometry.nextRoomId++).padStart(3, "0");
+  const allocation = allocateProjectId(
+    "manual-room", state.geometry.rooms, state.geometry.nextRoomId
+  );
+  const id = allocation.id;
+  state.geometry.nextRoomId = allocation.nextCounter;
   state.geometry.rooms.push({
     id,
     type: "room_polygon",
@@ -1475,12 +1618,32 @@ function undoManualWall() {
 
 function deleteSelectedManualWall() {
   if (!state.geometry.selectedId) return;
-  state.geometry.segments = state.geometry.segments.filter((segment) => segment.id !== state.geometry.selectedId);
+  const removed = state.geometry.segments.find((segment) => segment.id === state.geometry.selectedId);
+  if (!removed) {
+    state.geometry.selectedId = null;
+    renderGeometryControls();
+    return;
+  }
+  state.geometry.segments = state.geometry.segments.filter((segment) => segment.id !== removed.id);
+
+  if (removed.created_by_reconstruction && state.reconstruction) {
+    // Drop review candidates that refer to the deleted edge and synchronise
+    // the saved reconstruction copy with the geometry still on the canvas.
+    syncReconstructionSegmentCopies();
+    invalidateDimensionNetworkGeometryState();
+  }
+
   if (!state.geometry.segments.some((segment) => segment.created_by_reconstruction)) {
     state.reconstruction = null;
     $("#reconstructionStatus").textContent = "No generated wall edges remain.";
     $("#reconstructionStatus").dataset.state = "";
     renderCalibrationStatus();
+  } else if (removed.created_by_reconstruction) {
+    $("#reconstructionStatus").textContent =
+      "One detected wall-face edge was removed. " +
+      state.geometry.segments.filter((segment) => segment.created_by_reconstruction).length +
+      " generated edges remain; review the remaining junction candidates.";
+    $("#reconstructionStatus").dataset.state = "warning";
   }
   state.geometry.selectedId = null;
   renderGeometryControls();
@@ -1713,6 +1876,7 @@ function collectReviewedDimensionAnnotations() {
     if (unitAssumed && !assumedUnit) return;
     annotations.push({
       id: "dimension-" + region.id,
+      reviewed: true,
       label,
       value_mm: Number(valueMm.toFixed(6)),
       axis,
@@ -2035,6 +2199,9 @@ function endWallEndpointDrag(event) {
     if (segment && Math.hypot(segment.end_px.x - segment.start_px.x, segment.end_px.y - segment.start_px.y) < 3) {
       segment[drag.endpoint] = { ...drag.originalPoint };
       showNotice("Wall endpoint not moved", "A wall segment must remain at least three source pixels long.");
+    } else if (segment?.created_by_reconstruction) {
+      syncReconstructionSegmentCopies();
+      invalidateDimensionNetworkGeometryState();
     }
   }
   state.geometry.drag = null;
@@ -3085,13 +3252,15 @@ function buildReviewObject() {
     manual_rooms: state.geometry.rooms.map((room) => ({ ...room })),
     manual_openings: state.geometry.openings.map((opening) => ({ ...opening })),
     reconstruction: state.reconstruction ? { ...state.reconstruction } : null,
-    manual_dimension_text_review: (result.dimension_regions || []).map((region, index) => {
-      const textInputs = document.querySelectorAll(".dimension-text-value");
-      const verifiedInputs = document.querySelectorAll(".dimension-text-verified-input");
+    manual_dimension_text_review: (result.dimension_regions || []).map((region) => {
+      const row = [...document.querySelectorAll(".dimension-text-item")]
+        .find((item) => item.dataset.detectionId === region.id);
+      const textInput = row?.querySelector(".dimension-text-value");
+      const verifiedInput = row?.querySelector(".dimension-text-verified-input");
       const association = region.association || { status: "unmatched", candidate_lines: [] };
-      const lineSelect = document.querySelectorAll(".dimension-line-select")[index];
-      const spanSelect = document.querySelectorAll(".dimension-wall-span-select")[index];
-      const associationVerified = document.querySelectorAll(".dimension-association-verified-input")[index];
+      const lineSelect = row?.querySelector(".dimension-line-select");
+      const spanSelect = row?.querySelector(".dimension-wall-span-select");
+      const associationVerified = row?.querySelector(".dimension-association-verified-input");
       const selectedLine = (association.candidate_lines || []).find(
         (candidate) => candidate.dimension_line_id === lineSelect?.value
       );
@@ -3100,12 +3269,12 @@ function buildReviewObject() {
         : null;
       return {
         detection_id: region.id,
-        raw_text: textInputs[index]?.value || "",
-        parsed_value_mm: textInputs[index]?.closest(".dimension-text-item")?.dataset.parsedValueMm || null,
-        dimension_type: textInputs[index]?.closest(".dimension-text-item")?.dataset.dimensionType || null,
-        unit_assumed: textInputs[index]?.closest(".dimension-text-item")?.dataset.dimensionUnitAssumed === "true",
-        text_style: document.querySelectorAll(".dimension-text-style")[index]?.value || "unknown",
-        verified: verifiedInputs[index]?.checked || false,
+        raw_text: textInput?.value || "",
+        parsed_value_mm: row?.dataset.parsedValueMm || null,
+        dimension_type: row?.dataset.dimensionType || null,
+        unit_assumed: row?.dataset.dimensionUnitAssumed === "true",
+        text_style: row?.querySelector(".dimension-text-style")?.value || "unknown",
+        verified: verifiedInput?.checked || false,
         detector_confidence: region.confidence,
         bbox: region.bbox,
         crop_bbox: region.crop_bbox || null,
@@ -3141,6 +3310,7 @@ function buildReviewObject() {
           }))
         }
       };
+
     }),
     limitations: [
       Object.keys(state.ocrPredictions).length
@@ -3259,18 +3429,28 @@ function restoreProjectReview(review) {
   if (state.ocrDevice && [...$("#ocrDeviceSelect").options].some((option) => option.value === state.ocrDevice)) {
     $("#ocrDeviceSelect").value = state.ocrDevice;
   }
-  entries.forEach((entry, index) => {
-    const textInput = document.querySelectorAll(".dimension-text-value")[index];
-    const styleInput = document.querySelectorAll(".dimension-text-style")[index];
-    const verifiedInput = document.querySelectorAll(".dimension-text-verified-input")[index];
-    const lineSelect = document.querySelectorAll(".dimension-line-select")[index];
-    const spanSelect = document.querySelectorAll(".dimension-wall-span-select")[index];
-    const associationVerified = document.querySelectorAll(".dimension-association-verified-input")[index];
+  const reviewRows = new Map(
+    [...document.querySelectorAll(".dimension-text-item")]
+      .map((row) => [row.dataset.detectionId, row])
+      .filter(([detectionId]) => Boolean(detectionId))
+  );
+  entries.forEach((entry) => {
+    // Review exports can be reordered or edited independently of detector
+    // output. Bind a saved verification only to its stable detection ID.
+    const row = reviewRows.get(entry.detection_id);
+    if (!row) {
+      throw new Error("Saved review entry " + entry.detection_id + " has no matching rendered dimension row.");
+    }
+    const textInput = row.querySelector(".dimension-text-value");
+    const styleInput = row.querySelector(".dimension-text-style");
+    const verifiedInput = row.querySelector(".dimension-text-verified-input");
+    const lineSelect = row.querySelector(".dimension-line-select");
+    const spanSelect = row.querySelector(".dimension-wall-span-select");
+    const associationVerified = row.querySelector(".dimension-association-verified-input");
     if (textInput) textInput.value = entry.raw_text || "";
     if (styleInput) styleInput.value = entry.text_style || "unknown";
     if (verifiedInput) verifiedInput.checked = Boolean(entry.verified);
     if (textInput && entry.parsed_value_mm && entry.dimension_type === "linear") {
-      const row = textInput.closest(".dimension-text-item");
       row.dataset.parsedValueMm = entry.parsed_value_mm;
       row.dataset.dimensionType = "linear";
       if (entry.unit_assumed === true) row.dataset.dimensionUnitAssumed = "true";
@@ -3280,28 +3460,51 @@ function restoreProjectReview(review) {
     }
     if (entry.ocr_suggestion && typeof entry.ocr_suggestion === "object") {
       state.ocrPredictions[entry.detection_id] = entry.ocr_suggestion;
-      const row = [...document.querySelectorAll(".dimension-text-item")]
-        .find((item) => item.dataset.detectionId === entry.detection_id);
-      if (row) showOcrSuggestion(row, entry.ocr_suggestion);
+      showOcrSuggestion(row, entry.ocr_suggestion);
     }
     const association = entry.association || {};
-    if (lineSelect && association.dimension_line_id) {
+    if (association.confirmed && !association.dimension_line_id) {
+      throw new Error("Saved confirmed association for " + entry.detection_id + " has no dimension-line ID.");
+    }
+    if (association.dimension_line_id) {
+      if (!lineSelect || !spanSelect) {
+        throw new Error("Saved association controls are unavailable for " + entry.detection_id + ".");
+      }
       lineSelect.value = association.dimension_line_id;
+      if (lineSelect.value !== association.dimension_line_id) {
+        throw new Error("Saved dimension line " + association.dimension_line_id + " is not available for " + entry.detection_id + ".");
+      }
       lineSelect.dispatchEvent(new Event("change", { bubbles: true }));
       const candidate = (association.candidate_lines || []).find(
         (item) => item.dimension_line_id === association.dimension_line_id
       );
-      const targetWallIds = JSON.stringify(association.wall_ids || []);
-      const spanIndex = (candidate?.wall_spans || []).findIndex(
-        (span) => JSON.stringify(span.wall_ids || []) === targetWallIds
+      if (!candidate) {
+        throw new Error("Saved candidate details are missing for dimension line " + association.dimension_line_id + ".");
+      }
+      const targetWallIds = Array.isArray(association.wall_ids)
+        ? [...association.wall_ids].sort()
+        : [];
+      const spanIndex = (candidate.wall_spans || []).findIndex(
+        (span) => Array.isArray(span.wall_ids) &&
+          JSON.stringify([...span.wall_ids].sort()) === JSON.stringify(targetWallIds)
       );
-      if (spanSelect && spanIndex >= 0) {
-        spanSelect.value = String(spanIndex);
-        spanSelect.dispatchEvent(new Event("change", { bubbles: true }));
-        if (associationVerified) {
-          associationVerified.checked = Boolean(association.confirmed);
-          associationVerified.dispatchEvent(new Event("change", { bubbles: true }));
+      if (targetWallIds.length) {
+        if (spanIndex < 0) {
+          throw new Error("Saved wall span for dimension line " + association.dimension_line_id + " is no longer available.");
         }
+        spanSelect.value = String(spanIndex);
+        if (spanSelect.value !== String(spanIndex)) {
+          throw new Error("Saved wall span could not be selected for " + entry.detection_id + ".");
+        }
+        spanSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      } else if (association.confirmed) {
+        throw new Error("Confirmed association is missing its wall-span IDs for " + entry.detection_id + ".");
+      }
+      if (associationVerified) {
+        associationVerified.checked = Boolean(association.confirmed);
+        associationVerified.dispatchEvent(new Event("change", { bubbles: true }));
+      } else if (association.confirmed) {
+        throw new Error("Saved association verification control is unavailable for " + entry.detection_id + ".");
       }
     }
   });
@@ -3481,7 +3684,72 @@ async function openProjectFile(file) {
     if (!project.source?.filename || !project.source?.data_base64) validationFailures.push("missing embedded source drawing");
     if (!project.analysis_result?.image || !Array.isArray(project.analysis_result.detections) ||
         !project.analysis_result.preview_data_url) validationFailures.push("missing analysis image, detections or preview");
-    if (!project.review || !Array.isArray(project.review.manual_dimension_text_review)) validationFailures.push("invalid review data");
+    if (!project.review || !Array.isArray(project.review.manual_dimension_text_review)) {
+      validationFailures.push("invalid review data");
+    } else if (Array.isArray(project.analysis_result?.dimension_regions)) {
+      // A saved review must describe every detected dimension region exactly
+      // once. Silently skipping missing/unknown IDs would restore a misleading,
+      // partially reviewed project.
+      const expectedIds = project.analysis_result.dimension_regions.map((region) => region?.id);
+      const savedIds = project.review.manual_dimension_text_review.map((entry) => entry?.detection_id);
+      const detectorIds = new Set(project.analysis_result.detections.map((detection) => detection?.id));
+      const validIds = (ids) => ids.every((id) => typeof id === "string" && id.length > 0) &&
+        new Set(ids).size === ids.length;
+      const savedIdSet = new Set(savedIds);
+      if (!validIds(expectedIds) || !validIds(savedIds) ||
+          expectedIds.some((id) => !detectorIds.has(id)) ||
+          expectedIds.length !== savedIds.length ||
+          expectedIds.some((id) => !savedIdSet.has(id))) {
+        validationFailures.push("review dimension IDs do not match the analysed drawing");
+      } else {
+        // Validate saved associations before setFile() mutates the current
+        // workspace. A stale confirmed line/span must not leave a half-opened
+        // project behind after restoreProjectReview() rejects it.
+        for (const entry of project.review.manual_dimension_text_review) {
+          const association = entry?.association || {};
+          if (!association.dimension_line_id) {
+            if (association.confirmed ||
+                (Array.isArray(association.wall_ids) && association.wall_ids.length)) {
+              validationFailures.push("saved association is missing its dimension-line ID");
+            }
+            continue;
+          }
+          const region = project.analysis_result.dimension_regions.find(
+            (item) => item?.id === entry.detection_id
+          );
+          const renderedCandidate = (region?.association?.candidate_lines || []).find(
+            (item) => item.dimension_line_id === association.dimension_line_id
+          );
+          const savedCandidate = (association.candidate_lines || []).find(
+            (item) => item.dimension_line_id === association.dimension_line_id
+          );
+          if (!renderedCandidate || !savedCandidate) {
+            validationFailures.push("saved association references an unavailable dimension line");
+            continue;
+          }
+          const wallIds = Array.isArray(association.wall_ids)
+            ? [...association.wall_ids].sort()
+            : [];
+          if (wallIds.length) {
+            const hasRenderedSpan = (renderedCandidate.wall_spans || []).some(
+              (span) => Array.isArray(span.wall_ids) &&
+                JSON.stringify([...span.wall_ids].sort()) === JSON.stringify(wallIds)
+            );
+            const hasSavedSpan = (savedCandidate.wall_spans || []).some(
+              (span) => Array.isArray(span.wall_ids) &&
+                JSON.stringify([...span.wall_ids].sort()) === JSON.stringify(wallIds)
+            );
+            if (!hasRenderedSpan || !hasSavedSpan) {
+              validationFailures.push("saved association references an unavailable wall span");
+            }
+          } else if (association.confirmed) {
+            validationFailures.push("confirmed association is missing its wall-span IDs");
+          }
+        }
+      }
+    } else {
+      validationFailures.push("analysis is missing dimension-region IDs");
+    }
     if (project.analysis_result?.image && !isValidProjectGeometry(project)) validationFailures.push("invalid editable geometry");
     if (project.dimension_constraint_graph !== undefined && !isValidDimensionGraph(project.dimension_constraint_graph)) validationFailures.push("invalid dimension constraint graph");
     if (!isValidDimensionNetworkAdjustment(project.dimension_network_adjustment, project)) validationFailures.push("invalid dimension-network adjustment snapshot");
@@ -3514,11 +3782,17 @@ async function openProjectFile(file) {
         " generated wall-face edges. Inspect them before exporting."
       : "Analyse a drawing, verify horizontal and vertical dimensions, and confirm their wall pairs.";
     $("#reconstructionStatus").dataset.state = state.reconstruction ? "warning" : "";
-    state.geometry.nextId = Number.isInteger(project.geometry_next_id) ? project.geometry_next_id : state.geometry.segments.length + 1;
+    state.geometry.nextId = nextProjectIdCounter(
+      project.geometry_next_id, state.geometry.segments, "manual-wall"
+    );
     state.geometry.rooms = Array.isArray(project.rooms) ? project.rooms : [];
-    state.geometry.nextRoomId = Number.isInteger(project.room_next_id) ? project.room_next_id : state.geometry.rooms.length + 1;
+    state.geometry.nextRoomId = nextProjectIdCounter(
+      project.room_next_id, state.geometry.rooms, "manual-room"
+    );
     state.geometry.openings = Array.isArray(project.openings) ? project.openings : [];
-    state.geometry.nextOpeningId = Number.isInteger(project.opening_next_id) ? project.opening_next_id : state.geometry.openings.length + 1;
+    state.geometry.nextOpeningId = nextProjectIdCounter(
+      project.opening_next_id, state.geometry.openings, "manual-opening"
+    );
     restoreDimensionGraphForm(project.dimension_constraint_graph || { nodes: [], constraints: [] });
     if (project.dimension_network_adjustment) {
       const adjustment = project.dimension_network_adjustment;
@@ -4317,7 +4591,11 @@ function renderDimensionNetworkResult(result) {
     const componentLine = document.createElement("p");
     componentLine.textContent = "Connected groups: " + (components.join(" · ") || "none");
     section.append(componentLine);
-    if (data.underconstrained) {
+    if (data.status === "not_evaluated") {
+      const note = document.createElement("p");
+      note.textContent = "This axis was not evaluated because no points or measurements were supplied for it.";
+      section.append(note);
+    } else if (data.underconstrained) {
       const note = document.createElement("p");
       note.textContent = "This axis has disconnected or unmeasured points. Their relative positions are unknown.";
       section.append(note);
@@ -4373,11 +4651,19 @@ function renderDimensionNetworkResult(result) {
   warning.textContent = unresolved
     ? unresolved + " constraint(s) are unresolved or not verified. They were not used to position points."
     : "Only the measurements marked Verified were used. Coordinates are relative to each connected group, not placed on the drawing.";
+  const notEvaluatedAxes = result.not_evaluated_axes || [];
+  const notEvaluatedMessage = notEvaluatedAxes.length
+    ? "No points or measurements were supplied for the " +
+      notEvaluatedAxes.map((axis) => axis.toUpperCase()).join(" and ") +
+      " axis. The overall network is incomplete; add verified dimensions before applying coordinates."
+    : "";
   warning.textContent = state.dimensionGraphAdjustmentUndo
     ? "The consistent verified network has been applied to the referenced wall draft. Re-check the translated geometry before export."
-    : unresolved
-      ? unresolved + " constraint(s) are unresolved or not verified. They were not used to position points."
-      : "Only the measurements marked Verified were used. Coordinates are relative to each connected group and have not been placed on the drawing yet.";
+    : notEvaluatedMessage
+      ? notEvaluatedMessage
+      : unresolved
+        ? unresolved + " constraint(s) are unresolved or not verified. They were not used to position points."
+        : "Only the measurements marked Verified were used. Coordinates are relative to each connected group and have not been placed on the drawing yet.";
   box.append(warning);
 
   const actionPanel = document.createElement("div");

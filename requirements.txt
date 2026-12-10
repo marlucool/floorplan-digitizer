@@ -6,3 +6,6 @@ numpy==2.4.6; python_version < "3.12"
 Pillow>=13.0.0,<14.0
 ezdxf==1.4.5
 ultralytics>=8.0.0
+
+# Validate the shipped Planline review JSON contract before importing verified crops.
+jsonschema>=4.20,<5.0

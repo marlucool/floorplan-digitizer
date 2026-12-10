@@ -40,12 +40,18 @@ reviews:
         ambiguous OCR, unit changes, coordinate transforms, DXF output, and
         human-confirmation boundaries. Avoid brittle tests tied to implementation
         details when a behavioral assertion is possible.
-    - path: "main.py"
+    - path: "planline/desktop.py"
       instructions: |
-        Review API validation, file upload limits, temporary-file cleanup,
-        PDF/image handling, local runtime behavior, and safe error reporting.
-    - path: "dxf_export.py"
+        Review desktop lifecycle, loopback-only binding, process shutdown,
+        WebView startup, installer handoff and safe local data retention.
+    - path: "packaging/windows/**"
       instructions: |
-        Check DXF units, coordinate orientation, entity layers, precision, and
-        backward compatibility. Do not silently convert review-only suggestions
-        into confirmed geometry.
+        Check staged installation and rollback, Python/PyTorch/Paddle compatibility,
+        downloaded executable integrity, process lifetime, cleanup and uninstall
+        correctness. Do not assume a successful pip command proves the final
+        runtime is the selected CPU or CUDA build.
+    - path: "schemas/**"
+      instructions: |
+        Keep JSON Schemas aligned with the serialized browser/API contracts.
+        Check required fields, identifier formats, provenance links, bounds,
+        additionalProperties and backward-compatible project/review versions.

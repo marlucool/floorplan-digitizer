@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import math
 
 import ezdxf
 import pytest
@@ -74,6 +75,76 @@ def test_dxf_contains_wall_lines_and_closed_room_polylines_in_mm() -> None:
     assert line["11"] == ["30"]
 
 
+def test_dxf_accepts_room_polygon_with_repeated_first_vertex() -> None:
+    request = sample_request(
+        segments=[],
+        rooms=[{
+            "id": "closed-room",
+            "vertices_px": [
+                {"x": 20, "y": 20},
+                {"x": 80, "y": 20},
+                {"x": 80, "y": 70},
+                {"x": 20, "y": 70},
+                {"x": 20, "y": 20},
+            ],
+        }],
+    )
+
+    exported = export_manual_geometry_dxf(request).decode("ascii")
+    pairs = list(zip(exported.splitlines()[0::2], exported.splitlines()[1::2]))
+    polyline = entity_fields(pairs, pairs.index(("0", "LWPOLYLINE")))
+
+    assert polyline["90"] == ["4"]
+    assert polyline["70"] == ["1"]
+
+
+def test_dxf_deduplicates_consecutive_and_explicit_closing_room_vertices() -> None:
+    request = sample_request(
+        segments=[],
+        rooms=[{
+            "id": "duplicate-room",
+            "vertices_px": [
+                {"x": 20, "y": 20},
+                {"x": 80, "y": 20},
+                {"x": 80, "y": 20},
+                {"x": 80, "y": 70},
+                {"x": 20, "y": 70},
+                {"x": 20, "y": 20},
+            ],
+        }],
+    )
+
+    exported = export_manual_geometry_dxf(request).decode("ascii")
+    pairs = list(zip(exported.splitlines()[0::2], exported.splitlines()[1::2]))
+    polyline = entity_fields(pairs, pairs.index(("0", "LWPOLYLINE")))
+
+    assert polyline["90"] == ["4"]
+    assert polyline["70"] == ["1"]
+
+
+def test_dxf_rejects_dimension_annotation_without_review_attestation() -> None:
+    values = {
+        "source_width": 200,
+        "source_height": 100,
+        "pixels_per_mm": 2,
+        "segments": [],
+        "rooms": [],
+        "dimensions": [{
+            "id": "dimension-det-004",
+            "reviewed": False,
+            "label": "4200 mm",
+            "value_mm": 4200,
+            "axis": "x",
+            "start_px": {"x": 20, "y": 15},
+            "end_px": {"x": 180, "y": 15},
+            "label_px": {"x": 100, "y": 30},
+            "source_detection_id": "det-004",
+        }],
+    }
+    with pytest.raises(ValidationError, match="must be explicitly reviewed"):
+        ManualGeometryDXFRequest(**values)
+
+
 def test_dxf_without_calibration_is_explicitly_unitless_and_flips_y() -> None:
     request = sample_request(pixels_per_mm=None, rooms=[])
     text = export_manual_geometry_dxf(request).decode("ascii")
@@ -91,6 +162,76 @@ def test_dxf_rejects_geometry_outside_source_bounds() -> None:
             "start_px": {"x": 20, "y": 10},
             "end_px": {"x": 201, "y": 10},
         }], rooms=[])
+
+
+def test_dxf_rejects_excessive_total_polygon_vertices() -> None:
+    points = [
+        {
+            "x": 100 + 80 * math.cos(index * 2 * math.pi / 1_000),
+            "y": 50 + 40 * math.sin(index * 2 * math.pi / 1_000),
+        }
+        for index in range(1_000)
+    ]
+    rooms = [{"id": f"room-{index}", "vertices_px": points} for index in range(26)]
+    with pytest.raises(ValidationError, match="25,000 geometry points"):
+        sample_request(segments=[], rooms=rooms)
+
+
+def test_dxf_rejects_non_finite_coordinates() -> None:
+    with pytest.raises(ValidationError):
+        sample_request(
+            segments=[{
+                "id": "wall-nan",
+                "start_px": {"x": float("nan"), "y": 10},
+                "end_px": {"x": 60, "y": 10},
+            }],
+            rooms=[],
+        )
+
+
+def test_dxf_normalises_duplicate_closing_room_vertex() -> None:
+    request = sample_request(
+        segments=[],
+        rooms=[{
+            "id": "room-duplicate-close",
+            "vertices_px": [
+                {"x": 20, "y": 20},
+                {"x": 80, "y": 20},
+                {"x": 80, "y": 70},
+                {"x": 20, "y": 70},
+                {"x": 20, "y": 20},
+            ],
+        }],
+    )
+
+    assert len(request.rooms[0].vertices_px) == 4
+
+
+def test_dxf_rejects_overlapping_adjacent_room_edges() -> None:
+    with pytest.raises(ValidationError, match="overlapping adjacent edges"):
+        sample_request(
+            segments=[],
+            rooms=[{
+                "id": "room-backtrack",
+                "vertices_px": [
+                    {"x": 20, "y": 20},
+                    {"x": 80, "y": 20},
+                    {"x": 40, "y": 20},
+                    {"x": 40, "y": 70},
+                    {"x": 20, "y": 70},
+                ],
+            }],
+        )
+
+
+def test_dxf_bounds_room_polygon_validation_cost() -> None:
+    vertices = [
+        {"x": 100 + 80 * math.cos(index * 2 * math.pi / 1001),
+         "y": 50 + 40 * math.sin(index * 2 * math.pi / 1001)}
+        for index in range(1001)
+    ]
+    with pytest.raises(ValidationError):
+        sample_request(segments=[], rooms=[{"id": "oversized", "vertices_px": vertices}])
 
 
 def test_dxf_rejects_zero_length_wall_and_self_intersecting_room() -> None:
@@ -266,6 +407,7 @@ def test_dxf_exports_reviewed_dimension_lines_and_text_on_dimensions_layer() -> 
         rooms=[],
         dimensions=[{
             "id": "dimension-det-004",
+            "reviewed": True,
             "label": "Ø 2685 mm",
             "value_mm": 2685,
             "axis": "x",
@@ -296,6 +438,7 @@ def test_dxf_rejects_invalid_reviewed_dimension_annotation() -> None:
             rooms=[],
             dimensions=[{
                 "id": "dimension-det-004",
+            "reviewed": True,
                 "label": "2685 mm",
                 "value_mm": 2685,
                 "axis": "x",
@@ -311,6 +454,7 @@ def test_dxf_rejects_invalid_reviewed_dimension_annotation() -> None:
             rooms=[],
             dimensions=[{
                 "id": "dimension-det-004",
+            "reviewed": True,
                 "label": "2685 mm",
                 "value_mm": 2685,
                 "axis": "x",
@@ -330,6 +474,7 @@ def test_dxf_requires_metric_scale_for_reviewed_dimension_annotations() -> None:
             rooms=[],
             dimensions=[{
                 "id": "dimension-det-004",
+            "reviewed": True,
                 "label": "2685 mm",
                 "value_mm": 2685,
                 "axis": "x",
@@ -402,6 +547,7 @@ def test_generated_dxf_is_readable_by_ezdxf_and_preserves_typed_layers() -> None
     request = sample_request(
         dimensions=[{
             "id": "dimension-det-004",
+            "reviewed": True,
             "label": "2685 mm",
             "value_mm": 2685,
             "axis": "x",
@@ -432,6 +578,7 @@ def test_dxf_adds_explicitly_assumed_drawing_unit_to_dimension_label() -> None:
         rooms=[],
         dimensions=[{
             "id": "dimension-det-004",
+            "reviewed": True,
             "label": "4200",
             "value_mm": 4200,
             "axis": "x",
@@ -474,6 +621,7 @@ def test_dxf_requires_consistent_assumed_unit_provenance(
             rooms=[],
             dimensions=[{
                 "id": "dimension-det-004",
+            "reviewed": True,
                 "label": "4200",
                 "value_mm": 4200,
                 "axis": "x",

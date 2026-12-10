@@ -7,6 +7,7 @@
     lastTrainedModel: null, busy: false, paddleReady: false, ocrReady: false,
     pythonCompatible: false, paddleGpuAvailable: false, trainingAssets: null,
     trainingAssetsRequestId: 0, datasetRequestId: 0, datasetsRequestId: 0,
+    sampleLoading: false,
     pollInFlight: false, pollFailures: 0
   };
 
@@ -25,7 +26,9 @@
       const detail = Array.isArray(payload.detail)
         ? payload.detail.map((item) => item.msg || "Invalid input").join("; ")
         : payload.detail || `Request failed (${response.status})`;
-      throw new Error(detail);
+      const error = new Error(detail);
+      error.status = response.status;
+      throw error;
     }
     return payload;
   }
@@ -39,7 +42,7 @@
   async function restoreActiveJob() {
     if (window.PLANLINE_PREVIEW === true) return;
     try {
-      const payload = await api("/api/ocr/jobs");
+      const payload = await api("/api/ocr/jobs?limit=100&offset=0");
       const jobs = Array.isArray(payload.jobs) ? payload.jobs : [];
       const active = jobs.find((job) => ["queued", "running"].includes(job.status));
       if (active) {
@@ -93,7 +96,10 @@
     else if (summary.valid === false) readiness.textContent =
       `${summary.samples} crops · dataset needs attention` +
       (summary.validation_error ? ` · ${summary.validation_error}` : "");
-    else if (summary.independent_groups < 3) readiness.textContent = `${summary.samples} crops · need 3 independent groups`;
+    else if (summary.validation_status === "not_checked") readiness.textContent =
+      `${summary.samples} crops · full audit runs before training or export`;
+    else if (summary.independent_groups < 3) readiness.textContent =
+      `${summary.samples} crops · stored metadata shows fewer than 3 groups`;
     else if (!splitReady) readiness.textContent = `${summary.samples} crops · build splits before training`;
     else readiness.textContent = `${summary.samples} crops · split plan ready`;
   }
@@ -105,8 +111,6 @@
       const assets = await api(`/api/ocr/training-assets?model_variant=${encodeURIComponent(variant)}`);
       if (requestId !== state.trainingAssetsRequestId || variant !== $("#modelVariant").value) return;
       state.trainingAssets = assets;
-      $("#paddleSourcePath").value = assets.paddleocr_dir || "";
-      $("#pretrainedPath").value = assets.pretrained_model || "";
       $("#prepareTrainingAssetsButton").disabled = state.busy || assets.ready || !state.paddleReady;
       $("#trainingAssetsStatus").textContent = assets.ready
         ? `Official PaddleOCR ${assets.source_version} source and ${variant} checkpoint are ready locally.`
@@ -197,7 +201,7 @@
     const datasetId = state.datasetId;
     if (!datasetId) return;
     const requestId = ++state.datasetRequestId;
-    const dataset = await api(`/api/ocr/datasets/${encodeURIComponent(datasetId)}`);
+    const dataset = await api(`/api/ocr/datasets/${encodeURIComponent(datasetId)}?limit=100&offset=0`);
     if (requestId !== state.datasetRequestId || state.datasetId !== datasetId) return;
     state.dataset = dataset;
     renderDataset();
@@ -214,13 +218,18 @@
       const small = document.createElement("span"); small.textContent = label;
       item.append(strong, small); stats.append(item);
     });
-    if (summary.splits_present) {
+    if (summary.valid === false && summary.validation_error) {
+      $("#datasetHint").textContent = `Dataset needs repair: ${summary.validation_error}`;
+    } else if (summary.splits_present) {
       const splits = summary.split_counts || {};
       $("#datasetHint").textContent = `Train ${splits.train || 0} · validation ${splits.validation || 0} · held-out test ${splits.test || 0}. Editing labels invalidates these splits.`;
     } else {
-      $("#datasetHint").textContent = `${summary.independent_groups || 0} independent source/writer groups. Need at least three to make leak-resistant train, validation and test splits.`;
+      $("#datasetHint").textContent =
+        `${summary.independent_groups || 0} known groups from stored source/writer/image fingerprints. Full split generation checks legacy crop images before assigning train, validation and test.`;
     }
-    $("#datasetState").textContent = summary.valid === false ? "CHECK DATA" : "LOCAL";
+    $("#datasetState").textContent = summary.valid === false
+      ? "CHECK DATA"
+      : summary.validation_status === "not_checked" ? "NOT AUDITED" : "LOCAL";
     $("#exportDatasetButton").disabled = !state.datasetId || summary.valid === false;
     updateReviewImportButton();
     renderSamples();
@@ -253,7 +262,11 @@
     const all = state.dataset?.samples || [];
     const filter = $("#sampleFilter").value;
     const visible = all.filter((sample) => filter === "all" || sample.text_style === filter);
-    $("#sampleCount").textContent = `${visible.length} / ${all.length} samples`;
+    const pagination = state.dataset?.sample_pagination || { total: all.length, has_more: false };
+    $("#sampleCount").textContent = `${visible.length} visible · ${all.length} loaded / ${pagination.total} samples`;
+    $("#loadMoreSamplesButton").classList.toggle("hidden", !pagination.has_more);
+    $("#loadMoreSamplesButton").disabled = state.sampleLoading;
+    $("#loadMoreSamplesButton").textContent = state.sampleLoading ? "Loading…" : "Load more samples";
     if (!visible.length) {
       const empty = document.createElement("div"); empty.className = "sample-list-empty";
       empty.textContent = all.length ? "No samples match this style filter." : "No saved crops yet. Add a scan, draw a crop and type its exact dimension.";
@@ -300,7 +313,7 @@
       document.body.append(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
       $("#datasetTransferStatus").textContent = "Dataset ZIP exported. Model checkpoints and training logs are intentionally excluded.";
     } catch (error) {
       $("#datasetTransferStatus").textContent = "Export failed: " + error.message;
@@ -366,6 +379,34 @@
       $("#datasetTransferStatus").textContent = "Review import failed: " + error.message;
     } finally {
       updateReviewImportButton();
+    }
+  });
+  $("#loadMoreSamplesButton").addEventListener("click", async () => {
+    if (state.sampleLoading || !state.datasetId) return;
+    const datasetId = state.datasetId;
+    const datasetRequestId = state.datasetRequestId;
+    const pagination = state.dataset?.sample_pagination;
+    if (!pagination?.has_more) return;
+    const nextOffset = pagination.offset + pagination.limit;
+    state.sampleLoading = true;
+    renderSamples();
+    try {
+      const page = await api(
+        `/api/ocr/datasets/${encodeURIComponent(datasetId)}/samples?limit=100&offset=${nextOffset}`
+      );
+      // A user may switch datasets while this request is in flight. Never append
+      // an older dataset's page to the newly selected dataset.
+      if (state.datasetId !== datasetId || state.datasetRequestId !== datasetRequestId ||
+          state.dataset?.dataset_id !== datasetId) return;
+      state.dataset.samples.push(...page.samples);
+      state.dataset.sample_pagination = page.pagination;
+    } catch (error) {
+      if (state.datasetId === datasetId && state.datasetRequestId === datasetRequestId) {
+        message("Could not load more crops: " + error.message, "error");
+      }
+    } finally {
+      state.sampleLoading = false;
+      renderSamples();
     }
   });
   $("#sampleFilter").addEventListener("change", renderSamples);
@@ -698,6 +739,17 @@
       }
     } catch (error) {
       if (state.activeJobId !== jobId) return;
+      if (error.status === 404) {
+        clearInterval(state.pollTimer);
+        state.pollTimer = null;
+        state.activeJobId = null;
+        $("#jobStatus").textContent = "JOB NOT FOUND";
+        $("#jobLog").textContent += "\nThe server no longer has this job record. The workbench has been unlocked; reload job history to continue.";
+        $("#cancelJobButton").classList.add("hidden");
+        refreshTrainingButtons();
+        message("The OCR job could not be found. The workbench is unlocked.", "error");
+        return;
+      }
       state.pollFailures += 1;
       $("#jobStatus").textContent = "RECONNECTING";
       if (state.pollFailures === 1) {
@@ -745,7 +797,6 @@
 
   $("#trainButton").addEventListener("click", async () => {
     const payload = {
-      paddleocr_dir: $("#paddleSourcePath").value.trim(), pretrained_model: $("#pretrainedPath").value.trim(),
       model_variant: $("#modelVariant").value, epochs: Number($("#trainingEpochs").value),
       batch_size: Number($("#trainingBatch").value), use_gpu: $("#useGpu").checked
     };

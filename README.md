@@ -78,7 +78,7 @@ The installer is built automatically by the Windows installer workflow. The late
 
 Your OCR crops and labels are kept outside the application folder at %LOCALAPPDATA%/Planline/ocr. Normal updates and uninstalling Planline keep this data; the uninstaller asks separately before deleting it.
 
-**OCR training note:** the Windows installer provisions PaddlePaddle and PaddleOCR automatically. OCR Studio can also download the pinned PaddleOCR v3.3.1 source checkout and the matching official mobile/server pretrained checkpoint; you no longer need to locate those files manually.
+**OCR training note:** the Windows installer provisions PaddlePaddle and PaddleOCR automatically. OCR Studio can also download the pinned PaddleOCR v3.7.0 source checkout and the matching official mobile/server pretrained checkpoint; you no longer need to locate those files manually.
 
 ## Run from source (development only)
 
@@ -178,17 +178,23 @@ The regular CI suite uses a fake detector, so passing it verifies API behaviour 
 
 ```text
 floorplan-digitizer/
-├── planline/                     # Local API, constraints, OCR and dataset curation utilities
-├── web/                          # Active browser UI and usage guide
-├── schemas/                      # Versioned detection-review JSON schema
-├── tests/                        # API, constraints, OCR, dataset and browser tests
+├── .agents/                      # Repository-specific agent skills
+├── .coderabbit.yaml              # Review configuration
+├── .github/workflows/             # Tests, security scans, previews and releases
+├── assets/                       # Product assets
 ├── docs/
 │   ├── ARCHITECTURE.md            # Current architecture and roadmap summary
-│   ├── PLANLINE_ARCHITECTURE.md   # Detailed design/research notes and backlog
-│   └── archive/                   # Earlier sample UI prototype for reference
-├── .github/workflows/             # Planline test workflow
-├── main.py                        # Separate legacy CLI pipeline
-└── requirements*.txt              # App, development and optional OCR dependencies
+│   ├── PLANLINE_ARCHITECTURE.md   # Detailed design and research notes
+│   └── archive/                   # Retired prototype reference material
+├── packaging/windows/             # Windows installer, app setup and recovery
+├── planline/                     # Supported local API, OCR, constraints and data logic
+├── schemas/                      # Detection-review and project JSON contracts
+├── scripts/                      # Preview, setup and repository tooling
+├── tests/                        # Unit/API, integration and Playwright browser tests
+├── web/                          # Active multi-page UI and usage guide
+├── requirements*.txt             # Runtime, development, E2E and OCR dependencies
+├── run_planline_desktop.*         # Desktop launch scripts
+└── main.py, detection.py, ocr.py  # Retained legacy CLI pipeline (not the active app)
 ```
 
 ## Development principles

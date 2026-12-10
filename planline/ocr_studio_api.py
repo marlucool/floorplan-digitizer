@@ -5,18 +5,20 @@ import csv
 import importlib.util
 import io
 import json
+import logging
 import os
 import shutil
 import stat
 import sys
 import re
 import threading
+import unicodedata
 import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from starlette.background import BackgroundTask
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -25,6 +27,7 @@ from .dataset import (
     MANIFEST_NAME,
     SPLITS_NAME,
     _connected_group_ids,
+    _dataset_mutation_lock,
     _read_manifest,
     add_crop_sample,
     create_grouped_splits,
@@ -33,18 +36,21 @@ from .dataset import (
     import_crop_csv,
     validate_dataset,
     update_crop_sample,
+    _write_entries,
 )
 from .ocr_training import (
+    _has_exported_inference_weights,
     cancel_job,
     exported_recognition_model_name,
     get_job,
-    list_jobs,
+    list_jobs_page,
     start_benchmark_job,
     start_training_job,
 )
 from .ocr_training_assets import ensure_training_assets, training_assets_status
 from .ocr_quality import audit_dataset
 
+logger = logging.getLogger(__name__)
 _OCR_INFERENCE_LOCK = threading.Lock()
 BASE_RECOGNITION_MODELS = {
     "base:PP-OCRv5_mobile_rec": "PP-OCRv5_mobile_rec",
@@ -62,6 +68,8 @@ def _get_ocr_dataset_root() -> Path:
 OCR_DATASET_ROOT = _get_ocr_dataset_root()
 MAX_CROP_BYTES = 25 * 1024 * 1024
 DATASET_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/ocr", tags=["OCR Studio"])
 
@@ -88,8 +96,8 @@ class TrainingAssetsRequest(BaseModel):
 
 
 class StartTrainingRequest(BaseModel):
-    paddleocr_dir: str | None = Field(default=None, min_length=1, max_length=2048)
-    pretrained_model: str | None = Field(default=None, min_length=1, max_length=2048)
+    # Source and checkpoint paths are deliberately not request fields. The
+    # route resolves the pinned, hash-verified assets from the managed cache.
     model_variant: str = "mobile"
     epochs: int = Field(default=30, ge=1, le=500)
     batch_size: int = Field(default=8, ge=1, le=32)
@@ -97,9 +105,9 @@ class StartTrainingRequest(BaseModel):
 
 
 class StartBenchmarkRequest(BaseModel):
-    model: str = Field(default="PP-OCRv5_mobile_rec", max_length=128)
+    model: Literal["PP-OCRv5_mobile_rec", "PP-OCRv5_server_rec"] = "PP-OCRv5_mobile_rec"
     model_dir: str | None = Field(default=None, max_length=2048)
-    device: str = "cpu"
+    device: Literal["cpu", "gpu:0"] = "cpu"
 
 
 def _dataset_dir(dataset_id: str, *, must_exist: bool = True) -> Path:
@@ -115,6 +123,13 @@ def _dataset_dir(dataset_id: str, *, must_exist: bool = True) -> Path:
 
 
 def _dataset_summary(dataset_dir: Path) -> dict[str, Any]:
+    """Return manifest and split statistics from one consistent snapshot."""
+    with _dataset_mutation_lock(dataset_dir):
+        return _dataset_summary_unlocked(dataset_dir)
+
+
+def _dataset_summary_unlocked(dataset_dir: Path) -> dict[str, Any]:
+    """Build a dataset summary while the caller holds its mutation lock."""
     entries = _read_manifest(dataset_dir)
     summary: dict[str, Any] = {
         "samples": len(entries),
@@ -122,21 +137,18 @@ def _dataset_summary(dataset_dir: Path) -> dict[str, Any]:
         "writers": len({item.get("writer_id") for item in entries if item.get("writer_id")}),
         "by_text_style": {},
         "splits_present": (dataset_dir / SPLITS_NAME).is_file(),
-        "independent_groups": len(_connected_group_ids(entries, dataset_dir=dataset_dir)) if entries else 0,
+        # Only use fingerprints already recorded in the manifest here. Legacy
+        # rows without hashes are fully compared when the user builds splits
+        # or runs an explicit quality audit, not on every screen refresh.
+        "independent_groups": len(_connected_group_ids(entries)) if entries else 0,
+        "independent_groups_basis": "stored source/writer/image fingerprints",
         "verified_samples": sum(item.get("verified") is True for item in entries),
+        "valid": None if entries else True,
+        "validation_status": "not_checked" if entries else "empty",
     }
     for item in entries:
         style = item.get("text_style", "unknown")
         summary["by_text_style"][style] = summary["by_text_style"].get(style, 0) + 1
-    if entries:
-        try:
-            validate_dataset(dataset_dir)
-            summary["valid"] = True
-        except (OSError, ValueError) as exc:
-            summary["valid"] = False
-            summary["validation_error"] = str(exc)
-    else:
-        summary["valid"] = True
     if summary["splits_present"]:
         try:
             split_data = json.loads((dataset_dir / SPLITS_NAME).read_text(encoding="utf-8"))
@@ -144,20 +156,73 @@ def _dataset_summary(dataset_dir: Path) -> dict[str, Any]:
                 raise ValueError(f"{SPLITS_NAME} must contain a JSON object.")
             summary["split_counts"] = split_data.get("sample_counts", {})
             summary["split_group_counts"] = split_data.get("group_counts", {})
-        except (OSError, json.JSONDecodeError, ValueError) as exc:
+            summary["achieved_ratios"] = split_data.get("achieved_ratios", {})
+            summary["split_warnings"] = split_data.get("warnings", [])
+        except (OSError, json.JSONDecodeError, ValueError):
+            # Keep local paths and parser internals in the server log, not in
+            # dataset API responses consumed by the browser UI.
+            logger.exception("Invalid split metadata in OCR dataset %s", dataset_dir.name)
             summary["split_counts"] = {}
             summary["split_group_counts"] = {}
-            summary["split_error"] = str(exc)
+            summary["split_error"] = "Saved split metadata is invalid."
             summary["valid"] = False
-            summary.setdefault("validation_error", str(exc))
+            summary["validation_status"] = "invalid_split_metadata"
+            summary["validation_error"] = "Saved split metadata could not be read. Regenerate the dataset splits."
     else:
         summary["split_counts"] = {}
         summary["split_group_counts"] = {}
+        summary["achieved_ratios"] = {}
+        summary["split_warnings"] = []
     return summary
 
 
-def _dataset_payload(dataset_id: str, dataset_dir: Path) -> dict[str, Any]:
-    entries = _read_manifest(dataset_dir)
+def _invalid_dataset_summary(error: ValueError) -> dict[str, Any]:
+    """Keep corrupt datasets visible in the UI with an actionable validation state."""
+    return {
+        "samples": 0,
+        "sources": 0,
+        "writers": 0,
+        "by_text_style": {},
+        "splits_present": False,
+        "independent_groups": 0,
+        "verified_samples": 0,
+        "valid": False,
+        "validation_error": str(error),
+        "split_counts": {},
+        "split_group_counts": {},
+    }
+
+
+def _dataset_payload(
+    dataset_id: str,
+    dataset_dir: Path,
+    *,
+    sample_limit: int = 100,
+    sample_offset: int = 0,
+) -> dict[str, Any]:
+    """Return dataset samples, split assignments and summary from one snapshot."""
+    with _dataset_mutation_lock(dataset_dir):
+        return _dataset_payload_unlocked(
+            dataset_id,
+            dataset_dir,
+            sample_limit=sample_limit,
+            sample_offset=sample_offset,
+        )
+
+
+def _dataset_payload_unlocked(
+    dataset_id: str,
+    dataset_dir: Path,
+    *,
+    sample_limit: int = 100,
+    sample_offset: int = 0,
+) -> dict[str, Any]:
+    try:
+        entries = _read_manifest(dataset_dir)
+        manifest_error = None
+    except ValueError as exc:
+        entries = []
+        manifest_error = exc
     split_data: dict[str, Any] = {}
     split_path = dataset_dir / SPLITS_NAME
     if split_path.is_file():
@@ -170,12 +235,13 @@ def _dataset_payload(dataset_id: str, dataset_dir: Path) -> dict[str, Any]:
     assignments = split_data.get("assignments", {})
     if not isinstance(assignments, dict):
         assignments = {}
-    samples = []
-    for item in entries:
+
+    sample_rows = []
+    for item in entries[sample_offset:sample_offset + sample_limit]:
         crop_id = item.get("crop_id")
         if not isinstance(crop_id, str):
             continue
-        samples.append({
+        sample_rows.append({
             "crop_id": crop_id,
             "text": item.get("text", ""),
             "text_style": item.get("text_style", "unknown"),
@@ -188,30 +254,58 @@ def _dataset_payload(dataset_id: str, dataset_dir: Path) -> dict[str, Any]:
         })
     available_models = []
     runs_dir = dataset_dir / "training_runs"
-    if runs_dir.is_dir():
-        for run_dir in sorted(runs_dir.iterdir(), key=lambda path: path.stat().st_mtime, reverse=True):
+    try:
+        run_dirs = list(runs_dir.iterdir())
+    except OSError:
+        run_dirs = []
+
+    def run_mtime(path: Path) -> float:
+        try:
+            return path.stat().st_mtime
+        except OSError:
+            return 0.0
+
+    for run_dir in sorted(run_dirs, key=run_mtime, reverse=True):
+        try:
+            # The inference directory and its regular parameter files are the
+            # authoritative existence checks; a separate run_dir.stat() would
+            # reintroduce the cleanup race this listing is designed to tolerate.
             model_dir = run_dir / "inference"
-            if model_dir.is_dir() and any(model_dir.glob("*.pdiparams")):
-                available_models.append({
-                    "model_dir": str(model_dir.resolve()),
-                    "label": run_dir.name,
-                })
+            if not _has_exported_inference_weights(model_dir):
+                continue
+            model_path = str(model_dir.resolve())
+        except (OSError, RuntimeError):
+            continue
+        available_models.append({
+            "model_dir": model_path,
+            "label": run_dir.name,
+        })
     return {
         "dataset_id": dataset_id,
         "dataset_dir": str(dataset_dir),
-        "summary": _dataset_summary(dataset_dir),
-        "samples": samples,
+        "summary": (
+            _invalid_dataset_summary(manifest_error)
+            if manifest_error is not None
+            else _dataset_summary(dataset_dir)
+        ),
+        "samples": sample_rows,
+        "sample_pagination": {
+            "limit": sample_limit,
+            "offset": sample_offset,
+            "total": len(entries),
+            "has_more": sample_offset + len(sample_rows) < len(entries),
+        },
         "available_models": available_models,
     }
 
 
 def paddle_python_supported(version_info: tuple[int, ...] | Any = sys.version_info) -> bool:
-    """PaddlePaddle's published wheels currently target CPython 3.9 through 3.13."""
+    """Planline's supported runtime matrix is CPython 3.11 through 3.13."""
     try:
         major, minor = int(version_info[0]), int(version_info[1])
     except (TypeError, ValueError, IndexError):
         return False
-    return (major, minor) >= (3, 9) and (major, minor) <= (3, 13)
+    return (major, minor) >= (3, 11) and (major, minor) <= (3, 13)
 
 
 def _paddle_gpu_available() -> bool:
@@ -239,7 +333,7 @@ def _require_supported_paddle_python() -> None:
             status_code=422,
             detail=(
                 f"Planline is running Python {version}; PaddlePaddle wheels are "
-                "supported here only on CPython 3.9–3.13. Install a compatible "
+                "supported here only on CPython 3.11–3.13. Install a compatible "
                 "Planline runtime before starting OCR inference or training."
             ),
         )
@@ -262,9 +356,9 @@ def ocr_studio_status() -> dict[str, Any]:
     paddle_cuda_available = _paddle_gpu_available() if paddle_installed and python_compatible else False
     if not python_compatible:
         training_note = (
-            f"Planline is running Python {version}. PaddlePaddle's current published wheels "
-            "support Python 3.9–3.13, so this runtime cannot host the OCR engine. "
-            "Dataset annotation and crop storage still work; a separate compatible runtime is required."
+            f"Planline is running Python {version}, outside its supported CPython 3.11–3.13 runtime range. "
+            "Dataset annotation and crop storage still work, but OCR inference and training require "
+            "a supported Planline runtime."
         )
     elif not paddle_installed:
         training_note = (
@@ -311,11 +405,12 @@ def get_training_assets(model_variant: str = "mobile") -> dict[str, Any]:
 def prepare_training_assets(request: TrainingAssetsRequest) -> dict[str, Any]:
     try:
         return ensure_training_assets(request.model_variant)
-    except Exception as exc:
+    except Exception:
+        logger.exception("Could not prepare official PaddleOCR training assets")
         raise HTTPException(
             status_code=502,
-            detail=f"Could not prepare official PaddleOCR training assets: {exc}",
-        ) from exc
+            detail="Could not prepare official PaddleOCR training assets. Check the local server log.",
+        ) from None
 
 
 @router.get("/models")
@@ -456,12 +551,26 @@ def recognize_review_crops(
 def list_ocr_datasets() -> dict[str, Any]:
     OCR_DATASET_ROOT.mkdir(parents=True, exist_ok=True)
     datasets = []
-    for child in sorted(OCR_DATASET_ROOT.iterdir(), key=lambda path: path.name.lower()):
-        if child.is_dir() and DATASET_ID_RE.fullmatch(child.name):
-            datasets.append({
-                "dataset_id": child.name,
-                "summary": _dataset_summary(child),
-            })
+    try:
+        children = sorted(OCR_DATASET_ROOT.iterdir(), key=lambda path: path.name.lower())
+    except OSError:
+        children = []
+
+    for child in children:
+        try:
+            if not child.is_dir() or not DATASET_ID_RE.fullmatch(child.name):
+                continue
+            summary = _dataset_summary(child)
+        except (OSError, RuntimeError):
+            continue
+        except ValueError as exc:
+            # Keep damaged datasets visible so users know data needs repair;
+            # silently omitting them makes saved work appear to have vanished.
+            summary = _invalid_dataset_summary(exc)
+        datasets.append({
+            "dataset_id": child.name,
+            "summary": summary,
+        })
     return {"datasets": datasets, "dataset_root": str(OCR_DATASET_ROOT)}
 
 
@@ -472,46 +581,128 @@ def create_ocr_dataset(request: CreateDatasetRequest) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail="Use a dataset name containing letters, numbers, dashes or underscores.")
     OCR_DATASET_ROOT.mkdir(parents=True, exist_ok=True)
     target = _dataset_dir(slug, must_exist=False)
+    staging: Path | None = None
     try:
-        target.mkdir(parents=False, exist_ok=False)
+        # Build the manifest in a hidden staging directory. Dataset routes only
+        # resolve the final slug, so uploads cannot be accepted until the
+        # initial manifest is ready and the directory is atomically published.
+        staging = Path(tempfile.mkdtemp(prefix=f".{slug}.creating-", dir=OCR_DATASET_ROOT))
+        (staging / MANIFEST_NAME).write_text("", encoding="utf-8")
+        if target.exists() or target.is_symlink():
+            raise FileExistsError(target)
+        staging.rename(target)
     except FileExistsError as exc:
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
         raise HTTPException(status_code=409, detail="A dataset with that name already exists.") from exc
-    (target / MANIFEST_NAME).write_text("", encoding="utf-8")
+    except OSError as exc:
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
+        raise HTTPException(
+            status_code=500,
+            detail="Could not initialise the OCR dataset. Check the local server log.",
+        ) from exc
     return _dataset_payload(slug, target)
 
 
 @router.get("/datasets/{dataset_id}")
-def get_ocr_dataset(dataset_id: str) -> dict[str, Any]:
+def get_ocr_dataset(
+    dataset_id: str,
+    limit: int = Query(default=100, ge=1, le=250),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
     dataset_dir = _dataset_dir(dataset_id)
-    return _dataset_payload(dataset_id, dataset_dir)
+    return _dataset_payload(dataset_id, dataset_dir, sample_limit=limit, sample_offset=offset)
+
+
+@router.get("/datasets/{dataset_id}/samples")
+def list_ocr_dataset_samples(
+    dataset_id: str,
+    limit: int = Query(default=100, ge=1, le=250),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    dataset_dir = _dataset_dir(dataset_id)
+    with _dataset_mutation_lock(dataset_dir):
+        return _list_ocr_dataset_samples_locked(
+            dataset_id,
+            dataset_dir,
+            limit=limit,
+            offset=offset,
+        )
+
+
+def _list_ocr_dataset_samples_locked(
+    dataset_id: str,
+    dataset_dir: Path,
+    *,
+    limit: int,
+    offset: int,
+) -> dict[str, Any]:
+    """Read labels and split assignments while their shared lock is held."""
+    entries = _read_manifest(dataset_dir)
+    split_data: dict[str, Any] = {}
+    split_path = dataset_dir / SPLITS_NAME
+    if split_path.is_file():
+        try:
+            split_data = json.loads(split_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            split_data = {}
+    if not isinstance(split_data, dict):
+        split_data = {}
+    assignments = split_data.get("assignments", {})
+    if not isinstance(assignments, dict):
+        assignments = {}
+    samples = [
+        {
+            "crop_id": item["crop_id"],
+            "text": item.get("text", ""),
+            "text_style": item.get("text_style", "unknown"),
+            "source_id": item.get("source_id", ""),
+            "writer_id": item.get("writer_id") or "",
+            "verified": item.get("verified") is True,
+            "split": assignments.get(item["crop_id"]),
+            "image_url": f"/api/ocr/datasets/{dataset_id}/samples/{item['crop_id']}/image",
+            "origin": item.get("origin", ""),
+        }
+        for item in entries[offset:offset + limit]
+        if isinstance(item.get("crop_id"), str)
+    ]
+    return {
+        "samples": samples,
+        "pagination": {
+            "limit": limit,
+            "offset": offset,
+            "total": len(entries),
+            "has_more": offset + len(samples) < len(entries),
+        },
+    }
 
 @router.get("/datasets/{dataset_id}/export")
 def export_ocr_dataset(dataset_id: str) -> FileResponse:
-    """Download verified labels, crop images and split metadata without model checkpoints."""
+    """Download one consistent snapshot of labels, crops and split metadata."""
     dataset_dir = _dataset_dir(dataset_id)
-    try:
-        validate_dataset(dataset_dir)
-        entries = _read_manifest(dataset_dir)
-    except (OSError, ValueError) as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
     descriptor, archive_name = tempfile.mkstemp(prefix=f"planline-{dataset_id}-", suffix=".zip")
     os.close(descriptor)
     archive_path = Path(archive_name)
     try:
-        with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            archive.write(dataset_dir / MANIFEST_NAME, arcname=MANIFEST_NAME)
-            split_path = dataset_dir / SPLITS_NAME
-            if split_path.is_file():
-                archive.write(split_path, arcname=SPLITS_NAME)
-            for entry in entries:
-                relative = entry.get("image_path")
-                if not isinstance(relative, str):
-                    raise ValueError("Dataset contains an invalid crop image path.")
-                image_path = (dataset_dir / relative).resolve()
-                if not image_path.is_relative_to(dataset_dir.resolve()) or not image_path.is_file():
-                    raise ValueError("Dataset contains a missing or unsafe crop image path.")
-                archive.write(image_path, arcname=relative)
+        # Hold the same per-dataset lock used by every manifest/split mutation
+        # until the ZIP is complete, so its labels and image bytes are one snapshot.
+        with _dataset_mutation_lock(dataset_dir):
+            validate_dataset(dataset_dir)
+            entries = _read_manifest(dataset_dir)
+            with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.write(dataset_dir / MANIFEST_NAME, arcname=MANIFEST_NAME)
+                split_path = dataset_dir / SPLITS_NAME
+                if split_path.is_file():
+                    archive.write(split_path, arcname=SPLITS_NAME)
+                for entry in entries:
+                    relative = entry.get("image_path")
+                    if not isinstance(relative, str):
+                        raise ValueError("Dataset contains an invalid crop image path.")
+                    image_path = (dataset_dir / relative).resolve()
+                    if not image_path.is_relative_to(dataset_dir.resolve()) or not image_path.is_file():
+                        raise ValueError("Dataset contains a missing or unsafe crop image path.")
+                    archive.write(image_path, arcname=relative)
     except (OSError, ValueError, zipfile.BadZipFile) as exc:
         archive_path.unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -529,7 +720,7 @@ async def import_ocr_dataset_archive(
     file: UploadFile = File(...),
     text_style: str = Form("handwritten"),
 ) -> dict[str, Any]:
-    """Import verified pre-cropped samples from a ZIP containing one annotation CSV."""
+    """Import a native Planline dataset archive or a ZIP with one annotation CSV."""
     dataset_dir = _dataset_dir(dataset_id)
     if file.size is not None and file.size > 100 * 1024 * 1024:
         await file.close()
@@ -553,14 +744,43 @@ async def import_ocr_dataset_archive(
                     raise ValueError("The archive must contain at least one file.")
                 if sum(item.file_size for item in members) > 250 * 1024 * 1024:
                     raise ValueError("The expanded dataset archive exceeds 250 MB.")
-                if any(item.file_size > 10 * 1024 * 1024 for item in members if item.filename.lower().endswith(".csv")):
-                    raise ValueError("The annotation CSV must be 10 MB or smaller.")
+                for member in members:
+                    normalized_name = PurePosixPath(member.filename).as_posix()
+                    if normalized_name.lower().endswith(".csv") and member.file_size > 10 * 1024 * 1024:
+                        raise ValueError("The annotation CSV must be 10 MB or smaller.")
+                    if normalized_name == MANIFEST_NAME and member.file_size > 50 * 1024 * 1024:
+                        raise ValueError("The native dataset manifest must be 50 MB or smaller.")
+                    if normalized_name == SPLITS_NAME and member.file_size > 10 * 1024 * 1024:
+                        raise ValueError("The native dataset split file must be 10 MB or smaller.")
+                    if (
+                        normalized_name not in {MANIFEST_NAME, SPLITS_NAME}
+                        and not normalized_name.lower().endswith(".csv")
+                        and member.file_size > 25 * 1024 * 1024
+                    ):
+                        raise ValueError("Each crop image must be 25 MB or smaller.")
                 csv_members = [item for item in members if item.filename.lower().endswith(".csv")]
-                if len(csv_members) != 1:
-                    raise ValueError("Include exactly one annotation CSV in the dataset archive.")
+                manifest_members = [
+                    item for item in members
+                    if PurePosixPath(item.filename).as_posix() == MANIFEST_NAME
+                ]
+                if len(manifest_members) > 1:
+                    raise ValueError("The archive contains more than one Planline manifest.")
+                if manifest_members and csv_members:
+                    raise ValueError("Choose either a native Planline archive or a CSV-based archive, not both.")
+                if not manifest_members and len(csv_members) != 1:
+                    raise ValueError(
+                        "Include a native manifest.jsonl or exactly one annotation CSV in the dataset archive."
+                    )
 
                 extracted: dict[str, Path] = {}
                 seen: set[str] = set()
+                windows_reserved_names = {
+                    "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+                    *(f"COM{number}" for number in range(1, 10)),
+                    *(f"LPT{number}" for number in range(1, 10)),
+                    *(f"COM{number}" for number in ("¹", "²", "³")),
+                    *(f"LPT{number}" for number in ("¹", "²", "³")),
+                }
                 for member in members:
                     name = member.filename
                     relative = PurePosixPath(name)
@@ -568,19 +788,29 @@ async def import_ocr_dataset_archive(
                         relative.is_absolute()
                         or "\\" in name
                         or any(part in {"", ".", ".."} for part in relative.parts)
-                        or (relative.parts and ":" in relative.parts[0])
+                        or any(
+                            ":" in part
+                            or part.endswith((".", " "))
+                            or any(ord(character) < 32 for character in part)
+                            or part.split(".", 1)[0].rstrip(" .").upper() in windows_reserved_names
+                            for part in relative.parts
+                        )
                     ):
-                        raise ValueError("The archive contains an unsafe file path.")
+                        raise ValueError("The archive contains an unsafe or non-portable file path.")
                     normalized = relative.as_posix()
-                    if normalized in seen:
-                        raise ValueError("The archive contains duplicate file paths.")
-                    seen.add(normalized)
+                    # The desktop app runs on Windows as well as Linux/macOS.
+                    # Case-folded NFC keys catch ZIP entries that would collide
+                    # on case-insensitive or normalization-insensitive filesystems.
+                    collision_key = unicodedata.normalize("NFC", normalized).casefold()
+                    if collision_key in seen:
+                        raise ValueError(
+                            "The archive contains duplicate or filesystem-colliding file paths."
+                        )
+                    seen.add(collision_key)
                     if stat.S_ISLNK(member.external_attr >> 16):
                         raise ValueError("Symbolic links are not allowed in dataset archives.")
                     if member.flag_bits & 0x1:
                         raise ValueError("Encrypted dataset archives are not supported.")
-                    if member.file_size > 25 * 1024 * 1024 and not normalized.lower().endswith(".csv"):
-                        raise ValueError("Each crop image must be 25 MB or smaller.")
                     target = (extract_root / Path(*relative.parts)).resolve()
                     if not target.is_relative_to(extract_root):
                         raise ValueError("The archive contains a file outside its extraction folder.")
@@ -589,20 +819,71 @@ async def import_ocr_dataset_archive(
                         shutil.copyfileobj(source, destination)
                     extracted[normalized] = target
 
-            csv_path = extracted[csv_members[0].filename]
-            with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
-                reader = csv.DictReader(handle)
-                if "image" not in (reader.fieldnames or []):
-                    raise ValueError("The annotation CSV must include an image column.")
-                for row_number, row in enumerate(reader, start=2):
-                    raw_image = (row.get("image") or "").strip()
-                    image_path = Path(raw_image)
-                    if not raw_image or image_path.is_absolute():
-                        raise ValueError(f"CSV image path must be relative on row {row_number}.")
-                    resolved_image = (csv_path.parent / image_path).resolve()
-                    if not resolved_image.is_relative_to(extract_root) or not resolved_image.is_file():
-                        raise ValueError(f"CSV image on row {row_number} is missing or outside the archive.")
-            result = import_crop_csv(csv_path, dataset_dir, text_style=text_style)
+            if manifest_members:
+                # Native archives produced by /export contain a complete,
+                # validated manifest + crop images (and optionally splits).
+                # Validate the archive before moving any of its content into
+                # the user's active dataset.
+                validate_dataset(extract_root)
+                entries = _read_manifest(extract_root)
+                import_entries: list[tuple[dict[str, Any], bytes]] = []
+                for entry in entries:
+                    image_rel = entry.get("image_path")
+                    if not isinstance(image_rel, str):
+                        raise ValueError("Native Planline manifest contains an invalid image_path.")
+                    pure = PurePosixPath(image_rel)
+                    if pure.is_absolute() or ".." in pure.parts or not pure.parts:
+                        raise ValueError("Native Planline manifest contains an unsafe image_path.")
+                    source_image = (extract_root / Path(*pure.parts)).resolve()
+                    if not source_image.is_relative_to(extract_root) or not source_image.is_file():
+                        raise ValueError("Native Planline archive is missing a referenced crop image.")
+                    import_entries.append((entry, source_image.read_bytes()))
+
+                # Import the manifest, images and optional split plan as one
+                # transaction. Sample edits/deletes cannot interleave between
+                # the manifest write and the split metadata restore.
+                with _dataset_mutation_lock(dataset_dir):
+                    target_was_empty = not _read_manifest(dataset_dir)
+                    result = _write_entries(dataset_dir, import_entries)
+                    archived_splits = extract_root / SPLITS_NAME
+                    if target_was_empty and archived_splits.is_file() and result["added"] == len(entries):
+                        temporary_splits_path: Path | None = None
+                        try:
+                            with tempfile.NamedTemporaryFile(
+                                mode="wb",
+                                prefix=".splits-",
+                                suffix=".tmp",
+                                dir=dataset_dir,
+                                delete=False,
+                            ) as temporary_splits:
+                                temporary_splits_path = Path(temporary_splits.name)
+                                temporary_splits.write(archived_splits.read_bytes())
+                            os.replace(temporary_splits_path, dataset_dir / SPLITS_NAME)
+                        finally:
+                            if temporary_splits_path is not None:
+                                temporary_splits_path.unlink(missing_ok=True)
+                        validate_dataset(dataset_dir)
+                    result.update({
+                        "skipped_unverified": 0,
+                        "skipped_style": 0,
+                        "skipped_blank": 0,
+                    })
+            else:
+                csv_member_name = PurePosixPath(csv_members[0].filename).as_posix()
+                csv_path = extracted[csv_member_name]
+                with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
+                    reader = csv.DictReader(handle)
+                    if "image" not in (reader.fieldnames or []):
+                        raise ValueError("The annotation CSV must include an image column.")
+                    for row_number, row in enumerate(reader, start=2):
+                        raw_image = (row.get("image") or "").strip()
+                        image_path = Path(raw_image)
+                        if not raw_image or image_path.is_absolute():
+                            raise ValueError(f"CSV image path must be relative on row {row_number}.")
+                        resolved_image = (csv_path.parent / image_path).resolve()
+                        if not resolved_image.is_relative_to(extract_root) or not resolved_image.is_file():
+                            raise ValueError(f"CSV image on row {row_number} is missing or outside the archive.")
+                result = import_crop_csv(csv_path, dataset_dir, text_style=text_style)
     except (OSError, ValueError, zipfile.BadZipFile, csv.Error) as exc:
         raise HTTPException(status_code=422, detail=f"Dataset archive could not be imported: {exc}") from exc
 
@@ -722,6 +1003,7 @@ def edit_ocr_crop(dataset_id: str, crop_id: str, request: UpdateSampleRequest) -
             crop_id,
             text=request.text,
             source_id=request.source_id,
+            verified=request.verified,
             writer_id=request.writer_id,
             text_style=request.text_style,
         )
@@ -766,18 +1048,24 @@ def start_ocr_training(dataset_id: str, request: StartTrainingRequest) -> dict[s
     _require_supported_paddle_python()
     if request.use_gpu and not _paddle_gpu_available():
         raise HTTPException(status_code=422, detail="PaddlePaddle GPU support is not available in this installation; uncheck Use NVIDIA GPU.")
-    if bool(request.paddleocr_dir) != bool(request.pretrained_model):
-        raise HTTPException(status_code=422, detail="Provide both training asset paths or leave both empty for automatic setup.")
     try:
-        if request.paddleocr_dir and request.pretrained_model:
-            paddleocr_dir = Path(request.paddleocr_dir)
-            pretrained_model = Path(request.pretrained_model)
-        else:
-            assets = ensure_training_assets(request.model_variant)
-            paddleocr_dir = Path(assets["paddleocr_dir"])
-            pretrained_model = Path(assets["pretrained_model"])
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Could not prepare official PaddleOCR training assets: {exc}") from exc
+        # Never execute a caller-supplied training script or deserialize a
+        # caller-supplied checkpoint. The source revision is pinned and its
+        # cached archive is re-verified before extraction; checkpoint hashes
+        # are checked against fixed pins, including on cache hits.
+        assets = ensure_training_assets(request.model_variant)
+        paddleocr_dir = Path(assets["paddleocr_dir"]).resolve()
+        pretrained_model = Path(assets["pretrained_model"]).resolve()
+        managed_source = Path(assets["paddleocr_dir"]).resolve()
+        managed_checkpoint = Path(assets["pretrained_model"]).resolve()
+        if paddleocr_dir != managed_source or pretrained_model != managed_checkpoint:
+            raise ValueError("Prepared training assets did not resolve to their managed cache paths.")
+    except Exception:
+        logger.exception("Could not prepare official PaddleOCR training assets")
+        raise HTTPException(
+            status_code=502,
+            detail="Could not prepare official PaddleOCR training assets. Check the local server log.",
+        ) from None
 
     dataset_dir = _dataset_dir(dataset_id)
     try:
@@ -813,8 +1101,20 @@ def start_ocr_benchmark(dataset_id: str, request: StartBenchmarkRequest) -> dict
 
 
 @router.get("/jobs")
-def list_ocr_jobs() -> dict[str, Any]:
-    return {"jobs": list_jobs()}
+def list_ocr_jobs(
+    limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    jobs, total = list_jobs_page(limit=limit, offset=offset)
+    return {
+        "jobs": jobs,
+        "pagination": {
+            "limit": limit,
+            "offset": offset,
+            "total": total,
+            "has_more": offset + len(jobs) < total,
+        },
+    }
 
 
 @router.get("/jobs/{job_id}")

@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -46,6 +47,25 @@ def _is_release_asset_url(value: Any) -> bool:
     )
 
 
+def _is_release_page_url(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    parsed = urllib.parse.urlparse(value)
+    return (
+        parsed.scheme == "https"
+        and parsed.netloc.lower() == "github.com"
+        and parsed.path.startswith(f"/{REPOSITORY}/releases/")
+        and not parsed.query
+        and not parsed.fragment
+    )
+
+
+def _safe_release_page_url(value: Any) -> str:
+    if _is_release_page_url(value):
+        return str(value)
+    return f"https://github.com/{REPOSITORY}/releases"
+
+
 def _read_url(url: str, *, limit: int = 2 * 1024 * 1024) -> bytes:
     request = urllib.request.Request(
         url,
@@ -57,8 +77,15 @@ def _read_url(url: str, *, limit: int = 2 * 1024 * 1024) -> bytes:
     try:
         with urllib.request.urlopen(request, timeout=25) as response:
             length = response.headers.get("Content-Length")
-            if length and int(length) > limit:
-                raise UpdateError("The GitHub response is larger than expected.")
+            if length:
+                try:
+                    declared_length = int(length)
+                except (TypeError, ValueError) as exc:
+                    raise UpdateError("GitHub returned an invalid Content-Length header.") from exc
+                if declared_length < 0:
+                    raise UpdateError("GitHub returned an invalid Content-Length header.")
+                if declared_length > limit:
+                    raise UpdateError("The GitHub response is larger than expected.")
             data = response.read(limit + 1)
     except urllib.error.HTTPError as exc:
         if exc.code == 404 and url == RELEASES_API:
@@ -91,13 +118,21 @@ def _release_version(tag_name: str) -> str:
     return version
 
 
+def _parse_release_metadata(payload: bytes) -> dict[str, Any]:
+    """Decode GitHub's release object and reject malformed or unexpected payloads."""
+    try:
+        release = json.loads(payload)
+    except (json.JSONDecodeError, UnicodeDecodeError, TypeError) as exc:
+        raise UpdateError("GitHub returned invalid release metadata.") from exc
+    if not isinstance(release, dict):
+        raise UpdateError("GitHub returned invalid release metadata.")
+    return release
+
+
 def fetch_latest_release() -> dict[str, Any]:
     """Fetch latest stable release metadata, omitting executable URLs from the UI."""
-    try:
-        release = json.loads(_read_url(RELEASES_API))
-    except json.JSONDecodeError as exc:
-        raise UpdateError("GitHub returned invalid release metadata.") from exc
-    if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
+    release = _parse_release_metadata(_read_url(RELEASES_API))
+    if release.get("draft") or release.get("prerelease"):
         raise UpdateError("GitHub did not return a stable Planline release.")
 
     latest_version = _release_version(str(release.get("tag_name", "")))
@@ -116,7 +151,7 @@ def fetch_latest_release() -> dict[str, Any]:
         "latest_version": latest_version,
         "update_available": available,
         "install_available": bool(available and asset_urls_ready),
-        "release_url": release.get("html_url"),
+        "release_url": _safe_release_page_url(release.get("html_url")),
         "release_notes": str(release.get("body") or "")[:20000],
         "published_at": release.get("published_at"),
         "installer_size": installer.get("size") if installer else None,
@@ -151,15 +186,20 @@ def check_for_updates() -> dict[str, Any]:
 
 
 def _checksum_for_installer(payload: bytes) -> str:
-    text = payload.decode("utf-8", errors="strict")
+    try:
+        text = payload.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise UpdateError("GitHub returned a checksum manifest that is not valid UTF-8.") from exc
     pattern = re.compile(
         rf"^([0-9a-fA-F]{{64}})\s+\*?{re.escape(INSTALLER_NAME)}\s*$",
         re.MULTILINE,
     )
-    match = pattern.search(text)
-    if not match:
-        raise UpdateError("The release checksum manifest does not contain Planline-Setup.exe.")
-    return match.group(1).lower()
+    matches = pattern.findall(text)
+    if len(matches) != 1:
+        raise UpdateError(
+            "The release checksum manifest must contain exactly one Planline-Setup.exe entry."
+        )
+    return matches[0].lower()
 
 
 def _download_asset(url: str, destination: Path) -> str:
@@ -171,8 +211,16 @@ def _download_asset(url: str, destination: Path) -> str:
     )
     digest = hashlib.sha256()
     total = 0
-    temp_path = destination.with_suffix(destination.suffix + ".part")
+    temp_path: Path | None = None
     try:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{destination.name}.",
+            suffix=".part",
+            dir=destination.parent,
+        )
+        temp_path = Path(temporary_name)
+        os.close(descriptor)
         with urllib.request.urlopen(request, timeout=90) as response, temp_path.open("wb") as output:
             length = response.headers.get("Content-Length")
             if length and int(length) > MAX_INSTALLER_BYTES:
@@ -191,10 +239,12 @@ def _download_asset(url: str, destination: Path) -> str:
         os.replace(temp_path, destination)
         return digest.hexdigest()
     except UpdateError:
-        temp_path.unlink(missing_ok=True)
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
         raise
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
-        temp_path.unlink(missing_ok=True)
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
         raise UpdateError(f"The installer download failed: {exc}") from exc
 
 
@@ -240,7 +290,7 @@ def stage_and_launch_update() -> dict[str, str]:
     release = fetch_latest_release()
     if not release["update_available"] or not release["install_available"]:
         raise UpdateError(release["message"])
-    release_data = json.loads(_read_url(RELEASES_API))
+    release_data = _parse_release_metadata(_read_url(RELEASES_API))
     assets = _asset_map(release_data)
     installer = assets.get(INSTALLER_NAME) or {}
     checksums = assets.get(CHECKSUMS_NAME) or {}

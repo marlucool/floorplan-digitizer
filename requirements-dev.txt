@@ -1,7 +1,8 @@
 # The test suite does not load YOLO or either trained model.
 numpy>=2.5.5; python_version >= "3.12"
 numpy>=2.4.6,<2.5; python_version < "3.12"
-opencv-python-headless>=5.1.0.95
+# Match the OpenCV release shipped in the desktop runtime; tests should exercise the same cv2 API.
+opencv-python-headless==4.13.0.92
 fastapi>=0.115,<1.0
 pydantic>=2.14.4,<3.0
 Pillow>=13.0.0,<14.0
