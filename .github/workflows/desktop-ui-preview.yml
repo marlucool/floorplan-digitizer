@@ -275,7 +275,7 @@ jobs:
             [Open the preview for PR #${pr.number}](${previewUrl})
 
             Automatically refreshed from commit \`${pr.head.sha.slice(0, 12)}\`.
-            The preview is static: uploads, OCR, model inference and backend operations are disabled.`
+            Local image/project editing and SVG export work in-browser; AI analysis, OCR, training and backend CAD operations require the installed app.`
               : `${marker}
             ## Planline preview
             This preview is no longer published because the \`preview\` label was removed or the pull request was closed.`;
