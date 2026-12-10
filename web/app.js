@@ -3463,23 +3463,44 @@ function restoreProjectReview(review) {
       showOcrSuggestion(row, entry.ocr_suggestion);
     }
     const association = entry.association || {};
-    if (lineSelect && association.dimension_line_id) {
+    if (association.confirmed && !association.dimension_line_id) {
+      throw new Error("Saved confirmed association for " + entry.detection_id + " has no dimension-line ID.");
+    }
+    if (association.dimension_line_id) {
+      if (!lineSelect || !spanSelect) {
+        throw new Error("Saved association controls are unavailable for " + entry.detection_id + ".");
+      }
       lineSelect.value = association.dimension_line_id;
+      if (lineSelect.value !== association.dimension_line_id) {
+        throw new Error("Saved dimension line " + association.dimension_line_id + " is not available for " + entry.detection_id + ".");
+      }
       lineSelect.dispatchEvent(new Event("change", { bubbles: true }));
       const candidate = (association.candidate_lines || []).find(
         (item) => item.dimension_line_id === association.dimension_line_id
       );
-      const targetWallIds = JSON.stringify(association.wall_ids || []);
-      const spanIndex = (candidate?.wall_spans || []).findIndex(
-        (span) => JSON.stringify(span.wall_ids || []) === targetWallIds
+      if (!candidate) {
+        throw new Error("Saved candidate details are missing for dimension line " + association.dimension_line_id + ".");
+      }
+      const targetWallIds = Array.isArray(association.wall_ids)
+        ? [...association.wall_ids].sort()
+        : [];
+      const spanIndex = (candidate.wall_spans || []).findIndex(
+        (span) => Array.isArray(span.wall_ids) &&
+          JSON.stringify([...span.wall_ids].sort()) === JSON.stringify(targetWallIds)
       );
-      if (spanSelect && spanIndex >= 0) {
-        spanSelect.value = String(spanIndex);
-        spanSelect.dispatchEvent(new Event("change", { bubbles: true }));
-        if (associationVerified) {
-          associationVerified.checked = Boolean(association.confirmed);
-          associationVerified.dispatchEvent(new Event("change", { bubbles: true }));
-        }
+      if (!targetWallIds.length || spanIndex < 0) {
+        throw new Error("Saved wall span for dimension line " + association.dimension_line_id + " is no longer available.");
+      }
+      spanSelect.value = String(spanIndex);
+      if (spanSelect.value !== String(spanIndex)) {
+        throw new Error("Saved wall span could not be selected for " + entry.detection_id + ".");
+      }
+      spanSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      if (associationVerified) {
+        associationVerified.checked = Boolean(association.confirmed);
+        associationVerified.dispatchEvent(new Event("change", { bubbles: true }));
+      } else if (association.confirmed) {
+        throw new Error("Saved association verification control is unavailable for " + entry.detection_id + ".");
       }
     }
   });

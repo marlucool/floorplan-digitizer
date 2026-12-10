@@ -921,6 +921,17 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert page.locator(".constraint-value").nth(1).input_value() == "2685"
             assert not page.locator(".constraint-verified").nth(1).is_checked()
 
+            # A stale saved line ID must fail visibly instead of silently
+            # dropping a previously confirmed dimension-to-wall association.
+            stale_association_project = json.loads(json.dumps(project_payload))
+            stale_association_project["review"]["manual_dimension_text_review"][0]["association"]["dimension_line_id"] = "det-missing"
+            page.locator("#projectInput").set_input_files({
+                "name": "stale-association.planline",
+                "mimeType": "application/vnd.planline.project+json",
+                "buffer": json.dumps(stale_association_project).encode("utf-8"),
+            })
+            page.wait_for_function("document.querySelector('#notice b')?.textContent === 'Could not open project'")
+
             # Older/edited v1 projects may omit the next-ID counters. Recover
             # each counter from the highest existing manual ID before editing.
             legacy_project = json.loads(json.dumps(project_payload))
