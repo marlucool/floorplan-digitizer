@@ -139,7 +139,8 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator(".projects-local-note")).to_be_hidden()
                     expect(page.locator(".projects-heading > div > p:last-child")).to_have_text("Your drawings, ready to pick up.")
                     expect(page.locator(".projects-actions a.primary-button")).to_have_attribute("href", "drawing.html")
-                    expect(page.locator("#dashboardOpenProject")).to_be_disabled()
+                    expect(page.locator("#dashboardOpenProject")).to_be_enabled()
+                    expect(page.locator("#recentProjectInput")).to_be_enabled()
                     expect(page.locator("#recentProjectsList .recent-projects-empty")).to_be_visible()
                     expect(page.locator("#recentProjectsList .recent-projects-empty")).to_contain_text("No drawings yet")
                     expect(page.locator("#recentProjectsList .recent-projects-empty .primary-button")).to_have_attribute("href", "drawing.html")
@@ -224,6 +225,19 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                         page.locator("#exportGeometry").click()
                     assert svg_download_info.value.suggested_filename.endswith(".svg")
                     _assert_preview_banner_is_the_only_backend_notice(page)
+
+                    # Projects must be able to hand a local .planline file into
+                    # the drawing workspace on the static Pages site as well.
+                    page.goto(url, wait_until="networkidle")
+                    expect(page.locator("#dashboardOpenProject")).to_be_enabled()
+                    expect(page.locator("#recentProjectInput")).to_be_enabled()
+                    page.locator("#recentProjectInput").set_input_files(project_download.path())
+                    page.wait_for_function(
+                        "document.querySelector('#notice b')?.textContent === 'Project opened'"
+                    )
+                    expect(page.locator("#geometryCount")).to_contain_text("1 manual wall")
+                    expect(page.locator("#calibrationState")).to_have_text("Applied")
+                    assert page.evaluate("new URLSearchParams(window.location.search).has('handoff')") is False
 
                     page.goto(url + "ocr.html", wait_until="networkidle")
                     _assert_canonical_stylesheet(page)
