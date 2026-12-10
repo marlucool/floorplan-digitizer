@@ -793,7 +793,7 @@ def test_workspace_layouts_reflow_without_overlapping_at_breakpoints() -> None:
                     openedAt: "2026-12-10T00:00:00.000Z"
                   }
                 ]));""")
-                widths = (320, 360, 390, 520, 640, 760, 761, 820, 900, 1024, 1180, 1280, 1440, 1920)
+                widths = (320, 360, 390, 520, 640, 760, 761, 768, 820, 900, 1024, 1180, 1280, 1440, 1920)
                 screenshot_widths = {320, 390, 768, 1024, 1440}
 
                 for width in widths:
