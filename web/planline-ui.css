@@ -7375,8 +7375,8 @@ body[data-page] .top-links .theme-toggle svg {
     min-width: 40px !important;
     height: 40px !important;
     min-height: 40px !important;
-    align-self: flex-end !important;
-    margin: 7px 2px 0 auto !important;
+    align-self: center !important;
+    margin: 7px auto 0 !important;
     padding: 0 !important;
   }
 }
