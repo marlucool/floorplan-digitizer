@@ -180,6 +180,12 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#drawWallTool")).to_be_enabled()
                     expect(page.locator("#drawRoomTool")).to_be_enabled()
                     expect(page.locator("#startCalibration")).to_be_enabled()
+                    expect(page.locator("#removeFile")).to_be_enabled()
+                    expect(page.locator("#fitView")).to_be_enabled()
+                    expect(page.locator("#geometrySnap")).to_be_enabled()
+                    expect(page.locator(".review-toolbar")).to_be_visible()
+                    expect(page.locator("#exportReview")).to_be_visible()
+                    expect(page.locator("#exportReview")).to_be_enabled()
                     expect(page.locator("#notice")).to_contain_text("This image has not been analysed")
 
                     drawing = page.locator("#previewImage")
