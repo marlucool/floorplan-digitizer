@@ -11,8 +11,10 @@ on:
     types:
       - published
   pull_request:
+    # Stacked UI PRs must compile the actual Windows desktop installer too.
     branches:
       - main
+      - "ui/**"
   workflow_dispatch:
 
 permissions:
