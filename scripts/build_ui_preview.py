@@ -221,7 +221,7 @@ def build_preview(output_dir: Path) -> Path:
         '<header class="topbar"><a class="brand" href="../index.html">Planline</a>'
         '<div class="top-meta"><span class="local-dot" aria-hidden="true"></span>'
         '<span>Residential floorplan studio</span></div>'
-        '<nav aria-label="Primary navigation"><a class="repo-link" href="index.html">Documentation</a></nav></header>'
+        '<nav class="top-links" id="primaryNavigation" aria-label="Primary navigation"><a class="repo-link" href="index.html">Documentation</a></nav></header>'
         '<p>Architecture is now part of Documentation. '
         '<a href="ARCHITECTURE.md.html">Open the architecture overview</a>.</p>'
         '<script>window.location.replace("ARCHITECTURE.md.html");</script>'
