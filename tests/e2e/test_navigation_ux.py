@@ -968,7 +968,7 @@ def test_theme_toggle_stays_inside_glass_navigation_at_all_viewports() -> None:
                         assert 36 <= metrics["toggle"]["width"] <= 42, (path, metrics)
                         assert 36 <= metrics["toggle"]["height"] <= 42, (path, metrics)
                         if mobile_menu_open:
-                            assert metrics["toggle"]["left"] >= metrics["nav"]["right"] - 52, (path, metrics)
+                            assert abs((metrics["toggle"]["left"] + metrics["toggle"]["width"] / 2) - ((metrics["nav"]["left"] + metrics["nav"]["right"]) / 2)) <= 1, (path, metrics)
                         assert metrics["navScrollWidth"] <= metrics["navClientWidth"] + 1, (path, metrics)
                 browser.close()
         finally:
@@ -1170,9 +1170,11 @@ def test_theme_toggle_icon_is_centered_in_desktop_rail_and_mobile_menu() -> None
                             navCenter: navRect.left + navRect.width / 2
                         };
                     }""")
-                    expected_size = 40 if width <= 760 else 38 if width <= 1180 else 36
+                    expected_size = 40 if width <= 760 else 38
                     assert geometry["button"]["width"] == expected_size, geometry
                     assert geometry["button"]["height"] == expected_size, geometry
+                    assert geometry["button"]["width"] == geometry["button"]["height"], geometry
+                    assert page.locator("#themeToggle").evaluate("button => getComputedStyle(button).borderRadius") == "50%"
                     if width <= 1180:
                         assert abs(geometry["button"]["center"] - geometry["navCenter"]) <= 1, geometry
                     assert abs(geometry["icon"]["center"] - geometry["button"]["center"]) <= 1, geometry
