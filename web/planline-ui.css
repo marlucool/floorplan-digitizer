@@ -7375,7 +7375,7 @@ body[data-page] .top-links .theme-toggle svg {
   body.documentation-page .topbar.menu-open .top-links .theme-toggle,
   body.architecture-page .topbar.menu-open .top-links .theme-toggle {
     /* Override the legacy full-width mobile toolbar rule. Keep the switch a
-       square icon button and centre it within the expanded menu. */
+       circular icon button and centre it within the expanded menu. */
     flex: 0 0 40px !important;
     width: 40px !important;
     min-width: 40px !important;

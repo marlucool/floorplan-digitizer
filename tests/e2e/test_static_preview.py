@@ -234,21 +234,22 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     assert svg_download_info.value.suggested_filename.endswith(".svg")
                     _assert_preview_banner_is_the_only_backend_notice(page)
 
-                    # Projects must be able to hand a local .planline file into
-                    # the drawing workspace on the static Pages site as well.
+                    # Projects route to Drawing without staging project bytes in
+                    # shared-origin Web Storage or IndexedDB.
                     page.goto(url, wait_until="networkidle")
                     expect(page.locator("#dashboardOpenProject")).to_be_enabled()
-                    expect(page.locator("#recentProjectInput")).to_be_enabled()
-                    page.locator("#recentProjectInput").set_input_files({
+                    expect(page.locator("#dashboardOpenProject")).to_have_text("Open in Drawing…")
+                    page.locator("#dashboardOpenProject").click()
+                    page.wait_for_url("**/drawing.html?openProject=1")
+                    expect(page.locator("#notice")).to_contain_text("Select Open project")
+                    page.locator("#projectInput").set_input_files({
                         "name": "not-a-project.txt",
                         "mimeType": "text/plain",
                         "buffer": b"not a Planline project",
                     })
-                    expect(page.locator("#recentProjectStatus")).to_contain_text(
-                        "Choose a Planline .planline project file"
-                    )
-                    expect(page.locator("#recentProjectInput")).to_have_value("")
-                    page.locator("#recentProjectInput").set_input_files(str(project_file))
+                    expect(page.locator("#notice b")).to_have_text("Could not open project")
+                    expect(page.locator("#notice")).to_contain_text("Unsupported Planline project file")
+                    page.locator("#projectInput").set_input_files(str(project_file))
                     page.wait_for_function(
                         "document.querySelector('#notice b')?.textContent === 'Project opened'"
                     )
@@ -256,16 +257,18 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#calibrationState")).to_have_text("Applied")
                     assert page.evaluate("new URLSearchParams(window.location.search).has('handoff')") is False
 
-                    # Metadata-only recent history must let users locate and
-                    # reselect the source file; it must not pretend to retain it.
+                    # Recent history is metadata-only. Reopening routes to Drawing;
+                    # the user selects the source file there rather than staging bytes.
                     page.goto(url, wait_until="networkidle")
                     expect(page.locator(".recent-project-row")).to_be_visible()
                     expect(page.locator(".recent-project-copy strong")).to_have_css("font-size", "14px")
                     expect(page.locator(".recent-project-copy span")).to_have_css("font-size", "12px")
+                    expect(page.locator(".recent-project-open")).to_have_text("Open in Drawing")
                     expect(page.locator(".recent-project-open")).to_have_css("font-size", "12px")
-                    with page.expect_file_chooser() as chooser_info:
-                        page.locator(".recent-project-open").click()
-                    chooser_info.value.set_files(str(project_file))
+                    page.locator(".recent-project-open").click()
+                    page.wait_for_url("**/drawing.html?openProject=1")
+                    expect(page.locator("#notice")).to_contain_text("Select Open project")
+                    page.locator("#projectInput").set_input_files(str(project_file))
                     page.wait_for_function(
                         "document.querySelector('#notice b')?.textContent === 'Project opened'"
                     )

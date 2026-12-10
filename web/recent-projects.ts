@@ -18,20 +18,20 @@ interface Window {
   PLANLINE_PREVIEW?: boolean;
 }
 
-interface PreviewProjectHandoff {
-  handoffId: string;
-  fileName: string;
-  mimeType: string;
-  lastModified: number;
-  createdAt: number;
-  base64: string;
-}
-
 (() => {
   const STORAGE_KEY = "planline-recent-projects-v1";
-  const PREVIEW_HANDOFF_KEY = "planline-preview-project-handoff-v1";
+  const LEGACY_PREVIEW_HANDOFF_KEY = "planline-preview-project-handoff-v1";
   const PREVIEW_MODE = window.PLANLINE_PREVIEW === true;
   const MAX_RECENTS = 8;
+
+  // Purge file bytes left by older preview builds in this browser tab.
+  if (PREVIEW_MODE) {
+    try {
+      sessionStorage.removeItem(LEGACY_PREVIEW_HANDOFF_KEY);
+    } catch {
+      // Unavailable session storage cannot contain a readable pending handoff.
+    }
+  }
 
   function projectStorage(): Storage {
     return PREVIEW_MODE ? sessionStorage : localStorage;
@@ -107,33 +107,12 @@ interface PreviewProjectHandoff {
   }
 
   async function queueFile(file: File): Promise<string> {
-    const handoffId = createHandoffId();
     if (PREVIEW_MODE) {
-      // GitHub Pages PR previews share one origin. Keep preview handoffs in
-      // this tab's session storage rather than origin-wide IndexedDB.
-      if (file.size > 3 * 1024 * 1024) {
-        throw new Error("This preview can hand off projects up to 3 MB. Open Drawing and select larger files there.");
-      }
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      let binary = "";
-      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-      }
-      const handoff: PreviewProjectHandoff = {
-        handoffId,
-        fileName: file.name,
-        mimeType: file.type,
-        lastModified: file.lastModified,
-        createdAt: Date.now(),
-        base64: btoa(binary)
-      };
-      try {
-        sessionStorage.setItem(PREVIEW_HANDOFF_KEY, JSON.stringify(handoff));
-      } catch {
-        throw new Error("This browser tab could not store the selected project. Open Drawing and select the file there.");
-      }
-      return handoffId;
+      throw new Error(
+        "The static preview does not transfer project files between pages. Open Drawing and select the project file there."
+      );
     }
+    const handoffId = createHandoffId();
     const db = await openDatabase();
     return new Promise((resolve, reject) => {
       const transaction = db.transaction("pending", "readwrite");
@@ -154,29 +133,7 @@ interface PreviewProjectHandoff {
   }
 
   async function takeQueuedFile(handoffId: string): Promise<File | null> {
-    if (!/^[a-z0-9-]{12,80}$/i.test(handoffId)) return null;
-    if (PREVIEW_MODE) {
-      let handoff: PreviewProjectHandoff | null = null;
-      try {
-        const stored = sessionStorage.getItem(PREVIEW_HANDOFF_KEY);
-        if (stored) handoff = JSON.parse(stored) as PreviewProjectHandoff;
-      } catch {
-        sessionStorage.removeItem(PREVIEW_HANDOFF_KEY);
-        return null;
-      }
-      if (!handoff || handoff.handoffId !== handoffId) return null;
-      sessionStorage.removeItem(PREVIEW_HANDOFF_KEY);
-      if (Date.now() - handoff.createdAt > 10 * 60 * 1000) return null;
-      const binary = atob(handoff.base64);
-      const bytes = new Uint8Array(binary.length);
-      for (let index = 0; index < binary.length; index++) {
-        bytes[index] = binary.charCodeAt(index);
-      }
-      return new File([bytes], handoff.fileName, {
-        type: handoff.mimeType,
-        lastModified: handoff.lastModified
-      });
-    }
+    if (!/^[a-z0-9-]{12,80}$/i.test(handoffId) || PREVIEW_MODE) return null;
     const db = await openDatabase();
     return new Promise((resolve, reject) => {
       const transaction = db.transaction("pending", "readwrite");

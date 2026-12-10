@@ -126,9 +126,16 @@ function renderRecentProjects() {
         const open = document.createElement("button");
         open.type = "button";
         open.className = "toolbar-button recent-project-open";
-        open.textContent = "Find file";
-        open.setAttribute("aria-label", `Find ${project.fileName} to reopen`);
+        const previewMode = window.PLANLINE_PREVIEW === true;
+        open.textContent = previewMode ? "Open in Drawing" : "Find file";
+        open.setAttribute("aria-label", previewMode
+            ? `Open ${project.fileName} in Drawing to reselect it`
+            : `Find ${project.fileName} to reopen`);
         open.addEventListener("click", () => {
+            if (previewMode) {
+                window.location.href = "drawing.html?openProject=1";
+                return;
+            }
             const input = $("#recentProjectInput");
             if (input) {
                 input.value = "";
@@ -143,7 +150,14 @@ function renderRecentProjects() {
 const recentInput = $("#recentProjectInput");
 const openProjectButton = $("#dashboardOpenProject");
 if (openProjectButton) {
+    if (window.PLANLINE_PREVIEW === true) {
+        openProjectButton.textContent = "Open in Drawing…";
+    }
     openProjectButton.addEventListener("click", () => {
+        if (window.PLANLINE_PREVIEW === true) {
+            window.location.href = "drawing.html?openProject=1";
+            return;
+        }
         if (!recentInput)
             return;
         recentInput.value = "";
@@ -155,6 +169,13 @@ recentInput?.addEventListener("change", async () => {
     if (!file)
         return;
     const status = $("#recentProjectStatus");
+    if (window.PLANLINE_PREVIEW === true) {
+        if (status) {
+            status.textContent = "The static preview does not transfer project files between pages. Open Drawing and select the project file there.";
+        }
+        recentInput.value = "";
+        return;
+    }
     if (!/\.(planline|json)$/i.test(file.name)) {
         if (status)
             status.textContent = "Choose a Planline .planline project file or its JSON export.";

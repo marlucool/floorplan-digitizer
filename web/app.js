@@ -5021,7 +5021,15 @@ state.ocrCapabilitiesPromise = loadOcrCapabilities();
 state.dwgCapabilitiesPromise = loadDwgCapability();
 
 
-/* Dashboard passes a one-time IndexedDB key in the URL; no Web Storage flag is required. */
+/* Installed-app dashboard handoff uses its isolated local-app IndexedDB origin. */
+const projectOpenRequested = new URLSearchParams(window.location.search).get("openProject") === "1";
+if (projectOpenRequested && PREVIEW_MODE) {
+  showNotice(
+    "Open a saved project",
+    "Select Open project… in the sidebar to choose your .planline project file. The static preview keeps file contents on this Drawing page."
+  );
+  $("#openProject").focus({ preventScroll: true });
+}
 const projectHandoffId = new URLSearchParams(window.location.search).get("handoff");
 if (projectHandoffId && window.PlanlineRecentProjects?.takeQueuedFile) {
   window.PlanlineRecentProjects.takeQueuedFile(projectHandoffId).then((file) => {

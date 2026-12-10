@@ -95,12 +95,13 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 status_height = page.locator(".projects-status-row").evaluate("(node) => node.getBoundingClientRect().height")
                 assert status_height <= 90, f"Application status should remain compact, got {status_height}px"
                 assert page.locator(".projects-heading").bounding_box()["y"] < page.locator(".dashboard-recents").bounding_box()["y"]
-                recent_open = page.get_by_role("button", name="Find kitchen.planline to reopen")
+                recent_open = page.get_by_role("button", name="Open kitchen.planline in Drawing to reselect it")
                 expect(recent_open).to_be_visible()
                 expect(recent_open).to_be_enabled()
-                with page.expect_file_chooser() as chooser_info:
-                    recent_open.click()
-                chooser_info.value.set_files([])
+                recent_open.click()
+                page.wait_for_url("**/drawing.html?openProject=1")
+                expect(page.locator("#notice")).to_contain_text("Select Open project")
+                page.goto(url, wait_until="networkidle")
                 clear_history = page.get_by_role("button", name="Clear list")
                 expect(clear_history).to_be_visible()
                 expect(clear_history).to_be_enabled()
@@ -112,31 +113,21 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 )
                 handoff = page.evaluate("""async () => {
                     const source = new File(["sample project payload"], "handoff.planline", {type: "application/json"});
-                    const handoffId = await window.PlanlineRecentProjects.queueFile(source);
+                    let error = null;
+                    try {
+                        await window.PlanlineRecentProjects.queueFile(source);
+                    } catch (caught) {
+                        error = caught.message;
+                    }
                     return {
-                        handoffId,
+                        error,
                         pending: sessionStorage.getItem("planline-preview-project-handoff-v1") !== null,
                         indexedDbNames: (await indexedDB.databases()).map(database => database.name)
                     };
                 }""")
-                assert handoff["handoffId"]
-                assert handoff["pending"] is True
+                assert "static preview does not transfer project files" in handoff["error"].lower()
+                assert handoff["pending"] is False
                 assert "planline-project-handoff" not in handoff["indexedDbNames"]
-                other_tab = page.context.new_page()
-                other_tab.goto(url, wait_until="networkidle")
-                assert other_tab.evaluate(
-                    "sessionStorage.getItem('planline-preview-project-handoff-v1')"
-                ) is None
-                other_tab.close()
-                restored = page.evaluate("""async handoffId => {
-                    const file = await window.PlanlineRecentProjects.takeQueuedFile(handoffId);
-                    return {name: file?.name, text: await file?.text()};
-                }""", handoff["handoffId"])
-                assert restored["name"] == "handoff.planline"
-                assert restored["text"] == "sample project payload"
-                assert page.evaluate(
-                    "sessionStorage.getItem('planline-preview-project-handoff-v1')"
-                ) is None
                 expect(page.get_by_role("navigation", name="Primary navigation").get_by_role("link", name="Projects")).to_have_attribute("aria-current", "page")
 
                 background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
