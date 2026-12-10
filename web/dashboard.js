@@ -158,11 +158,13 @@ recentInput?.addEventListener("change", async () => {
     if (!/\.(planline|json)$/i.test(file.name)) {
         if (status)
             status.textContent = "Choose a Planline .planline project file or its JSON export.";
+        recentInput.value = "";
         return;
     }
     if (file.size > 100 * 1024 * 1024) {
         if (status)
             status.textContent = "That project exceeds Planline’s 100 MB project-file limit.";
+        recentInput.value = "";
         return;
     }
     try {
@@ -176,6 +178,7 @@ recentInput?.addEventListener("change", async () => {
     catch (error) {
         if (status)
             status.textContent = errorMessage(error, "Could not prepare that project file.");
+        recentInput.value = "";
     }
 });
 $("#clearRecentProjects")?.addEventListener("click", () => {
