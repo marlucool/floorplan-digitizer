@@ -241,15 +241,22 @@ jobs:
 
   update-pr-preview-comment:
     if: >-
-      github.event_name == 'pull_request_target' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.deploy.result == 'success' &&
       (
-        github.base_ref == 'main' ||
-        startsWith(github.base_ref, 'ui/')
-      ) &&
-      (
-        contains(github.event.pull_request.labels.*.name, 'preview') ||
-        (github.event.action == 'unlabeled' && github.event.label.name == 'preview')
+        github.event_name == 'push' ||
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event_name == 'pull_request_target' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          (
+            github.base_ref == 'main' ||
+            startsWith(github.base_ref, 'ui/')
+          ) &&
+          (
+            contains(github.event.pull_request.labels.*.name, 'preview') ||
+            (github.event.action == 'unlabeled' && github.event.label.name == 'preview')
+          )
+        )
       )
     needs: deploy
     runs-on: ubuntu-latest
@@ -257,51 +264,63 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - name: Add or update the PR preview link
+      - name: Refresh preview links for active pull requests
         uses: actions/github-script@v7
         env:
           PAGES_URL: ${{ needs.deploy.outputs.page_url }}
         with:
           script: |
             const marker = '<!-- planline-pr-preview -->';
-            const pr = context.payload.pull_request;
-            const labels = (pr.labels || []).map(label => label.name);
-            const active = context.payload.action !== 'closed' && labels.includes('preview');
-            const baseUrl = (process.env.PAGES_URL || '').replace(/\/$/, '');
-            const previewUrl = `${baseUrl}/pr-preview/${pr.number}/`;
-            const body = active
-              ? `${marker}
+            const baseUrl = (process.env.PAGES_URL || '').replace(/\\/$/, '');
+            const eventIsPullRequest = context.eventName === 'pull_request_target';
+            const prs = eventIsPullRequest
+              ? [context.payload.pull_request]
+              : await github.paginate(github.rest.pulls.list, {
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  state: 'open',
+                  per_page: 100
+                });
+
+            for (const pr of prs) {
+              const labels = (pr.labels || []).map(label => label.name);
+              const sameRepository = pr.head?.repo?.full_name === context.repo.owner + '/' + context.repo.repo;
+              const active = pr.state !== 'closed' && sameRepository && labels.includes('preview');
+              const previewUrl = `${baseUrl}/pr-preview/${pr.number}/`;
+              const body = active
+                ? `${marker}
             ## Planline preview
             [Open the preview for PR #${pr.number}](${previewUrl})
 
             Automatically refreshed from commit \`${pr.head.sha.slice(0, 12)}\`.
             Local image/project editing and SVG export work in-browser; AI analysis, OCR, training and backend CAD operations require the installed app.`
-              : `${marker}
+                : `${marker}
             ## Planline preview
             This preview is no longer published because the \`preview\` label was removed or the pull request was closed.`;
 
-            const comments = await github.paginate(github.rest.issues.listComments, {
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: pr.number,
-              per_page: 100
-            });
-            const existing = comments.find(comment =>
-              comment.user?.type === 'Bot' && comment.body?.includes(marker)
-            );
-
-            if (existing) {
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                comment_id: existing.id,
-                body
-              });
-            } else if (active) {
-              await github.rest.issues.createComment({
+              const comments = await github.paginate(github.rest.issues.listComments, {
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 issue_number: pr.number,
-                body
+                per_page: 100
               });
+              const existing = comments.find(comment =>
+                comment.user?.type === 'Bot' && comment.body?.includes(marker)
+              );
+
+              if (existing) {
+                await github.rest.issues.updateComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  comment_id: existing.id,
+                  body
+                });
+              } else if (active) {
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: pr.number,
+                  body
+                });
+              }
             }
