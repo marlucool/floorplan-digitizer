@@ -209,7 +209,7 @@ def test_validate_dataset_rejects_nonportable_or_mistyped_manifest_fields(
     manifest_path = dataset / "manifest.jsonl"
     entry = json.loads(manifest_path.read_text(encoding="utf-8").splitlines()[0])
     entry[field] = invalid_value
-    manifest_path.write_text(json.dumps(entry) + "\\n", encoding="utf-8")
+    manifest_path.write_text(json.dumps(entry) + "\n", encoding="utf-8")
 
     with pytest.raises(ValueError, match=message):
         validate_dataset(dataset)
