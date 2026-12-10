@@ -2030,6 +2030,73 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
 
             assert page_errors==[]
             assert not requests.get("unexpected")
+
+            # Moving an endpoint after joining it must demote the candidate,
+            # update its undo baseline, and keep the project reopenable.
+            no_room_project = json.loads(json.dumps(project_payload))
+            no_room_project["rooms"] = []
+            no_room_project["room_next_id"] = 1
+            page.locator("#projectInput").set_input_files({
+                "name": "edited-joined-endpoint.planline",
+                "mimeType": "application/vnd.planline.project+json",
+                "buffer": json.dumps(no_room_project).encode("utf-8")
+            })
+            page.wait_for_function("document.querySelector('#notice b')?.textContent === 'Project opened'")
+            page.locator("#selectWallTool").click()
+            page.locator("#previewImage").click(position={"x":60,"y":150})
+            image_box = page.locator("#previewImage").bounding_box()
+            assert image_box is not None
+            page.mouse.move(image_box["x"] + 60.75, image_box["y"] + 50)
+            page.mouse.down()
+            page.mouse.move(image_box["x"] + 70, image_box["y"] + 60, steps=4)
+            page.mouse.up()
+            assert page.locator("#junctionCandidateList button").first.inner_text() == "Join endpoints"
+            with page.expect_download() as edited_join_download_info:
+                page.locator("#saveProject").click()
+            edited_join_project = json.loads(Path(edited_join_download_info.value.path()).read_text())
+            edited_wall = next(
+                item for item in edited_join_project["geometry"]
+                if item["id"] == "reconstructed-wall-0002"
+            )
+            assert edited_wall["start_px"] == {"x": 70, "y": 60}
+            edited_candidate = edited_join_project["reconstruction"]["junction_candidates"][0]
+            assert edited_candidate["review_status"] == "pending"
+            assert edited_candidate["endpoints"][0]["original_point_px"] == {"x": 70, "y": 60}
+
+            # Reopen the pristine joined project and delete one generated edge.
+            # Candidates that refer to the deleted edge are removed, while an
+            # untouched partner endpoint is restored to its pre-join location.
+            page.locator("#projectInput").set_input_files({
+                "name": "delete-generated-edge.planline",
+                "mimeType": "application/vnd.planline.project+json",
+                "buffer": json.dumps(no_room_project).encode("utf-8")
+            })
+            page.wait_for_function("document.querySelector('#notice b')?.textContent === 'Project opened'")
+            page.locator("#selectWallTool").click()
+            page.locator("#previewImage").click(position={"x":60,"y":150})
+            assert page.locator("#deleteWall").is_enabled()
+            page.locator("#deleteWall").click()
+            assert page.locator("#geometryCount").inner_text() == "7 detected draft · 1 opening marker"
+            assert page.locator("#junctionCandidateList article").count() == 2
+            assert page.locator("#junctionReviewSummary").inner_text() == "2 joined · 0 to review"
+            with page.expect_download() as pruned_download_info:
+                page.locator("#saveProject").click()
+            pruned_project = json.loads(Path(pruned_download_info.value.path()).read_text())
+            live_ids = {item["id"] for item in pruned_project["geometry"]}
+            reconstruction_ids = {item["id"] for item in pruned_project["reconstruction"]["segments"]}
+            assert "reconstructed-wall-0002" not in live_ids
+            assert reconstruction_ids == live_ids
+            assert len(pruned_project["reconstruction"]["junction_candidates"]) == 2
+            assert all(
+                reference["segment_id"] in live_ids
+                for candidate in pruned_project["reconstruction"]["junction_candidates"]
+                for reference in candidate["endpoints"]
+            )
+            restored_partner = next(
+                item for item in pruned_project["geometry"]
+                if item["id"] == "reconstructed-wall-0006"
+            )
+            assert restored_partner["start_px"] == {"x": 61.5, "y": 50}
             browser.close()
     finally:
         server.shutdown()

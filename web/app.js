@@ -741,6 +741,38 @@ function syncReconstructionSegmentCopies() {
     });
   }
 
+  // A user can drag a joined endpoint after approving it. Convert that join
+  // back into a pending candidate and make the edited positions the new undo
+  // baseline. This keeps the project valid and prevents Undo join overwriting
+  // the user's subsequent geometry edit.
+  for (const candidate of state.reconstruction.junction_candidates || []) {
+    if (candidate.review_status !== "joined" ||
+        !Array.isArray(candidate.endpoints) || candidate.endpoints.length !== 2 ||
+        !Number.isFinite(candidate.point_px?.x) ||
+        !Number.isFinite(candidate.point_px?.y)) continue;
+    const resolved = candidate.endpoints.map((reference) => {
+      const segment = live.get(reference.segment_id);
+      const point = segment?.[reference.endpoint];
+      return { reference, point };
+    });
+    if (resolved.some(({ reference, point }) =>
+      !point || !["start_px", "end_px"].includes(reference.endpoint) ||
+      !Number.isFinite(point.x) || !Number.isFinite(point.y)
+    )) continue;
+    const stillJoined = resolved.every(({ point }) =>
+      Math.hypot(
+        point.x - candidate.point_px.x,
+        point.y - candidate.point_px.y
+      ) <= 0.05
+    );
+    if (!stillJoined) {
+      candidate.review_status = "pending";
+      resolved.forEach(({ reference, point }) => {
+        reference.original_point_px = { ...point };
+      });
+    }
+  }
+
   state.reconstruction.segments = state.reconstruction.segments
     .filter((segment) => live.has(segment.id))
     .map((segment) => {
@@ -751,6 +783,18 @@ function syncReconstructionSegmentCopies() {
         end_px: { ...current.end_px }
       };
     });
+}
+
+function invalidateDimensionNetworkGeometryState() {
+  state.dimensionGraphResult = null;
+  state.dimensionGraphSolvedGeometrySignature = null;
+  state.dimensionGraphAdjustmentUndo = null;
+  const box = $("#dimensionNetworkResult");
+  if (box) {
+    box.replaceChildren();
+    box.classList.add("hidden");
+    box.removeAttribute("data-status");
+  }
 }
 
 function junctionCandidateHasConflict(candidate, candidateIndex) {
@@ -849,6 +893,7 @@ function applyJunctionCandidate(index) {
   });
   candidate.review_status = "joined";
   syncReconstructionSegmentCopies();
+  invalidateDimensionNetworkGeometryState();
   renderGeometryControls();
   if (state.previewUrl) drawDetections(state.previewUrl, state.detections, state.result.image);
   showNotice("Wall endpoints joined", "The two reviewed endpoints now share one coordinate. Inspect the connection and undo it if it does not match the drawing.");
@@ -857,18 +902,42 @@ function applyJunctionCandidate(index) {
 function undoJunctionCandidate(index) {
   const candidate = state.reconstruction?.junction_candidates?.[index];
   if (!candidate || candidate.review_status !== "joined") return;
-  for (const reference of candidate.endpoints || []) {
+  const references = candidate.endpoints || [];
+  if (references.length !== 2 ||
+      !Number.isFinite(candidate.point_px?.x) ||
+      !Number.isFinite(candidate.point_px?.y)) {
+    showNotice("Could not undo junction", "This saved candidate has no complete endpoint references. Leave the geometry unchanged and inspect it manually.");
+    return;
+  }
+  const resolved = references.map((reference) => {
     const segment = state.geometry.segments.find((item) =>
       item.id === reference.segment_id && item.created_by_reconstruction === true
     );
-    if (!segment || !["start_px", "end_px"].includes(reference.endpoint)) {
-      showNotice("Could not undo junction", "A referenced wall edge is missing. Reopen the source project or regenerate the draft.");
-      return;
-    }
-    segment[reference.endpoint] = { ...reference.original_point_px };
+    const point = segment && ["start_px", "end_px"].includes(reference.endpoint)
+      ? segment[reference.endpoint] : null;
+    return { reference, segment, point };
+  });
+  if (resolved.some(({ reference, segment, point }) =>
+    !segment || !point ||
+    !Number.isFinite(reference.original_point_px?.x) ||
+    !Number.isFinite(reference.original_point_px?.y) ||
+    Math.hypot(
+      point.x - candidate.point_px.x,
+      point.y - candidate.point_px.y
+    ) > 0.05
+  )) {
+    showNotice(
+      "Junction undo is no longer safe",
+      "At least one endpoint has changed since it was joined. No geometry was changed; review the current endpoints and adjust them manually."
+    );
+    return;
   }
+  resolved.forEach(({ reference, segment }) => {
+    segment[reference.endpoint] = { ...reference.original_point_px };
+  });
   candidate.review_status = "pending";
   syncReconstructionSegmentCopies();
+  invalidateDimensionNetworkGeometryState();
   renderGeometryControls();
   if (state.previewUrl) drawDetections(state.previewUrl, state.detections, state.result.image);
   showNotice("Wall endpoint join undone", "The original endpoint coordinates have been restored.");
@@ -1561,15 +1630,7 @@ function deleteSelectedManualWall() {
     // Drop review candidates that refer to the deleted edge and synchronise
     // the saved reconstruction copy with the geometry still on the canvas.
     syncReconstructionSegmentCopies();
-    state.dimensionGraphResult = null;
-    state.dimensionGraphSolvedGeometrySignature = null;
-    state.dimensionGraphAdjustmentUndo = null;
-    const networkResult = $("#dimensionNetworkResult");
-    if (networkResult) {
-      networkResult.replaceChildren();
-      networkResult.classList.add("hidden");
-      networkResult.removeAttribute("data-status");
-    }
+    invalidateDimensionNetworkGeometryState();
   }
 
   if (!state.geometry.segments.some((segment) => segment.created_by_reconstruction)) {
@@ -2138,6 +2199,9 @@ function endWallEndpointDrag(event) {
     if (segment && Math.hypot(segment.end_px.x - segment.start_px.x, segment.end_px.y - segment.start_px.y) < 3) {
       segment[drag.endpoint] = { ...drag.originalPoint };
       showNotice("Wall endpoint not moved", "A wall segment must remain at least three source pixels long.");
+    } else if (segment?.created_by_reconstruction) {
+      syncReconstructionSegmentCopies();
+      invalidateDimensionNetworkGeometryState();
     }
   }
   state.geometry.drag = null;
