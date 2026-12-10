@@ -3708,8 +3708,9 @@ async function openProjectFile(file) {
         for (const entry of project.review.manual_dimension_text_review) {
           const association = entry?.association || {};
           if (!association.dimension_line_id) {
-            if (association.confirmed) {
-              validationFailures.push("confirmed association is missing its dimension-line ID");
+            if (association.confirmed ||
+                (Array.isArray(association.wall_ids) && association.wall_ids.length)) {
+              validationFailures.push("saved association is missing its dimension-line ID");
             }
             continue;
           }
