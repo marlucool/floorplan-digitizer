@@ -1104,3 +1104,48 @@ def test_empty_canvas_prompts_have_accessible_theme_contrast() -> None:
         finally:
             server.shutdown()
             server.server_close()
+
+
+def test_theme_toggle_icon_is_centered_in_desktop_rail_and_mobile_menu() -> None:
+    with TemporaryDirectory(prefix="planline-theme-toggle-alignment-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, base_url = _start_server(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                for width in (1440, 1024, 768, 390, 320):
+                    page.set_viewport_size({"width": width, "height": 844})
+                    page.goto(f"{base_url}/dashboard.html?theme-align={width}", wait_until="networkidle")
+                    if width <= 760:
+                        page.locator(".nav-menu-toggle").click()
+                    geometry = page.locator("#themeToggle").evaluate("""button => {
+                        const nav = button.closest("nav");
+                        const navRect = nav.getBoundingClientRect();
+                        const buttonRect = button.getBoundingClientRect();
+                        const iconRect = button.querySelector("svg").getBoundingClientRect();
+                        return {
+                            viewport: document.documentElement.clientWidth,
+                            nav: {left: navRect.left, right: navRect.right, width: navRect.width},
+                            button: {
+                                left: buttonRect.left, right: buttonRect.right,
+                                width: buttonRect.width, height: buttonRect.height,
+                                center: buttonRect.left + buttonRect.width / 2
+                            },
+                            icon: {
+                                left: iconRect.left, right: iconRect.right,
+                                center: iconRect.left + iconRect.width / 2,
+                                top: iconRect.top, bottom: iconRect.bottom
+                            },
+                            navCenter: navRect.left + navRect.width / 2
+                        };
+                    }""")
+                    assert geometry["button"]["width"] == 42, geometry
+                    assert geometry["button"]["height"] == 42, geometry
+                    assert abs(geometry["button"]["center"] - geometry["navCenter"]) <= 1, geometry
+                    assert abs(geometry["icon"]["center"] - geometry["button"]["center"]) <= 1, geometry
+                    assert geometry["icon"]["top"] >= geometry["button"]["top"] if "top" in geometry["button"] else True
+                browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
