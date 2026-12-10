@@ -718,3 +718,151 @@ def test_generated_documentation_and_architecture_share_the_app_shell() -> None:
             server.terminate()
             server.wait(timeout=5)
 
+
+def _assert_responsive_geometry(page, groups: dict[str, list[str]], route: str, width: int) -> None:
+    """Check real rendered sibling bounds, not just CSS selectors or scroll width."""
+    metrics = page.evaluate("""groups => {
+      const viewport = document.documentElement.clientWidth;
+      const rectFor = (node, selector, index) => {
+        const style = getComputedStyle(node);
+        const rect = node.getBoundingClientRect();
+        if (style.display === "none" || style.visibility === "hidden" || rect.width < 1 || rect.height < 1) return null;
+        return {
+          selector, index,
+          left: rect.left, right: rect.right,
+          top: rect.top, bottom: rect.bottom,
+          width: rect.width, height: rect.height
+        };
+      };
+      const output = {};
+      for (const [name, selectors] of Object.entries(groups)) {
+        output[name] = selectors.flatMap(selector =>
+          [...document.querySelectorAll(selector)].map((node, index) => rectFor(node, selector, index))
+            .filter(Boolean)
+        );
+      }
+      const collisions = [];
+      for (const [name, boxes] of Object.entries(output)) {
+        for (let i = 0; i < boxes.length; i++) {
+          const a = boxes[i];
+          if (a.left < -1 || a.right > viewport + 1) {
+            collisions.push({group: name, kind: "outside viewport", element: a});
+          }
+          for (let j = i + 1; j < boxes.length; j++) {
+            const b = boxes[j];
+            const overlapX = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+            const overlapY = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+            if (overlapX > 1 && overlapY > 1) {
+              collisions.push({group: name, kind: "overlap", first: a, second: b});
+            }
+          }
+        }
+      }
+      return {
+        viewport,
+        documentWidth: document.documentElement.scrollWidth,
+        bodyWidth: document.body.scrollWidth,
+        groups: output,
+        collisions
+      };
+    }""", groups)
+    assert metrics["documentWidth"] <= metrics["viewport"] + 1, (
+        f"{route} horizontal overflow at {width}px: {metrics}"
+    )
+    assert metrics["bodyWidth"] <= metrics["viewport"] + 1, (
+        f"{route} body overflow at {width}px: {metrics}"
+    )
+    assert not metrics["collisions"], (
+        f"{route} layout collision at {width}px: {metrics['collisions']}"
+    )
+
+
+def test_workspace_layouts_reflow_without_overlapping_at_breakpoints() -> None:
+    """Exercise the real Pages build at narrow, breakpoint-edge, tablet and desktop widths."""
+    with TemporaryDirectory(prefix="planline-responsive-geometry-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page(viewport={"width": 1440, "height": 900}, device_scale_factor=1)
+                page.add_init_script("""localStorage.setItem("planline-recent-projects-v1", JSON.stringify([
+                  {
+                    fileName: "kitchen-extension-review-2026.planline",
+                    sourceName: "Downstairs kitchen, laundry and living-area renovation — revised floor plan.pdf",
+                    openedAt: "2026-12-10T00:00:00.000Z"
+                  }
+                ]));""")
+                widths = (320, 360, 390, 520, 640, 760, 761, 820, 900, 1024, 1180, 1280, 1440, 1920)
+                screenshot_widths = {320, 390, 768, 1024, 1440}
+
+                for width in widths:
+                    page.set_viewport_size({"width": width, "height": 900})
+
+                    # Projects: heading/actions and the recent-file tile must
+                    # remain separate, with buttons kept inside their flex row.
+                    page.goto(url, wait_until="networkidle")
+                    _assert_responsive_geometry(page, {
+                        "projects-heading": [".projects-heading-copy", ".projects-actions"],
+                        "projects-actions": [".projects-actions > a", ".projects-actions > button"],
+                        "recent-file-card": [".recent-project-cover", ".recent-project-copy", ".recent-project-footer"],
+                    }, "Projects", width)
+                    if width in screenshot_widths:
+                        _capture_ui_review(page, f"responsive-projects-{width}.png", full_page=True)
+
+                    # Drawing: the source sidebar, canvas panel and toolbar
+                    # controls may stack or wrap, but may never collide.
+                    page.goto(url.rstrip("/") + "/drawing.html", wait_until="networkidle")
+                    _assert_responsive_geometry(page, {
+                        "drawing-columns": [".workspace > .sidebar", ".workspace > .drawing-panel"],
+                        "drawing-toolbar": [".drawing-toolbar > div:first-child", ".drawing-toolbar > .toolbar-actions"],
+                        "drawing-controls": ["#saveProject", ".zoom-controls", "#overlayToggle", "#viewTag"],
+                        "drawing-workflow": [".workflow-steps > li"],
+                    }, "Drawing", width)
+                    if width in screenshot_widths:
+                        _capture_ui_review(page, f"responsive-drawing-{width}.png", full_page=True)
+
+                    # OCR Studio: its explainer, workflow cards and editor
+                    # columns are the most content-dense responsive surface.
+                    page.goto(url.rstrip("/") + "/ocr.html", wait_until="networkidle")
+                    _assert_responsive_geometry(page, {
+                        "ocr-hero": [".studio-hero > div", ".studio-hero > p"],
+                        "ocr-workflow": [".studio-workflow > a"],
+                        "ocr-columns": [".studio-workspace > .studio-sidebar", ".studio-workspace > .studio-main"],
+                    }, "OCR Studio", width)
+                    if width in screenshot_widths:
+                        _capture_ui_review(page, f"responsive-ocr-{width}.png", full_page=True)
+
+                    # Settings: avoid collisions between badges and headings,
+                    # the two preference columns and update actions.
+                    page.goto(url.rstrip("/") + "/settings.html", wait_until="networkidle")
+                    _assert_responsive_geometry(page, {
+                        "about-heading": ["#aboutPlanlineTitle", "#currentVersion"],
+                        "updates-heading": ["#updatesTitle", "#updateIndicator"],
+                        "preference-columns": [".settings-preferences-grid > *"],
+                        "update-actions": [".update-actions > *"],
+                        "settings-cards": [".settings-content > .settings-card"],
+                    }, "Settings", width)
+                    if width in screenshot_widths:
+                        _capture_ui_review(page, f"responsive-settings-{width}.png", full_page=True)
+
+                # Generated documentation uses a different body class from
+                # app pages, so check its layout independently at key widths.
+                for width in (390, 761, 1024, 1440):
+                    page.set_viewport_size({"width": width, "height": 900})
+                    for route in (
+                        "documentation/index.html",
+                        "documentation/ENGINEERING_ROADMAP.md.html",
+                    ):
+                        page.goto(url.rstrip("/") + "/" + route, wait_until="networkidle")
+                        _assert_responsive_geometry(page, {
+                            "documentation-layout": [".documentation-layout > *"],
+                        }, route, width)
+                        if width in screenshot_widths:
+                            name = "docs-library" if route.endswith("index.html") else "docs-article"
+                            _capture_ui_review(page, f"responsive-{name}-{width}.png", full_page=True)
+
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
