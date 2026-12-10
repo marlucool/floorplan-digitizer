@@ -3488,14 +3488,18 @@ function restoreProjectReview(review) {
         (span) => Array.isArray(span.wall_ids) &&
           JSON.stringify([...span.wall_ids].sort()) === JSON.stringify(targetWallIds)
       );
-      if (!targetWallIds.length || spanIndex < 0) {
-        throw new Error("Saved wall span for dimension line " + association.dimension_line_id + " is no longer available.");
+      if (targetWallIds.length) {
+        if (spanIndex < 0) {
+          throw new Error("Saved wall span for dimension line " + association.dimension_line_id + " is no longer available.");
+        }
+        spanSelect.value = String(spanIndex);
+        if (spanSelect.value !== String(spanIndex)) {
+          throw new Error("Saved wall span could not be selected for " + entry.detection_id + ".");
+        }
+        spanSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      } else if (association.confirmed) {
+        throw new Error("Confirmed association is missing its wall-span IDs for " + entry.detection_id + ".");
       }
-      spanSelect.value = String(spanIndex);
-      if (spanSelect.value !== String(spanIndex)) {
-        throw new Error("Saved wall span could not be selected for " + entry.detection_id + ".");
-      }
-      spanSelect.dispatchEvent(new Event("change", { bubbles: true }));
       if (associationVerified) {
         associationVerified.checked = Boolean(association.confirmed);
         associationVerified.dispatchEvent(new Event("change", { bubbles: true }));
