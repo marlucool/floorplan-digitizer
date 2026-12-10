@@ -931,6 +931,10 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
                 "buffer": json.dumps(stale_association_project).encode("utf-8"),
             })
             page.wait_for_function("document.querySelector('#notice b')?.textContent === 'Could not open project'")
+            # A rejected project must not replace the workspace that was already open.
+            assert page.locator("#fileName").inner_text() == "plan.png"
+            assert page.locator(".dimension-text-value").input_value() == "2685 mm"
+            assert page.locator("#geometryCount").inner_text() == "1 manual wall"
 
             # Older/edited v1 projects may omit the next-ID counters. Recover
             # each counter from the highest existing manual ID before editing.

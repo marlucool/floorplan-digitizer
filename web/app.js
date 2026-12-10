@@ -3697,6 +3697,50 @@ async function openProjectFile(file) {
           expectedIds.length !== savedIds.length ||
           expectedIds.some((id) => !savedIdSet.has(id))) {
         validationFailures.push("review dimension IDs do not match the analysed drawing");
+      } else {
+        // Validate saved associations before setFile() mutates the current
+        // workspace. A stale confirmed line/span must not leave a half-opened
+        // project behind after restoreProjectReview() rejects it.
+        for (const entry of project.review.manual_dimension_text_review) {
+          const association = entry?.association || {};
+          if (!association.dimension_line_id) {
+            if (association.confirmed) {
+              validationFailures.push("confirmed association is missing its dimension-line ID");
+            }
+            continue;
+          }
+          const region = project.analysis_result.dimension_regions.find(
+            (item) => item?.id === entry.detection_id
+          );
+          const renderedCandidate = (region?.association?.candidate_lines || []).find(
+            (item) => item.dimension_line_id === association.dimension_line_id
+          );
+          const savedCandidate = (association.candidate_lines || []).find(
+            (item) => item.dimension_line_id === association.dimension_line_id
+          );
+          if (!renderedCandidate || !savedCandidate) {
+            validationFailures.push("saved association references an unavailable dimension line");
+            continue;
+          }
+          const wallIds = Array.isArray(association.wall_ids)
+            ? [...association.wall_ids].sort()
+            : [];
+          if (wallIds.length) {
+            const hasRenderedSpan = (renderedCandidate.wall_spans || []).some(
+              (span) => Array.isArray(span.wall_ids) &&
+                JSON.stringify([...span.wall_ids].sort()) === JSON.stringify(wallIds)
+            );
+            const hasSavedSpan = (savedCandidate.wall_spans || []).some(
+              (span) => Array.isArray(span.wall_ids) &&
+                JSON.stringify([...span.wall_ids].sort()) === JSON.stringify(wallIds)
+            );
+            if (!hasRenderedSpan || !hasSavedSpan) {
+              validationFailures.push("saved association references an unavailable wall span");
+            }
+          } else if (association.confirmed) {
+            validationFailures.push("confirmed association is missing its wall-span IDs");
+          }
+        }
       }
     } else {
       validationFailures.push("analysis is missing dimension-region IDs");
