@@ -152,15 +152,76 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#resultStatus")).to_have_text("NOT ANALYSED")
                     expect(page.locator("#emptyState")).to_be_visible()
                     expect(page.locator("#previewImage")).to_be_hidden()
-                    expect(page.locator("#fileInput")).to_be_disabled()
+                    expect(page.locator("#fileInput")).to_be_enabled()
+                    expect(page.locator("#openProject")).to_be_enabled()
                     expect(page.locator("#analyzeButton")).to_be_disabled()
-                    expect(page.locator("#dropzone")).to_have_attribute("aria-disabled", "true")
+                    expect(page.locator("#dropzone")).not_to_have_attribute("aria-disabled", "true")
                     expect(page.locator("#saveProject")).to_be_disabled()
                     expect(page.locator("#exportReview")).to_be_disabled()
                     expect(page.locator("#checkChain")).to_be_disabled()
                     expect(page.locator("#reconstructWalls")).to_be_disabled()
+                    expect(page.locator("#exportDxf")).to_be_disabled()
+                    expect(page.locator("#exportDwg")).to_be_disabled()
                     expect(page.locator("#dimensionTextReview")).to_be_hidden()
                     expect(page.locator("#dimensionTextReview")).not_to_have_attribute("open", "")
+                    _assert_preview_banner_is_the_only_backend_notice(page)
+
+                    # The Pages editor accepts local raster images but does not
+                    # claim to analyse them. It exposes only manual CAD tools.
+                    source_image = Path(__file__).resolve().parents[2] / "docs" / "rysunek.png"
+                    assert source_image.is_file()
+                    page.locator("#fileInput").set_input_files(str(source_image))
+                    page.wait_for_function(
+                        "document.querySelector('#resultStatus')?.textContent === 'MANUAL EDITING'"
+                    )
+                    expect(page.locator("#previewImage")).to_be_visible()
+                    expect(page.locator("#analyzeButton")).to_be_disabled()
+                    expect(page.locator("#drawWallTool")).to_be_enabled()
+                    expect(page.locator("#drawRoomTool")).to_be_enabled()
+                    expect(page.locator("#startCalibration")).to_be_enabled()
+                    expect(page.locator("#notice")).to_contain_text("No AI analysis has been run")
+
+                    drawing = page.locator("#previewImage")
+                    bounds = drawing.bounding_box()
+                    assert bounds and bounds["width"] > 10 and bounds["height"] > 10
+                    page.locator("#drawWallTool").click()
+                    drawing.click(position={"x": bounds["width"] * 0.2, "y": bounds["height"] * 0.3})
+                    drawing.click(position={"x": bounds["width"] * 0.8, "y": bounds["height"] * 0.3})
+                    expect(page.locator("#geometryCount")).to_contain_text("1 manual wall")
+                    expect(page.locator("#exportGeometry")).to_be_enabled()
+                    expect(page.locator("#exportDxf")).to_be_disabled()
+                    expect(page.locator("#exportDwg")).to_be_disabled()
+
+                    page.locator("#startCalibration").click()
+                    drawing.click(position={"x": bounds["width"] * 0.25, "y": bounds["height"] * 0.65})
+                    drawing.click(position={"x": bounds["width"] * 0.75, "y": bounds["height"] * 0.65})
+                    page.locator("#calibrationDistance").fill("4200")
+                    page.locator("#calibrationUnit").select_option("mm")
+                    page.locator("#applyCalibration").click()
+                    expect(page.locator("#calibrationState")).to_have_text("Applied")
+
+                    with page.expect_download() as project_download_info:
+                        page.locator("#saveProject").click()
+                    project_download = project_download_info.value
+                    assert project_download.suggested_filename.endswith(".planline")
+                    project_payload = __import__("json").loads(
+                        Path(project_download.path()).read_text(encoding="utf-8")
+                    )
+                    assert project_payload["analysis_result"]["analysis_mode"] == "manual_geometry_only"
+                    assert project_payload["review"]["analysis"]["model"] == "none"
+                    assert project_payload["review"]["analysis"]["status"] == "manual_geometry_only"
+                    assert len(project_payload["geometry"]) == 1
+                    assert project_payload["review"]["calibration"]["known_distance_mm"] == 4200
+
+                    page.locator("#projectInput").set_input_files(project_download.path())
+                    page.wait_for_function(
+                        "document.querySelector('#notice b')?.textContent === 'Project opened'"
+                    )
+                    expect(page.locator("#geometryCount")).to_contain_text("1 manual wall")
+                    expect(page.locator("#calibrationState")).to_have_text("Applied")
+                    with page.expect_download() as svg_download_info:
+                        page.locator("#exportGeometry").click()
+                    assert svg_download_info.value.suggested_filename.endswith(".svg")
                     _assert_preview_banner_is_the_only_backend_notice(page)
 
                     page.goto(url + "ocr.html", wait_until="networkidle")
