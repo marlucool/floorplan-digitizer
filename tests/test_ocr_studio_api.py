@@ -265,8 +265,8 @@ def test_dataset_archive_import_rejects_case_colliding_paths(
     with zipfile.ZipFile(archive_buffer, "w") as archive:
         archive.writestr(
             "annotations.csv",
-            "image,text,source_id,text_style,verified\\n"
-            "crop.png,4200,plan-a,handwritten,true\\n",
+            "image,text,source_id,text_style,verified" + chr(10) +
+            "crop.png,4200,plan-a,handwritten,true" + chr(10),
         )
         archive.writestr("crop.png", _png((30, 60, 90)))
         archive.writestr("CROP.PNG", _png((90, 120, 150)))
@@ -278,7 +278,9 @@ def test_dataset_archive_import_rejects_case_colliding_paths(
 
     assert response.status_code == 422
     assert "filesystem-colliding" in response.json()["detail"]
-    assert response.json()["dataset"] if "dataset" in response.json() else True
+    restored = client.get(f"/api/ocr/datasets/{dataset_id}")
+    assert restored.status_code == 200
+    assert restored.json()["summary"]["samples"] == 0
 
 
 @pytest.mark.parametrize(
@@ -301,8 +303,8 @@ def test_dataset_archive_import_rejects_nonportable_windows_paths(
     with zipfile.ZipFile(archive_buffer, "w") as archive:
         archive.writestr(
             "annotations.csv",
-            "image,text,source_id,text_style,verified\\n"
-            "crop.png,4200,plan-a,handwritten,true\\n",
+            "image,text,source_id,text_style,verified" + chr(10) +
+            "crop.png,4200,plan-a,handwritten,true" + chr(10),
         )
         archive.writestr("crop.png", _png())
         archive.writestr(member_name, b"not a portable path")
