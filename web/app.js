@@ -364,7 +364,9 @@ function setFile(file, options = {}) {
       img.classList.add("hidden");
       $("#emptyState").classList.remove("hidden");
       $("#emptyState").querySelector("strong").textContent = "Preview unavailable";
-      $("#emptyState").querySelector("p").textContent = "The local API can still analyse this image format.";
+      $("#emptyState").querySelector("p").textContent = PREVIEW_MODE
+        ? "This browser cannot display this image format. Try PNG, JPG or WEBP."
+        : "The local API can still analyse this image format.";
     };
   }
 }
@@ -2297,6 +2299,10 @@ function renderResults(payload) {
     $("#candidateReview h2").textContent = "Manual editing";
     $("#candidateReview .eyebrow").textContent = "03 / MANUAL EDITING";
     $(".review-toolbar")?.classList.add("hidden");
+    $("#summary").classList.add("hidden");
+    $("#detectionList").classList.add("hidden");
+    $("#noDetectionMatches").classList.add("hidden");
+    $("#selectedDetection").classList.add("hidden");
     $(".limitations")?.classList.add("hidden");
   } else {
     renderDimensionTextReview(payload.dimension_regions || []);
