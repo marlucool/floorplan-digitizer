@@ -37,7 +37,12 @@ def extract_release_notes(changelog: str, tag: str) -> str:
         stripped = line.strip()
         marker = re.match(r"^(`{3,}|~{3,})(.*)$", stripped)
         if fence is not None:
-            if marker and marker.group(1)[0] == fence[0] and len(marker.group(1)) >= fence[1] and not marker.group(2).strip():
+            if (
+                marker
+                and marker.group(1)[0] == fence[0]
+                and len(marker.group(1)) >= fence[1]
+                and not marker.group(2).strip()
+            ):
                 fence = None
             continue
         if marker:
