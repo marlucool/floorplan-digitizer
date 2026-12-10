@@ -242,7 +242,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                         "Choose a Planline .planline project file"
                     )
                     expect(page.locator("#recentProjectInput")).to_have_value("")
-                    page.locator("#recentProjectInput").set_input_files(project_download.path())
+                    page.locator("#recentProjectInput").set_input_files(str(project_file))
                     page.wait_for_function(
                         "document.querySelector('#notice b')?.textContent === 'Project opened'"
                     )
@@ -259,7 +259,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator(".recent-project-open")).to_have_css("font-size", "12px")
                     with page.expect_file_chooser() as chooser_info:
                         page.locator(".recent-project-open").click()
-                    chooser_info.value.set_files(project_download.path())
+                    chooser_info.value.set_files(str(project_file))
                     page.wait_for_function(
                         "document.querySelector('#notice b')?.textContent === 'Project opened'"
                     )
