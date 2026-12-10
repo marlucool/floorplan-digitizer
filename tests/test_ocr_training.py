@@ -490,6 +490,10 @@ def test_persisted_job_history_is_restored_in_a_single_pass(
         raise AssertionError("Bulk job restoration must not rescan the tree per job.")
 
     monkeypatch.setattr(ocr_training, "_restore_job", unexpected_individual_rescan)
+    with ocr_training._JOB_LOCK:
+        previous_jobs = dict(ocr_training._JOBS)
+        ocr_training._JOBS.clear()
+
     try:
         jobs, total = ocr_training.list_jobs_page(limit=100, offset=0)
         assert total == 2
@@ -497,8 +501,8 @@ def test_persisted_job_history_is_restored_in_a_single_pass(
         assert all(job["status"] == "completed" for job in jobs)
     finally:
         with ocr_training._JOB_LOCK:
-            for job_id in job_ids:
-                ocr_training._JOBS.pop(job_id, None)
+            ocr_training._JOBS.clear()
+            ocr_training._JOBS.update(previous_jobs)
 
 
 def test_persisted_job_history_is_not_rescanned_after_initial_restore(
@@ -528,6 +532,10 @@ def test_persisted_job_history_is_not_rescanned_after_initial_restore(
     late_id = uuid.uuid4().hex[:12]
     late_path = ocr_root / "dataset" / "training_runs" / late_id / "job.json"
 
+    with ocr_training._JOB_LOCK:
+        previous_jobs = dict(ocr_training._JOBS)
+        ocr_training._JOBS.clear()
+
     try:
         jobs, total = ocr_training.list_jobs_page(limit=100, offset=0)
         assert total == 1
@@ -545,8 +553,8 @@ def test_persisted_job_history_is_not_rescanned_after_initial_restore(
         assert [job["job_id"] for job in jobs] == [first_id]
     finally:
         with ocr_training._JOB_LOCK:
-            ocr_training._JOBS.pop(first_id, None)
-            ocr_training._JOBS.pop(late_id, None)
+            ocr_training._JOBS.clear()
+            ocr_training._JOBS.update(previous_jobs)
 
 
 def test_persisted_running_job_is_restored_as_interrupted_after_restart(
