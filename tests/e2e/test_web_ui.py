@@ -921,6 +921,32 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert page.locator(".constraint-value").nth(1).input_value() == "2685"
             assert not page.locator(".constraint-verified").nth(1).is_checked()
 
+            # Older/edited v1 projects may omit the next-ID counters. Recover
+            # each counter from the highest existing manual ID before editing.
+            legacy_project = json.loads(json.dumps(project_payload))
+            legacy_project.pop("geometry_next_id", None)
+            legacy_project.pop("room_next_id", None)
+            legacy_project.pop("opening_next_id", None)
+            page.locator("#projectInput").set_input_files({
+                "name": "legacy-counters.planline",
+                "mimeType": "application/vnd.planline.project+json",
+                "buffer": json.dumps(legacy_project).encode("utf-8"),
+            })
+            page.wait_for_function("document.querySelector('#notice b')?.textContent === 'Project opened'")
+            page.locator("#drawWallTool").click()
+            page.locator("#previewImage").click(position={"x": 15, "y": 275})
+            page.locator("#previewImage").click(position={"x": 45, "y": 275})
+            with page.expect_download() as migrated_download_info:
+                page.locator("#saveProject").click()
+            migrated_project = json.loads(Path(migrated_download_info.value.path()).read_text())
+            manual_wall_ids = [
+                item["id"] for item in migrated_project["geometry"]
+                if item.get("created_by_user") is True
+            ]
+            assert "manual-wall-002" in manual_wall_ids
+            assert "manual-wall-003" in manual_wall_ids
+            assert len(manual_wall_ids) == len(set(manual_wall_ids))
+
             page.locator("#fitView").click()
             assert page.locator("#zoomLevel").inner_text() == "100%"
             page.set_viewport_size({"width": 390, "height": 844})

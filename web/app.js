@@ -1107,12 +1107,11 @@ function addOpeningCandidate(candidateId, openingType) {
   if (PREVIEW_MODE) return;
   const candidate = state.reconstruction?.opening_candidates?.find((item) => item.id === candidateId);
   if (!candidate || state.geometry.openings.some((item) => item.candidate_id === candidateId)) return;
-  let nextId = Math.max(1, state.geometry.nextOpeningId || 1);
-  let id = "manual-opening-" + String(nextId).padStart(3, "0");
-  while (state.geometry.openings.some((item) => item.id === id)) {
-    nextId += 1;
-    id = "manual-opening-" + String(nextId).padStart(3, "0");
-  }
+  const allocation = allocateProjectId(
+    "manual-opening", state.geometry.openings, state.geometry.nextOpeningId
+  );
+  const id = allocation.id;
+  state.geometry.nextOpeningId = allocation.nextCounter;
   state.geometry.openings.push({
     id,
     type: "opening_marker",
@@ -1127,7 +1126,6 @@ function addOpeningCandidate(candidateId, openingType) {
     created_by_user: true
   });
   candidate.review_status = "added";
-  state.geometry.nextOpeningId = nextId + 1;
   renderGeometryControls();
   if (state.previewUrl) drawDetections(state.previewUrl, state.detections, state.result.image);
   showNotice("Opening marker added", "The heuristic gap was added as a user-classified CAD marker. Check its position and classification before exporting.");
@@ -1287,6 +1285,29 @@ function snapPointToGeometry(point) {
   return { x: nearest.point.x, y: nearest.point.y };
 }
 
+function nextProjectIdCounter(savedCounter, items, prefix) {
+  const requested = Number.isSafeInteger(savedCounter) && savedCounter >= 1
+    ? savedCounter
+    : 1;
+  const pattern = new RegExp("^" + prefix + "-([0-9]+)$");
+  let next = requested;
+  for (const item of Array.isArray(items) ? items : []) {
+    const match = pattern.exec(item?.id || "");
+    if (!match) continue;
+    const existing = Number(match[1]);
+    if (Number.isSafeInteger(existing)) next = Math.max(next, existing + 1);
+  }
+  return next;
+}
+
+function allocateProjectId(prefix, items, savedCounter) {
+  const next = nextProjectIdCounter(savedCounter, items, prefix);
+  return {
+    id: prefix + "-" + String(next).padStart(3, "0"),
+    nextCounter: next + 1
+  };
+}
+
 function addManualWallPoint(point) {
   if (!point) return;
   point = snapPointToGeometry(point);
@@ -1299,7 +1320,11 @@ function addManualWallPoint(point) {
       $("#geometryStatus").textContent = "That segment is too short. Choose a more distant end point.";
       return;
     }
-    const id = "manual-wall-" + String(state.geometry.nextId++).padStart(3, "0");
+    const allocation = allocateProjectId(
+      "manual-wall", state.geometry.segments, state.geometry.nextId
+    );
+    const id = allocation.id;
+    state.geometry.nextId = allocation.nextCounter;
     state.geometry.segments.push({
       id,
       type: "wall_segment",
@@ -1387,7 +1412,11 @@ function finishManualRoom() {
     $("#geometryStatus").textContent = "That room outline is too small. Add more widely spaced corners.";
     return;
   }
-  const id = "manual-room-" + String(state.geometry.nextRoomId++).padStart(3, "0");
+  const allocation = allocateProjectId(
+    "manual-room", state.geometry.rooms, state.geometry.nextRoomId
+  );
+  const id = allocation.id;
+  state.geometry.nextRoomId = allocation.nextCounter;
   state.geometry.rooms.push({
     id,
     type: "room_polygon",
@@ -3546,11 +3575,17 @@ async function openProjectFile(file) {
         " generated wall-face edges. Inspect them before exporting."
       : "Analyse a drawing, verify horizontal and vertical dimensions, and confirm their wall pairs.";
     $("#reconstructionStatus").dataset.state = state.reconstruction ? "warning" : "";
-    state.geometry.nextId = Number.isInteger(project.geometry_next_id) ? project.geometry_next_id : state.geometry.segments.length + 1;
+    state.geometry.nextId = nextProjectIdCounter(
+      project.geometry_next_id, state.geometry.segments, "manual-wall"
+    );
     state.geometry.rooms = Array.isArray(project.rooms) ? project.rooms : [];
-    state.geometry.nextRoomId = Number.isInteger(project.room_next_id) ? project.room_next_id : state.geometry.rooms.length + 1;
+    state.geometry.nextRoomId = nextProjectIdCounter(
+      project.room_next_id, state.geometry.rooms, "manual-room"
+    );
     state.geometry.openings = Array.isArray(project.openings) ? project.openings : [];
-    state.geometry.nextOpeningId = Number.isInteger(project.opening_next_id) ? project.opening_next_id : state.geometry.openings.length + 1;
+    state.geometry.nextOpeningId = nextProjectIdCounter(
+      project.opening_next_id, state.geometry.openings, "manual-opening"
+    );
     restoreDimensionGraphForm(project.dimension_constraint_graph || { nodes: [], constraints: [] });
     if (project.dimension_network_adjustment) {
       const adjustment = project.dimension_network_adjustment;
