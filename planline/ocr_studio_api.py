@@ -581,14 +581,21 @@ def create_ocr_dataset(request: CreateDatasetRequest) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail="Use a dataset name containing letters, numbers, dashes or underscores.")
     OCR_DATASET_ROOT.mkdir(parents=True, exist_ok=True)
     target = _dataset_dir(slug, must_exist=False)
+    staging: Path | None = None
     try:
-        target.mkdir(parents=False, exist_ok=False)
+        # Build the manifest in a hidden staging directory. Dataset routes only
+        # resolve the final slug, so uploads cannot be accepted until the
+        # initial manifest is ready and the directory is atomically published.
+        staging = Path(tempfile.mkdtemp(prefix=f".{slug}.creating-", dir=OCR_DATASET_ROOT))
+        (staging / MANIFEST_NAME).write_text("", encoding="utf-8")
+        staging.rename(target)
     except FileExistsError as exc:
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
         raise HTTPException(status_code=409, detail="A dataset with that name already exists.") from exc
-    try:
-        (target / MANIFEST_NAME).write_text("", encoding="utf-8")
     except OSError as exc:
-        shutil.rmtree(target, ignore_errors=True)
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
         raise HTTPException(
             status_code=500,
             detail="Could not initialise the OCR dataset. Check the local server log.",
