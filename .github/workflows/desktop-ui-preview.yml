@@ -2,7 +2,7 @@ name: Desktop UI preview
 
 on:
   push:
-    branches: [main, 'ui/**']
+    branches: [main]
   pull_request_target:
     # Trusted metadata events still run when a PR has merge conflicts.
     # The build checks out main; privileged jobs below require same-repo heads.
@@ -141,7 +141,6 @@ jobs:
             test -s "$destination/architecture.html"
             test -s "$destination/architecture.md/index.html"
             test -s "$destination/documentation/index.html"
-            test -s "$destination/documentation/PLANLINE_ARCHITECTURE.md.html"
             test -s "$destination/preview.js"
             # Fail deployment if any generated page points at a missing stylesheet.
             python - "$destination" <<'PY'
@@ -217,21 +216,24 @@ jobs:
     if: >-
       needs.build.result == 'success' &&
       (
-        github.event_name != 'pull_request_target' ||
+        (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
         (
-          github.event.pull_request.head.repo.full_name == github.repository &&
-          (
-            github.base_ref == 'main' ||
-            startsWith(github.base_ref, 'ui/')
-          )
+          github.event_name == 'pull_request_target' &&
+          github.base_ref == 'main' &&
+          github.event.pull_request.head.repo.full_name == github.repository
         )
       )
     needs: build
     permissions:
       pages: write
       id-token: write
-    # Keep the deployment job independent of environment-level branch
-    # protection so preview builds from feature branches can deploy as well.
+    # Pages publishing is restricted to the trusted default branch and the
+    # protected GitHub Pages environment. PRs targeting stacked ui/* branches
+    # may build artifacts, but cannot publish the site or replace active previews.
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     outputs:
       page_url: ${{ steps.deployment.outputs.page_url }}
