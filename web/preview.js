@@ -97,6 +97,9 @@ document.documentElement.dataset.planlinePreview = "true";
     // call the backend: open/save .planline, image selection, manual geometry,
     // two-point scale references and SVG linework export. API-backed actions
     // (analysis, OCR, training, DXF/DWG conversion and updates) stay disabled.
+    const localImageInput = document.querySelector("#fileInput");
+    if (localImageInput) localImageInput.accept = ".png,.jpg,.jpeg,.webp,.tif,.tiff";
+
     const localEditorControls = new Set([
       "fileInput", "projectInput", "openProject", "saveProject",
       "exportReview", "exportGeometry",
