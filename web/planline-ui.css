@@ -352,7 +352,7 @@ html[data-theme="dark"] .ocr-assist-controls{background:#202620;border-color:var
 
 
 /* Accessible icon-only theme switch shared by all workspaces. */
-.theme-toggle{font-size:11px;padding:8px 10px;display:inline-grid;place-items:center;min-width:36px;min-height:36px;width:36px;height:36px;padding:8px;border-radius:9px}
+.theme-toggle{font-size:11px;padding:8px 10px;display:inline-grid;place-items:center;min-width:36px;min-height:36px;width:36px;height:36px;padding:8px;border-radius:50%}
 .theme-toggle svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .theme-toggle:hover{border-color:var(--green);color:var(--green-dark)}
 .theme-toggle:focus-visible{outline:3px solid #8ba982;outline-offset:3px}
@@ -5712,7 +5712,7 @@ body.architecture-page > main {
     font-size: 12px;
   }
   body.documentation-page .top-links .theme-toggle,
-  body.architecture-page .top-links .theme-toggle { align-self: flex-start; margin: 8px 0 0; }
+  body.architecture-page .top-links .theme-toggle { align-self: center; margin: 7px auto 0; }
   body.documentation-page > main,
   body.architecture-page > main { padding-top: 24px; }
 }
@@ -5740,7 +5740,9 @@ body.architecture-page > main {
     min-height: 38px;
     white-space: nowrap;
   }
-  body[data-page] .top-links .theme-toggle {
+  body[data-page] .top-links .theme-toggle,
+  body.documentation-page .top-links .theme-toggle,
+  body.architecture-page .top-links .theme-toggle {
     flex: 0 0 38px;
   }
 }
@@ -7626,58 +7628,4 @@ body[data-page="dashboard"] .projects-health-copy strong {
 }
 body[data-page="dashboard"] .projects-health-copy span {
   font-size: 13px;
-}
-
-
-/* Final shared navigation contract: keep the theme control circular and
-   contained on every workspace, including the separately-rendered docs shell. */
-body[data-page] .top-links .theme-toggle,
-body.documentation-page .top-links .theme-toggle,
-body.architecture-page .top-links .theme-toggle {
-  box-sizing: border-box;
-  display: inline-grid;
-  place-items: center;
-  flex: 0 0 38px;
-  width: 38px;
-  min-width: 38px;
-  height: 38px;
-  min-height: 38px;
-  padding: 0;
-  border-radius: 50%;
-  align-self: center;
-  margin: 0 2px;
-  overflow: hidden;
-}
-body[data-page] .top-links .theme-toggle svg,
-body.documentation-page .top-links .theme-toggle svg,
-body.architecture-page .top-links .theme-toggle svg {
-  display: block;
-  width: 18px;
-  height: 18px;
-  flex: none;
-}
-@media (max-width: 760px) {
-  body[data-page] .topbar.menu-open .top-links,
-  body.documentation-page .topbar.menu-open .top-links,
-  body.architecture-page .topbar.menu-open .top-links {
-    box-sizing: border-box;
-    width: auto;
-    max-width: calc(100vw - 20px);
-    min-width: 0;
-    left: 10px;
-    right: 10px;
-    overflow-x: hidden;
-  }
-  body[data-page] .topbar.menu-open .top-links .theme-toggle,
-  body.documentation-page .topbar.menu-open .top-links .theme-toggle,
-  body.architecture-page .topbar.menu-open .top-links .theme-toggle {
-    flex: 0 0 40px;
-    width: 40px;
-    min-width: 40px;
-    height: 40px;
-    min-height: 40px;
-    border-radius: 50%;
-    align-self: center;
-    margin: 7px auto 0;
-  }
 }
