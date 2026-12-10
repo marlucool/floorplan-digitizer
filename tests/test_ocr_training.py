@@ -458,6 +458,97 @@ def test_exported_inference_scan_returns_false_when_all_weight_files_disappear(
     assert _has_exported_inference_weights(inference_dir) is False
 
 
+def test_persisted_job_history_is_restored_in_a_single_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    import uuid
+
+    from planline import ocr_training
+
+    data_root = tmp_path / "user-data"
+    ocr_root = data_root / "ocr"
+    monkeypatch.setenv("PLANLINE_DATA_DIR", str(data_root))
+    monkeypatch.setattr(ocr_training, "_PERSISTED_JOBS_RESTORED", False)
+    job_ids = [uuid.uuid4().hex[:12], uuid.uuid4().hex[:12]]
+
+    for index, job_id in enumerate(job_ids):
+        state_path = (
+            ocr_root / f"dataset-{index}" / "training_runs" / job_id / "job.json"
+        )
+        state_path.parent.mkdir(parents=True)
+        state_path.write_text(json.dumps({
+            "job_id": job_id,
+            "kind": "training",
+            "status": "completed",
+            "created_at": f"2026-12-0{index + 1}T00:00:00+00:00",
+            "logs": f"job {index}",
+            "output_dir": str(state_path.parent),
+        }), encoding="utf-8")
+
+    def unexpected_individual_rescan(_job_id: str):
+        raise AssertionError("Bulk job restoration must not rescan the tree per job.")
+
+    monkeypatch.setattr(ocr_training, "_restore_job", unexpected_individual_rescan)
+    try:
+        jobs, total = ocr_training.list_jobs_page(limit=100, offset=0)
+        assert total == 2
+        assert {job["job_id"] for job in jobs} == set(job_ids)
+        assert all(job["status"] == "completed" for job in jobs)
+    finally:
+        with ocr_training._JOB_LOCK:
+            for job_id in job_ids:
+                ocr_training._JOBS.pop(job_id, None)
+
+
+def test_persisted_job_history_is_not_rescanned_after_initial_restore(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    import uuid
+
+    from planline import ocr_training
+
+    data_root = tmp_path / "user-data"
+    ocr_root = data_root / "ocr"
+    monkeypatch.setenv("PLANLINE_DATA_DIR", str(data_root))
+    monkeypatch.setattr(ocr_training, "_PERSISTED_JOBS_RESTORED", False)
+
+    first_id = uuid.uuid4().hex[:12]
+    first_path = ocr_root / "dataset" / "training_runs" / first_id / "job.json"
+    first_path.parent.mkdir(parents=True)
+    first_path.write_text(json.dumps({
+        "job_id": first_id,
+        "kind": "training",
+        "status": "completed",
+        "created_at": "2026-12-01T00:00:00+00:00",
+        "logs": "first job",
+    }), encoding="utf-8")
+
+    late_id = uuid.uuid4().hex[:12]
+    late_path = ocr_root / "dataset" / "training_runs" / late_id / "job.json"
+
+    try:
+        jobs, total = ocr_training.list_jobs_page(limit=100, offset=0)
+        assert total == 1
+        late_path.parent.mkdir(parents=True)
+        late_path.write_text(json.dumps({
+            "job_id": late_id,
+            "kind": "training",
+            "status": "completed",
+            "created_at": "2026-12-02T00:00:00+00:00",
+            "logs": "late job",
+        }), encoding="utf-8")
+
+        jobs, total = ocr_training.list_jobs_page(limit=100, offset=0)
+        assert total == 1
+        assert [job["job_id"] for job in jobs] == [first_id]
+    finally:
+        with ocr_training._JOB_LOCK:
+            ocr_training._JOBS.pop(first_id, None)
+            ocr_training._JOBS.pop(late_id, None)
+
+
 def test_persisted_running_job_is_restored_as_interrupted_after_restart(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

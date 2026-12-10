@@ -70,6 +70,8 @@ def exported_recognition_model_name(model_dir: Path) -> str:
 _JOBS: dict[str, dict[str, Any]] = {}
 _PROCESSES: dict[str, subprocess.Popen[str]] = {}
 _JOB_LOCK = threading.RLock()
+_PERSISTED_JOBS_RESTORE_LOCK = threading.Lock()
+_PERSISTED_JOBS_RESTORED = False
 
 
 def _yaml_string(value: Path | str) -> str:
@@ -193,58 +195,127 @@ def _persist_job_locked(job: dict[str, Any]) -> None:
             temporary.unlink(missing_ok=True)
 
 
+def _job_from_persisted_payload(
+    job_id: str,
+    payload: dict[str, Any],
+    state_path: Path,
+) -> dict[str, Any] | None:
+    """Build a safe in-memory job record from one already-validated state file."""
+    if payload.get("job_id") != job_id:
+        return None
+    status = payload.get("status")
+    if not isinstance(status, str):
+        return None
+
+    # Persisted job.json is data, not a source of live Python objects or
+    # internal paths. Reconstruct those fields locally instead of trusting
+    # similarly named keys in a hand-edited or damaged file.
+    job = {
+        key: value
+        for key, value in payload.items()
+        if not key.startswith("_") and key not in {"thread", "cancel_event", "logs"}
+    }
+    logs = payload.get("logs", "")
+    job["_state_path"] = str(state_path)
+    job["_log_lines"] = logs.splitlines()[-300:] if isinstance(logs, str) else []
+    job["cancel_event"] = threading.Event()
+
+    if status in {"queued", "running"}:
+        job["status"] = "interrupted"
+        job["current_step"] = "interrupted"
+        job["error"] = (
+            "The application restarted while this job was running. "
+            "Its log and output files were preserved; rerun the job to continue."
+        )
+        job["finished_at"] = datetime.now(timezone.utc).isoformat()
+    return job
+
+
 def _restore_job(job_id: str) -> dict[str, Any] | None:
     if not re.fullmatch(r"[a-f0-9]{12}", job_id):
         return None
+    with _JOB_LOCK:
+        existing = _JOBS.get(job_id)
+    if existing is not None:
+        return existing
+
     for root in _job_roots():
-        if not root.is_dir():
+        try:
+            root_resolved = root.resolve()
+            if not root_resolved.is_dir():
+                continue
+        except OSError:
             continue
         for pattern in ("*/training_runs/*/job.json", "*/benchmarks/*/job.json"):
-            for state_path in root.glob(pattern):
-                try:
-                    if not state_path.resolve().is_relative_to(root.resolve()):
+            try:
+                state_paths = root_resolved.glob(pattern)
+                for state_path in state_paths:
+                    try:
+                        resolved_path = state_path.resolve()
+                        if not resolved_path.is_relative_to(root_resolved):
+                            continue
+                        payload = json.loads(resolved_path.read_text(encoding="utf-8"))
+                    except (OSError, json.JSONDecodeError, ValueError):
                         continue
-                    payload = json.loads(state_path.read_text(encoding="utf-8"))
-                except (OSError, json.JSONDecodeError, ValueError):
-                    continue
-                if not isinstance(payload, dict) or payload.get("job_id") != job_id:
-                    continue
-                logs = payload.pop("logs", "")
-                job = {
-                    **payload,
-                    "_state_path": str(state_path),
-                    "_log_lines": logs.splitlines()[-300:] if isinstance(logs, str) else [],
-                    "cancel_event": threading.Event(),
-                }
-                if job.get("status") in {"queued", "running"}:
-                    job["status"] = "interrupted"
-                    job["current_step"] = "interrupted"
-                    job["error"] = (
-                        "The application restarted while this job was running. "
-                        "Its log and output files were preserved; rerun the job to continue."
-                    )
-                    job["finished_at"] = datetime.now(timezone.utc).isoformat()
-                with _JOB_LOCK:
-                    _JOBS[job_id] = job
-                    _persist_job_locked(job)
-                return job
+                    if not isinstance(payload, dict) or payload.get("job_id") != job_id:
+                        continue
+                    job = _job_from_persisted_payload(job_id, payload, resolved_path)
+                    if job is None:
+                        return None
+                    with _JOB_LOCK:
+                        existing = _JOBS.setdefault(job_id, job)
+                        if existing is job:
+                            _persist_job_locked(job)
+                        return existing
+            except OSError:
+                continue
     return None
 
 
 def _restore_persisted_jobs() -> None:
-    for root in _job_roots():
-        if not root.is_dir():
-            continue
-        for pattern in ("*/training_runs/*/job.json", "*/benchmarks/*/job.json"):
-            for state_path in root.glob(pattern):
-                try:
-                    payload = json.loads(state_path.read_text(encoding="utf-8"))
-                    job_id = payload.get("job_id") if isinstance(payload, dict) else None
-                except (OSError, json.JSONDecodeError):
-                    continue
-                if isinstance(job_id, str) and job_id not in _JOBS:
-                    _restore_job(job_id)
+    """Restore all previous jobs once, in one bounded pass over the job tree."""
+    global _PERSISTED_JOBS_RESTORED
+    with _PERSISTED_JOBS_RESTORE_LOCK:
+        if _PERSISTED_JOBS_RESTORED:
+            return
 
+        for root in _job_roots():
+            try:
+                root_resolved = root.resolve()
+                if not root_resolved.is_dir():
+                    continue
+            except OSError:
+                continue
+
+            for pattern in ("*/training_runs/*/job.json", "*/benchmarks/*/job.json"):
+                try:
+                    for state_path in root_resolved.glob(pattern):
+                        try:
+                            resolved_path = state_path.resolve()
+                            if not resolved_path.is_relative_to(root_resolved):
+                                continue
+                            payload = json.loads(resolved_path.read_text(encoding="utf-8"))
+                        except (OSError, json.JSONDecodeError, ValueError):
+                            continue
+
+                        if not isinstance(payload, dict):
+                            continue
+                        job_id = payload.get("job_id")
+                        if not isinstance(job_id, str) or not re.fullmatch(r"[a-f0-9]{12}", job_id):
+                            continue
+                        job = _job_from_persisted_payload(job_id, payload, resolved_path)
+                        if job is None:
+                            continue
+
+                        with _JOB_LOCK:
+                            if job_id in _JOBS:
+                                continue
+                            _JOBS[job_id] = job
+                            _persist_job_locked(job)
+                except OSError:
+                    continue
+
+        _PERSISTED_JOBS_RESTORED = True
 
 def list_jobs_page(
     limit: int = 25,
