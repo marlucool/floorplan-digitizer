@@ -242,12 +242,194 @@ def test_ocr_model_list_includes_base_and_local_fine_tuned_models(tmp_path: Path
     dataset_id = created["dataset_id"]
     inference_dir = root / dataset_id / "training_runs" / "012345abcdef" / "inference"
     inference_dir.mkdir(parents=True)
-    (inference_dir / "inference.pdiparams").write_bytes(b"test")
+    weights = inference_dir / "inference.pdiparams"
+
+    # A file left behind by an interrupted export must not be offered as a model.
+    weights.write_bytes(b"")
     response = client.get("/api/ocr/models")
     assert response.status_code == 200
     models = response.json()["models"]
     assert any(item["model_id"] == "base:PP-OCRv5_mobile_rec" for item in models)
-    assert any(item["model_id"] == f"trained:{dataset_id}:012345abcdef" for item in models)
+    trained_id = f"trained:{dataset_id}:012345abcdef"
+    assert not any(item["model_id"] == trained_id for item in models)
+    dataset_payload = client.get(f"/api/ocr/datasets/{dataset_id}").json()
+    assert dataset_payload["available_models"] == []
+
+    # Once the export has real parameters, it becomes selectable in both views.
+    weights.write_bytes(b"test")
+    response = client.get("/api/ocr/models")
+    assert response.status_code == 200
+    models = response.json()["models"]
+    assert any(item["model_id"] == trained_id for item in models)
+    dataset_payload = client.get(f"/api/ocr/datasets/{dataset_id}").json()
+    assert len(dataset_payload["available_models"]) == 1
+
+
+def test_ocr_model_catalog_keeps_unaffected_models_when_a_run_directory_disappears(
+    tmp_path: Path, monkeypatch
+) -> None:
+    root = tmp_path / "ocr"
+    root.mkdir()
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", root)
+
+    removed_runs = root / "dataset-a" / "training_runs"
+    removed_runs.mkdir(parents=True)
+    valid_inference = root / "dataset-b" / "training_runs" / "012345abcdef" / "inference"
+    valid_inference.mkdir(parents=True)
+    (valid_inference / "inference.pdiparams").write_bytes(b"valid model")
+
+    original_iterdir = Path.iterdir
+
+    def disappearing_iterdir(path: Path):
+        if path == removed_runs:
+            raise FileNotFoundError(path)
+        return original_iterdir(path)
+
+    monkeypatch.setattr(Path, "iterdir", disappearing_iterdir)
+    models = ocr_studio_api.list_ocr_recognition_models()["models"]
+
+    assert any(item["kind"] == "base" for item in models)
+    assert any(item["model_id"] == "trained:dataset-b:012345abcdef" for item in models)
+
+
+def test_ocr_model_catalog_keeps_other_models_when_one_weight_file_disappears(
+    tmp_path: Path, monkeypatch
+) -> None:
+    root = tmp_path / "ocr"
+    root.mkdir()
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", root)
+
+    missing = root / "dataset-a" / "training_runs" / "aaaaaaaaaaaa" / "inference" / "model.pdiparams"
+    valid = root / "dataset-b" / "training_runs" / "bbbbbbbbbbbb" / "inference" / "model.pdiparams"
+    missing.parent.mkdir(parents=True)
+    valid.parent.mkdir(parents=True)
+    missing.write_bytes(b"model")
+    valid.write_bytes(b"model")
+
+    original_stat = Path.stat
+
+    def disappearing_stat(path: Path, *args, **kwargs):
+        if path == missing:
+            raise FileNotFoundError(path)
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", disappearing_stat)
+    models = ocr_studio_api.list_ocr_recognition_models()["models"]
+
+    assert not any(item["model_id"] == "trained:dataset-a:aaaaaaaaaaaa" for item in models)
+    assert any(item["model_id"] == "trained:dataset-b:bbbbbbbbbbbb" for item in models)
+    assert any(item["kind"] == "base" for item in models)
+
+
+def test_dataset_payload_keeps_models_when_run_mtime_disappears(
+    tmp_path: Path, monkeypatch
+) -> None:
+    dataset_dir = tmp_path / "dataset"
+    run_dir = dataset_dir / "training_runs" / "012345abcdef"
+    inference_dir = run_dir / "inference"
+    inference_dir.mkdir(parents=True)
+    (inference_dir / "inference.pdiparams").write_bytes(b"valid model")
+
+    original_stat = Path.stat
+
+    def disappearing_run_stat(path: Path, *args, **kwargs):
+        if path == run_dir:
+            raise FileNotFoundError(path)
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", disappearing_run_stat)
+    payload = ocr_studio_api._dataset_payload("dataset", dataset_dir)
+
+    assert len(payload["available_models"]) == 1
+    assert payload["available_models"][0]["label"] == "012345abcdef"
+
+
+def test_dataset_payload_survives_training_runs_directory_disappearing(
+    tmp_path: Path, monkeypatch
+) -> None:
+    dataset_dir = tmp_path / "dataset"
+    runs_dir = dataset_dir / "training_runs"
+    runs_dir.mkdir(parents=True)
+
+    original_iterdir = Path.iterdir
+
+    def disappearing_iterdir(path: Path):
+        if path == runs_dir:
+            raise FileNotFoundError(path)
+        return original_iterdir(path)
+
+    monkeypatch.setattr(Path, "iterdir", disappearing_iterdir)
+    payload = ocr_studio_api._dataset_payload("dataset", dataset_dir)
+
+    assert payload["available_models"] == []
+
+
+def test_list_ocr_datasets_survives_root_disappearing_during_scan(
+    tmp_path: Path, monkeypatch
+) -> None:
+    root = tmp_path / "ocr"
+    root.mkdir()
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", root)
+
+    original_iterdir = Path.iterdir
+
+    def disappearing_iterdir(path: Path):
+        if path == root:
+            raise FileNotFoundError(path)
+        return original_iterdir(path)
+
+    monkeypatch.setattr(Path, "iterdir", disappearing_iterdir)
+    assert ocr_studio_api.list_ocr_datasets()["datasets"] == []
+
+
+def test_dataset_payload_keeps_corrupt_manifest_visible_for_repair(
+    tmp_path: Path
+) -> None:
+    dataset_dir = tmp_path / "handwriting"
+    dataset_dir.mkdir()
+    (dataset_dir / ocr_studio_api.MANIFEST_NAME).write_text("{not-json}\n", encoding="utf-8")
+
+    payload = ocr_studio_api._dataset_payload("handwriting", dataset_dir)
+
+    assert payload["samples"] == []
+    assert payload["summary"]["valid"] is False
+    assert "Invalid JSON" in payload["summary"]["validation_error"]
+
+
+def test_list_ocr_datasets_keeps_corrupt_manifest_visible_for_repair(
+    tmp_path: Path, monkeypatch
+) -> None:
+    root = tmp_path / "ocr"
+    dataset_dir = root / "handwriting"
+    dataset_dir.mkdir(parents=True)
+    (dataset_dir / ocr_studio_api.MANIFEST_NAME).write_text("{not-json}\n", encoding="utf-8")
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", root)
+
+    datasets = ocr_studio_api.list_ocr_datasets()["datasets"]
+
+    assert len(datasets) == 1
+    assert datasets[0]["dataset_id"] == "handwriting"
+    assert datasets[0]["summary"]["valid"] is False
+    assert "Invalid JSON" in datasets[0]["summary"]["validation_error"]
+
+
+def test_list_ocr_datasets_skips_dataset_removed_during_summary(
+    tmp_path: Path, monkeypatch
+) -> None:
+    root = tmp_path / "ocr"
+    dataset_dir = root / "handwriting"
+    dataset_dir.mkdir(parents=True)
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", root)
+
+    original_read = ocr_studio_api._dataset_summary
+
+    def disappearing_summary(path: Path):
+        if path == dataset_dir:
+            raise FileNotFoundError(path)
+        return original_read(path)
+
+    monkeypatch.setattr(ocr_studio_api, "_dataset_summary", disappearing_summary)
+    assert ocr_studio_api.list_ocr_datasets()["datasets"] == []
 
 
 def test_review_recognition_returns_unverified_crop_predictions(tmp_path, monkeypatch) -> None:

@@ -35,6 +35,7 @@ from .dataset import (
     update_crop_sample,
 )
 from .ocr_training import (
+    _has_exported_inference_weights,
     cancel_job,
     exported_recognition_model_name,
     get_job,
@@ -156,8 +157,30 @@ def _dataset_summary(dataset_dir: Path) -> dict[str, Any]:
     return summary
 
 
+def _invalid_dataset_summary(error: ValueError) -> dict[str, Any]:
+    """Keep corrupt datasets visible in the UI with an actionable validation state."""
+    return {
+        "samples": 0,
+        "sources": 0,
+        "writers": 0,
+        "by_text_style": {},
+        "splits_present": False,
+        "independent_groups": 0,
+        "verified_samples": 0,
+        "valid": False,
+        "validation_error": str(error),
+        "split_counts": {},
+        "split_group_counts": {},
+    }
+
+
 def _dataset_payload(dataset_id: str, dataset_dir: Path) -> dict[str, Any]:
-    entries = _read_manifest(dataset_dir)
+    try:
+        entries = _read_manifest(dataset_dir)
+        manifest_error = None
+    except ValueError as exc:
+        entries = []
+        manifest_error = exc
     split_data: dict[str, Any] = {}
     split_path = dataset_dir / SPLITS_NAME
     if split_path.is_file():
@@ -188,18 +211,41 @@ def _dataset_payload(dataset_id: str, dataset_dir: Path) -> dict[str, Any]:
         })
     available_models = []
     runs_dir = dataset_dir / "training_runs"
-    if runs_dir.is_dir():
-        for run_dir in sorted(runs_dir.iterdir(), key=lambda path: path.stat().st_mtime, reverse=True):
+    try:
+        run_dirs = list(runs_dir.iterdir())
+    except OSError:
+        run_dirs = []
+
+    def run_mtime(path: Path) -> float:
+        try:
+            return path.stat().st_mtime
+        except OSError:
+            # A run may be removed or become inaccessible while the list is read.
+            return 0.0
+
+    for run_dir in sorted(run_dirs, key=run_mtime, reverse=True):
+        try:
+            # The inference directory and its regular parameter files are the
+            # authoritative existence checks; a separate run_dir.stat() would
+            # reintroduce the cleanup race this listing is designed to tolerate.
             model_dir = run_dir / "inference"
-            if model_dir.is_dir() and any(model_dir.glob("*.pdiparams")):
-                available_models.append({
-                    "model_dir": str(model_dir.resolve()),
-                    "label": run_dir.name,
-                })
+            if not _has_exported_inference_weights(model_dir):
+                continue
+            model_path = str(model_dir.resolve())
+        except (OSError, RuntimeError):
+            continue
+        available_models.append({
+            "model_dir": model_path,
+            "label": run_dir.name,
+        })
     return {
         "dataset_id": dataset_id,
         "dataset_dir": str(dataset_dir),
-        "summary": _dataset_summary(dataset_dir),
+        "summary": (
+            _invalid_dataset_summary(manifest_error)
+            if manifest_error is not None
+            else _dataset_summary(dataset_dir)
+        ),
         "samples": samples,
         "available_models": available_models,
     }
@@ -320,28 +366,47 @@ def prepare_training_assets(request: TrainingAssetsRequest) -> dict[str, Any]:
 
 @router.get("/models")
 def list_ocr_recognition_models() -> dict[str, Any]:
-    """List supported base recognisers and exported models from local datasets."""
+    """List supported base recognisers and exported models from local datasets.
+
+    Dataset and training directories can be cleaned up while the catalogue is
+    being read. A transient filesystem error should only hide the affected
+    candidate, never suppress the built-in models or unrelated trained models.
+    """
     models = [
         {"model_id": model_id, "label": model_name.replace("_", " "), "kind": "base"}
         for model_id, model_name in BASE_RECOGNITION_MODELS.items()
     ]
-    if OCR_DATASET_ROOT.is_dir():
-        for dataset_dir in sorted(OCR_DATASET_ROOT.iterdir(), key=lambda path: path.name.lower()):
+    try:
+        dataset_dirs = sorted(OCR_DATASET_ROOT.iterdir(), key=lambda path: path.name.lower())
+    except OSError:
+        return {"models": models}
+
+    for dataset_dir in dataset_dirs:
+        try:
             if not dataset_dir.is_dir() or not DATASET_ID_RE.fullmatch(dataset_dir.name):
                 continue
             runs_dir = dataset_dir / "training_runs"
             if not runs_dir.is_dir():
                 continue
-            for run_dir in sorted(runs_dir.iterdir(), key=lambda path: path.name):
-                inference_dir = run_dir / "inference"
-                if run_dir.is_dir() and re.fullmatch(r"[a-f0-9]{12}", run_dir.name) and inference_dir.is_dir() and any(inference_dir.glob("*.pdiparams")):
-                    models.append({
-                        "model_id": f"trained:{dataset_dir.name}:{run_dir.name}",
-                        "label": f"{dataset_dir.name} · {run_dir.name}",
-                        "kind": "trained",
-                    })
-    return {"models": models}
+            run_dirs = sorted(runs_dir.iterdir(), key=lambda path: path.name)
+        except OSError:
+            continue
 
+        for run_dir in run_dirs:
+            try:
+                if not run_dir.is_dir() or not re.fullmatch(r"[a-f0-9]{12}", run_dir.name):
+                    continue
+                inference_dir = run_dir / "inference"
+                if not _has_exported_inference_weights(inference_dir):
+                    continue
+            except OSError:
+                continue
+            models.append({
+                "model_id": f"trained:{dataset_dir.name}:{run_dir.name}",
+                "label": f"{dataset_dir.name} · {run_dir.name}",
+                "kind": "trained",
+            })
+    return {"models": models}
 
 @router.post("/recognize-review")
 def recognize_review_crops(
@@ -411,7 +476,7 @@ def recognize_review_crops(
             dataset_dir = _dataset_dir(parts[1])
             training_root = (dataset_dir / "training_runs").resolve()
             model_dir = (training_root / parts[2] / "inference").resolve()
-            if not model_dir.is_relative_to(training_root) or not model_dir.is_dir() or not any(model_dir.glob("*.pdiparams")):
+            if not model_dir.is_relative_to(training_root) or not _has_exported_inference_weights(model_dir):
                 raise ValueError("Selected fine-tuned model is missing or is outside this dataset's training_runs folder.")
             model_name = exported_recognition_model_name(model_dir)
         else:
@@ -456,12 +521,26 @@ def recognize_review_crops(
 def list_ocr_datasets() -> dict[str, Any]:
     OCR_DATASET_ROOT.mkdir(parents=True, exist_ok=True)
     datasets = []
-    for child in sorted(OCR_DATASET_ROOT.iterdir(), key=lambda path: path.name.lower()):
-        if child.is_dir() and DATASET_ID_RE.fullmatch(child.name):
-            datasets.append({
-                "dataset_id": child.name,
-                "summary": _dataset_summary(child),
-            })
+    try:
+        children = sorted(OCR_DATASET_ROOT.iterdir(), key=lambda path: path.name.lower())
+    except OSError:
+        children = []
+
+    for child in children:
+        try:
+            if not child.is_dir() or not DATASET_ID_RE.fullmatch(child.name):
+                continue
+            summary = _dataset_summary(child)
+        except (OSError, RuntimeError):
+            continue
+        except ValueError as exc:
+            # Keep damaged datasets visible so users know data needs repair;
+            # silently omitting them makes saved work appear to have vanished.
+            summary = _invalid_dataset_summary(exc)
+        datasets.append({
+            "dataset_id": child.name,
+            "summary": summary,
+        })
     return {"datasets": datasets, "dataset_root": str(OCR_DATASET_ROOT)}
 
 
@@ -476,7 +555,14 @@ def create_ocr_dataset(request: CreateDatasetRequest) -> dict[str, Any]:
         target.mkdir(parents=False, exist_ok=False)
     except FileExistsError as exc:
         raise HTTPException(status_code=409, detail="A dataset with that name already exists.") from exc
-    (target / MANIFEST_NAME).write_text("", encoding="utf-8")
+    try:
+        (target / MANIFEST_NAME).write_text("", encoding="utf-8")
+    except OSError as exc:
+        shutil.rmtree(target, ignore_errors=True)
+        raise HTTPException(
+            status_code=500,
+            detail="Could not initialise the OCR dataset. Check the local server log.",
+        ) from exc
     return _dataset_payload(slug, target)
 
 

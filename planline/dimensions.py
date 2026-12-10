@@ -29,9 +29,26 @@ UNIT_ALIASES = {
 
 
 def _normalise_number(raw: str) -> tuple[Decimal | None, str | None]:
-    value = raw.strip().replace(" ", "")
+    value = raw.strip()
     if not value:
         return None, "No numeric value was found."
+    if " " in value:
+        if "," in value and "." in value:
+            return None, "Spaces cannot be combined with both comma and dot separators."
+        unsigned = value[1:] if value[:1] in {"+", "-"} else value
+        parts = re.split(r"[,.]", unsigned, maxsplit=1)
+        integer_part = parts[0]
+        if len(parts) == 2 and " " in parts[1]:
+            return None, "Spaces are not allowed inside the decimal part."
+        groups = integer_part.split(" ")
+        if (
+            any(not group.isdigit() for group in groups)
+            or len(groups) < 2
+            or not 1 <= len(groups[0]) <= 3
+            or any(len(group) != 3 for group in groups[1:])
+        ):
+            return None, "Spaces may only separate complete three-digit thousands groups."
+        value = value.replace(" ", "")
     if not re.fullmatch(r"[+-]?[0-9.,]+", value):
         return None, "The numeric part contains unsupported characters."
 
@@ -63,6 +80,10 @@ def _normalise_number(raw: str) -> tuple[Decimal | None, str | None]:
             canonical = "".join(groups)
         else:
             left, right = value.split(",")
+            if not right:
+                return None, "A comma separator must be followed by digits."
+            if len(right) == 3 and left.startswith("0"):
+                return None, "A leading zero with a three-digit comma suffix may be a decimal or a thousands separator."
             if len(right) == 3 and 1 <= len(left) <= 3:
                 canonical = left + right
             else:
@@ -74,6 +95,8 @@ def _normalise_number(raw: str) -> tuple[Decimal | None, str | None]:
                 return None, "The dot grouping is ambiguous."
             return None, "A dot followed by three digits may be a decimal or a thousands separator."
         left, right = value.split(".")
+        if not right:
+            return None, "A dot separator must be followed by digits."
         if len(right) == 3 and 1 <= len(left) <= 3:
             return None, "A dot followed by three digits may be a decimal or a thousands separator."
         canonical = left + "." + right

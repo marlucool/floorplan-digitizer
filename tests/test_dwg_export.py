@@ -87,3 +87,55 @@ def test_dwg_export_explains_when_converter_is_missing(monkeypatch) -> None:
 
     assert response.status_code == 503
     assert "ODA File Converter is not installed" in response.json()["detail"]
+
+
+def test_dwg_export_preserves_http_exceptions_from_export(monkeypatch) -> None:
+    monkeypatch.setattr(api, "odafc", FakeODAFileConverter)
+
+    def reject_export(_request):
+        raise api.HTTPException(
+            status_code=409,
+            detail="The requested export state is not available.",
+        )
+
+    monkeypatch.setattr(api, "export_manual_geometry_dxf", reject_export)
+
+    response = TestClient(api.app).post(
+        "/api/export-dwg",
+        json=geometry_payload(),
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "The requested export state is not available."
+
+
+def test_dwg_export_reports_unexpected_converter_errors_as_server_errors(
+    monkeypatch,
+    caplog,
+) -> None:
+    class BrokenODAFileConverter(FakeODAFileConverter):
+        @staticmethod
+        def convert(
+            source_path,
+            target_path,
+            *,
+            version: str,
+            audit: bool,
+            replace: bool,
+        ) -> None:
+            raise RuntimeError("internal converter diagnostic")
+
+    monkeypatch.setattr(api, "odafc", BrokenODAFileConverter)
+
+    with caplog.at_level("ERROR", logger="planline.api"):
+        response = TestClient(api.app).post(
+            "/api/export-dwg",
+            json=geometry_payload(),
+        )
+
+    assert response.status_code == 500
+    assert response.json()["detail"] == (
+        "DWG conversion failed. Check the local server log; DXF export remains available."
+    )
+    assert "internal converter diagnostic" not in response.json()["detail"]
+    assert "DWG conversion failed" in caplog.text

@@ -9,6 +9,7 @@ import json
 import os
 import queue
 import re
+import stat
 import subprocess
 import sys
 import threading
@@ -328,11 +329,25 @@ def _run_process(job_id: str, command: list[str], cwd: Path, step: str) -> int:
 
 
 def _has_exported_inference_weights(inference_dir: Path) -> bool:
-    """Require a non-empty Paddle Inference parameter file before publishing a model."""
-    return inference_dir.is_dir() and any(
-        path.is_file() and path.stat().st_size > 0
-        for path in inference_dir.glob("*.pdiparams")
-    )
+    """Require a non-empty regular Paddle Inference parameter file before publishing a model.
+
+    Use one stat call per candidate and treat files disappearing during a scan as
+    unavailable. A transient cleanup must not abort the OCR model catalogue.
+    """
+    try:
+        if not inference_dir.is_dir():
+            return False
+    except OSError:
+        return False
+
+    for path in inference_dir.glob("*.pdiparams"):
+        try:
+            metadata = path.stat()
+        except OSError:
+            continue
+        if stat.S_ISREG(metadata.st_mode) and metadata.st_size > 0:
+            return True
+    return False
 
 
 def _finish(job_id: str, status: str, **fields: Any) -> None:
@@ -533,7 +548,7 @@ def start_benchmark_job(
         if (
             not selected_model_dir.is_dir()
             or not selected_model_dir.is_relative_to((dataset_dir / "training_runs").resolve())
-            or not any(selected_model_dir.glob("*.pdiparams"))
+            or not _has_exported_inference_weights(selected_model_dir)
         ):
             raise ValueError("Select an exported fine-tuned model from this dataset's training_runs folder.")
     else:

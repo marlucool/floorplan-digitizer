@@ -20,7 +20,7 @@ from .dimensions import interpret_dimension_text
 class ReconstructionDetection(BaseModel):
     id: str = Field(min_length=1, max_length=100)
     class_name: str = Field(min_length=1, max_length=40)
-    confidence: float = Field(ge=0, le=1)
+    confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
     bbox: dict[str, float]
 
 
@@ -40,7 +40,7 @@ class WallReconstructionRequest(BaseModel):
     detections: list[ReconstructionDetection] = Field(min_length=1, max_length=5_000)
     dimensions: list[ConfirmedDimensionInput] = Field(default_factory=list, max_length=500)
     default_unit: Literal["mm", "cm", "m", "in", "ft"] | None = None
-    scale_consistency_percent: float = Field(default=5.0, gt=0, le=15)
+    scale_consistency_percent: float = Field(default=5.0, gt=0, le=15, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def validate_source(self) -> "WallReconstructionRequest":
@@ -295,6 +295,9 @@ def _junction_candidates(
     return candidates
 
 
+_MAX_OPENING_CANDIDATE_WALLS = 200
+
+
 def _opening_candidates(
     wall_detections: list[ReconstructionDetection],
     pixels_per_mm_x: float,
@@ -308,6 +311,11 @@ def _opening_candidates(
     This is a deliberately conservative gap heuristic, not a door/window
     classifier. It only reports candidates; it never changes wall geometry.
     """
+    if len(wall_detections) > _MAX_OPENING_CANDIDATE_WALLS:
+        # The gap search checks candidate pairs against other wall boxes. Bound
+        # this optional heuristic so dense detector output cannot cause cubic work.
+        return []
+
     walls = [
         (detection, _rect(detection), _axis(_rect(detection)))
         for detection in wall_detections
@@ -366,8 +374,8 @@ def _opening_candidates(
 
             pair_ids = {first_detection.id, second_detection.id}
             blocked = False
-            for other_detection, other, other_orientation in walls:
-                if other_detection.id in pair_ids or other_orientation != orientation:
+            for other_detection, other, _other_orientation in walls:
+                if other_detection.id in pair_ids:
                     continue
                 if orientation == "horizontal":
                     crosses_gap = other["x1"] < gap_bbox["x2"] and other["x2"] > gap_bbox["x1"]
@@ -463,6 +471,11 @@ def reconstruct_wall_edges(
         "X and Y scales are derived independently from confirmed dimensions. Local perspective, skew and paper distortion are not rectified.",
         "Inspect every generated edge against the source scan before relying on the DXF.",
     ]
+    if len(wall_detections) > _MAX_OPENING_CANDIDATE_WALLS:
+        warnings.append(
+            f"Opening suggestions were skipped because the scan contains more than "
+            f"{_MAX_OPENING_CANDIDATE_WALLS} wall detections. Wall-face draft edges were still generated."
+        )
     if any(item.get("unit_assumed") for item in measurements):
         warnings.append(
             "At least one dimension used the explicitly selected drawing-wide default unit because no suffix was written. Confirm the unit declaration in the source drawing."
