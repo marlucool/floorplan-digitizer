@@ -15,15 +15,31 @@ interface PlanlineRecentProjectsApi {
 
 interface Window {
   PlanlineRecentProjects?: PlanlineRecentProjectsApi;
+  PLANLINE_PREVIEW?: boolean;
+}
+
+interface PreviewProjectHandoff {
+  handoffId: string;
+  fileName: string;
+  mimeType: string;
+  lastModified: number;
+  createdAt: number;
+  base64: string;
 }
 
 (() => {
   const STORAGE_KEY = "planline-recent-projects-v1";
+  const PREVIEW_HANDOFF_KEY = "planline-preview-project-handoff-v1";
+  const PREVIEW_MODE = window.PLANLINE_PREVIEW === true;
   const MAX_RECENTS = 8;
+
+  function projectStorage(): Storage {
+    return PREVIEW_MODE ? sessionStorage : localStorage;
+  }
 
   function read(): RecentProject[] {
     try {
-      const value: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      const value: unknown = JSON.parse(projectStorage().getItem(STORAGE_KEY) || "[]");
       return Array.isArray(value)
         ? value.filter((item: unknown): item is RecentProject =>
             typeof item === "object" && item !== null &&
@@ -53,7 +69,7 @@ interface Window {
       ...read().filter(item => item.fileName !== safeFileName)
     ];
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next.slice(0, MAX_RECENTS)));
+      projectStorage().setItem(STORAGE_KEY, JSON.stringify(next.slice(0, MAX_RECENTS)));
     } catch {
       // Recent history is optional; saving the actual project must still succeed.
     }
@@ -62,7 +78,7 @@ interface Window {
 
   function clear(): void {
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      projectStorage().removeItem(STORAGE_KEY);
     } catch {
       // Ignore unavailable storage.
     }
@@ -92,6 +108,32 @@ interface Window {
 
   async function queueFile(file: File): Promise<string> {
     const handoffId = createHandoffId();
+    if (PREVIEW_MODE) {
+      // GitHub Pages PR previews share one origin. Keep preview handoffs in
+      // this tab's session storage rather than origin-wide IndexedDB.
+      if (file.size > 3 * 1024 * 1024) {
+        throw new Error("This preview can hand off projects up to 3 MB. Open Drawing and select larger files there.");
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = "";
+      for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+      }
+      const handoff: PreviewProjectHandoff = {
+        handoffId,
+        fileName: file.name,
+        mimeType: file.type,
+        lastModified: file.lastModified,
+        createdAt: Date.now(),
+        base64: btoa(binary)
+      };
+      try {
+        sessionStorage.setItem(PREVIEW_HANDOFF_KEY, JSON.stringify(handoff));
+      } catch {
+        throw new Error("This browser tab could not store the selected project. Open Drawing and select the file there.");
+      }
+      return handoffId;
+    }
     const db = await openDatabase();
     return new Promise((resolve, reject) => {
       const transaction = db.transaction("pending", "readwrite");
@@ -113,6 +155,28 @@ interface Window {
 
   async function takeQueuedFile(handoffId: string): Promise<File | null> {
     if (!/^[a-z0-9-]{12,80}$/i.test(handoffId)) return null;
+    if (PREVIEW_MODE) {
+      let handoff: PreviewProjectHandoff | null = null;
+      try {
+        const stored = sessionStorage.getItem(PREVIEW_HANDOFF_KEY);
+        if (stored) handoff = JSON.parse(stored) as PreviewProjectHandoff;
+      } catch {
+        sessionStorage.removeItem(PREVIEW_HANDOFF_KEY);
+        return null;
+      }
+      if (!handoff || handoff.handoffId !== handoffId) return null;
+      sessionStorage.removeItem(PREVIEW_HANDOFF_KEY);
+      if (Date.now() - handoff.createdAt > 10 * 60 * 1000) return null;
+      const binary = atob(handoff.base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index++) {
+        bytes[index] = binary.charCodeAt(index);
+      }
+      return new File([bytes], handoff.fileName, {
+        type: handoff.mimeType,
+        lastModified: handoff.lastModified
+      });
+    }
     const db = await openDatabase();
     return new Promise((resolve, reject) => {
       const transaction = db.transaction("pending", "readwrite");
