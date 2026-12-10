@@ -27,11 +27,13 @@ GitHub Pages is deliberately a static, backend-free UI preview. `scripts/build_u
 - displays one **STATIC DESKTOP PREVIEW** banner;
 - does not load a sample drawing or fabricate detection results;
 - blocks API calls instead of sending drawings to a server;
-- disables file, analysis, OCR, training, export and update actions while keeping navigation, theme switching and documentation search available.
+- allows raster images to be opened locally in the browser, without uploading them;
+- provides manual wall and room drawing, two-point scale references, local .planline open/save, review JSON and SVG linework export;
+- keeps AI analysis, OCR, training, automatic wall reconstruction, DXF/DWG conversion and update actions disabled.
 
 The `/architecture` route is retained only as a redirect to `Documentation → Architecture overview`; there is no second architecture viewer. The concise system overview lives in `docs/ARCHITECTURE.md`, while `docs/ENGINEERING_ROADMAP.md` contains implementation details and remaining work.
 
-The **STATIC DESKTOP PREVIEW** banner is the only user-facing explanation of the Pages backend limitation. It is placed at the top of each preview page, including generated Documentation and Architecture pages. Keep preview restrictions in the controls themselves; do not repeat “no backend”, “static preview” or disabled-feature explanations in dashboard cards, workspace panels or inline notes. The preview tests enforce the single-banner rule.
+The **STATIC DESKTOP PREVIEW** banner is the only user-facing explanation of the Pages runtime boundary. It is placed at the top of each preview page, including generated Documentation and Architecture pages. Local manual editing must be labelled as user-created work, never as AI output or verified geometry. Keep unavailable backend actions disabled in the controls; do not repeat “no backend”, “static preview” or disabled-feature explanations in dashboard cards, workspace panels or inline notes. The preview tests enforce the single-banner rule.
 
 A PR preview is built from the PR's `web/` and `docs/` files by the trusted Pages workflow. The build script itself is taken from `main` so untrusted PR Python code is not executed with the Pages deployment permissions. The preview is refreshed only after the `Desktop UI preview` workflow successfully builds and deploys the Pages artifact. Its PR link is under `/pr-preview/<number>/`.
 
