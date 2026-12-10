@@ -809,6 +809,26 @@ def test_workspace_layouts_reflow_without_overlapping_at_breakpoints() -> None:
                     }, "Projects", width)
                     if width in screenshot_widths:
                         _capture_ui_review(page, f"responsive-projects-{width}.png", full_page=True)
+                    if width <= 760:
+                        page.locator(".nav-menu-toggle").click()
+                        menu_geometry = page.locator("#primaryNavigation").evaluate("""node => {
+                          const rect = node.getBoundingClientRect();
+                          const theme = document.querySelector("#themeToggle").getBoundingClientRect();
+                          return {
+                            viewport: document.documentElement.clientWidth,
+                            menu: {left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom},
+                            theme: {left: theme.left, right: theme.right, top: theme.top, bottom: theme.bottom}
+                          };
+                        }""")
+                        assert menu_geometry["menu"]["left"] >= 0, menu_geometry
+                        assert menu_geometry["menu"]["right"] <= menu_geometry["viewport"] + 1, menu_geometry
+                        assert menu_geometry["theme"]["left"] >= menu_geometry["menu"]["left"], menu_geometry
+                        assert menu_geometry["theme"]["right"] <= menu_geometry["menu"]["right"] + 1, menu_geometry
+                        assert menu_geometry["theme"]["top"] >= menu_geometry["menu"]["top"], menu_geometry
+                        assert menu_geometry["theme"]["bottom"] <= menu_geometry["menu"]["bottom"] + 1, menu_geometry
+                        if width in screenshot_widths:
+                            _capture_ui_review(page, f"responsive-projects-menu-{width}.png", full_page=True)
+                        page.locator(".nav-menu-toggle").click()
 
                     # Drawing: the source sidebar, canvas panel and toolbar
                     # controls may stack or wrap, but may never collide.
