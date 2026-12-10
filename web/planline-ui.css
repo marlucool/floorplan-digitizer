@@ -7605,3 +7605,25 @@ body.architecture-page .top-links .repo-link[aria-current="page"]::after {
     font-size: 11px;
   }
 }
+
+/* Projects gallery readability: keep filenames and card actions legible at a glance. */
+body[data-page="dashboard"] .recent-project-copy strong {
+  font-size: 14px;
+  line-height: 1.4;
+}
+body[data-page="dashboard"] .recent-project-copy span {
+  font-size: 12px;
+}
+body[data-page="dashboard"] .recent-project-filename {
+  font-size: 11px;
+}
+body[data-page="dashboard"] .recent-project-open {
+  min-height: 36px;
+  font-size: 12px !important;
+}
+body[data-page="dashboard"] .projects-health-copy strong {
+  font-size: 14px;
+}
+body[data-page="dashboard"] .projects-health-copy span {
+  font-size: 13px;
+}
