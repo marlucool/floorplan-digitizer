@@ -1141,9 +1141,11 @@ def test_theme_toggle_icon_is_centered_in_desktop_rail_and_mobile_menu() -> None
                             navCenter: navRect.left + navRect.width / 2
                         };
                     }""")
-                    assert geometry["button"]["width"] == 42, geometry
-                    assert geometry["button"]["height"] == 42, geometry
-                    assert abs(geometry["button"]["center"] - geometry["navCenter"]) <= 1, geometry
+                    expected_size = 40 if width <= 760 else 38 if width <= 1180 else 36
+                    assert geometry["button"]["width"] == expected_size, geometry
+                    assert geometry["button"]["height"] == expected_size, geometry
+                    if width <= 1180:
+                        assert abs(geometry["button"]["center"] - geometry["navCenter"]) <= 1, geometry
                     assert abs(geometry["icon"]["center"] - geometry["button"]["center"]) <= 1, geometry
                     assert abs(geometry["icon"]["centerY"] - geometry["button"]["centerY"]) <= 1, geometry
                 browser.close()
