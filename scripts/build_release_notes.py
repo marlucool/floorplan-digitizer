@@ -32,8 +32,18 @@ def extract_release_notes(changelog: str, tag: str) -> str:
     start: int | None = None
     end = len(lines)
 
+    fence: tuple[str, int] | None = None
     for index, line in enumerate(lines):
-        heading = HEADING_PATTERN.fullmatch(line.strip())
+        stripped = line.strip()
+        marker = re.match(r"^(`{3,}|~{3,})(.*)$", stripped)
+        if fence is not None:
+            if marker and marker.group(1)[0] == fence[0] and len(marker.group(1)) >= fence[1] and not marker.group(2).strip():
+                fence = None
+            continue
+        if marker:
+            fence = (marker.group(1)[0], len(marker.group(1)))
+            continue
+        heading = HEADING_PATTERN.fullmatch(stripped)
         if not heading:
             continue
         if start is None and heading.group("version") == version:
@@ -51,7 +61,7 @@ def extract_release_notes(changelog: str, tag: str) -> str:
     section = lines[start:end]
     paragraphs: list[str] = []
     current: list[str] = []
-    fenced = False
+    fence: tuple[str, int] | None = None
     list_indent: int | None = None
 
     def flush() -> None:
@@ -64,12 +74,15 @@ def extract_release_notes(changelog: str, tag: str) -> str:
     for line in section:
         stripped = line.strip()
         indent = len(line) - len(line.lstrip())
-        if stripped.startswith("```") or stripped.startswith("~~~"):
+        marker = re.match(r"^(`{3,}|~{3,})(.*)$", stripped)
+        if fence is not None:
             flush()
-            fenced = not fenced
+            if marker and marker.group(1)[0] == fence[0] and len(marker.group(1)) >= fence[1] and not marker.group(2).strip():
+                fence = None
             continue
-        if fenced:
+        if marker:
             flush()
+            fence = (marker.group(1)[0], len(marker.group(1)))
             continue
         if not stripped:
             flush()
