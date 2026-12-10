@@ -3295,7 +3295,8 @@ function buildReviewObject() {
     calibration: state.calibration.applied ? { ...state.calibration.applied } : null,
     analysis: {
       model: result.analysis_mode === "manual_geometry_only" ? "none" : "yolo_floorplan.pt",
-      confidence_threshold: result.confidence_threshold ?? 0.25,
+      confidence_threshold: result.analysis_mode === "manual_geometry_only"
+        ? null : result.confidence_threshold ?? 0.25,
       status: state.reconstruction ? "dimension_constrained_wall_edge_draft" :
         result.analysis_mode === "manual_geometry_only" ? "manual_geometry_only" : "candidate_detection_only",
       preprocessing: result.preprocessing || { brightness: 0, contrast: 1, method: "linear_intensity_only" },
