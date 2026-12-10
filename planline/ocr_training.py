@@ -669,6 +669,10 @@ def start_benchmark_job(
     """Run OCR over all crops, then score only the held-out test split."""
     if device not in {"cpu", "gpu:0"}:
         raise ValueError("device must be cpu or gpu:0.")
+    if model_dir is None and model not in MODEL_NAMES.values():
+        raise ValueError(
+            "model must be PP-OCRv5_mobile_rec or PP-OCRv5_server_rec."
+        )
     from .dataset import validate_dataset
 
     validate_dataset(dataset_dir)

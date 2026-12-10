@@ -217,6 +217,17 @@ def test_exported_inference_model_requires_nonempty_parameter_file(tmp_path: Pat
     weights.write_bytes(b"model-weights")
     assert _has_exported_inference_weights(inference_dir)
 
+def test_benchmark_job_rejects_unregistered_base_model_before_dataset_access(tmp_path: Path) -> None:
+    from planline.ocr_training import start_benchmark_job
+
+    with pytest.raises(ValueError, match="PP-OCRv5_mobile_rec or PP-OCRv5_server_rec"):
+        start_benchmark_job(
+            tmp_path / "does-not-exist",
+            model="untrusted-model-name",
+            device="cpu",
+        )
+
+
 def test_cancel_terminates_child_processes_that_inherit_stdout_pipe(tmp_path: Path) -> None:
     import os
     import sys

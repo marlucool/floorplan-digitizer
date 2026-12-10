@@ -784,6 +784,32 @@ def test_gpu_training_is_rejected_when_paddle_cuda_is_unavailable(monkeypatch, t
     assert "PaddlePaddle GPU support is not available" in response.json()["detail"]
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"model": "untrusted-custom-model"},
+        {"device": "gpu:1"},
+        {"device": "remote"},
+    ],
+)
+def test_benchmark_route_rejects_unsupported_model_and_device_before_starting(
+    monkeypatch, payload: dict[str, str]
+) -> None:
+    monkeypatch.setattr(ocr_studio_api, "_require_supported_paddle_python", lambda: None)
+    monkeypatch.setattr(
+        ocr_studio_api,
+        "start_benchmark_job",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("benchmark must not start")),
+    )
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+
+    response = client.post("/api/ocr/datasets/example/benchmark", json=payload)
+
+    assert response.status_code == 422
+
+
 def test_gpu_benchmark_and_recognition_are_rejected_without_cuda(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(ocr_studio_api, "_require_supported_paddle_python", lambda: None)
     monkeypatch.setattr(ocr_studio_api, "_paddle_gpu_available", lambda: False)

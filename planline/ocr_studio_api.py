@@ -6,7 +6,6 @@ import importlib.util
 import io
 import json
 import logging
-import logging
 import os
 import shutil
 import stat
@@ -16,7 +15,7 @@ import threading
 import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from starlette.background import BackgroundTask
@@ -105,9 +104,9 @@ class StartTrainingRequest(BaseModel):
 
 
 class StartBenchmarkRequest(BaseModel):
-    model: str = Field(default="PP-OCRv5_mobile_rec", max_length=128)
+    model: Literal["PP-OCRv5_mobile_rec", "PP-OCRv5_server_rec"] = "PP-OCRv5_mobile_rec"
     model_dir: str | None = Field(default=None, max_length=2048)
-    device: str = "cpu"
+    device: Literal["cpu", "gpu:0"] = "cpu"
 
 
 def _dataset_dir(dataset_id: str, *, must_exist: bool = True) -> Path:
