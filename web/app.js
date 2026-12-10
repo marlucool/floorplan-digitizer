@@ -352,7 +352,7 @@ function setFile(file, options = {}) {
         $("#dimensionTextReview").classList.add("hidden");
         $("#dimensionTextReview").open = false;
         $(".limitations")?.classList.add("hidden");
-        showNotice("Manual editing ready", "No AI analysis has been run. Draw walls and rooms manually, set a reference scale and save a local project. AI detection, OCR and automatic reconstruction require the installed app.");
+        showNotice("Manual editing ready", "This image has not been analysed. Wall and room geometry created here is user-drawn and unverified.");
         updateWorkflow("draw");
       } catch (error) {
         showNotice("Local editing unavailable", error.message || "The browser could not prepare this image for manual editing.");
