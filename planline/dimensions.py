@@ -82,6 +82,8 @@ def _normalise_number(raw: str) -> tuple[Decimal | None, str | None]:
             left, right = value.split(",")
             if not right:
                 return None, "A comma separator must be followed by digits."
+            if len(right) == 3 and left == "0":
+                return None, "A leading zero with a three-digit comma suffix may be a decimal or a thousands separator."
             if len(right) == 3 and 1 <= len(left) <= 3:
                 canonical = left + right
             else:

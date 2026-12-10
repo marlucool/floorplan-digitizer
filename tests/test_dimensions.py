@@ -42,6 +42,12 @@ def test_bare_number_never_assumes_millimetres() -> None:
     assert "unit is not written" in result["reason"]
 
 
+def test_zero_leading_comma_three_digit_value_is_ambiguous() -> None:
+    result = interpret_dimension_text("0,500 mm")
+    assert result["status"] == "ambiguous"
+    assert result["value_mm"] is None
+
+
 def test_dot_thousands_separator_is_reported_as_ambiguous() -> None:
     result = interpret_dimension_text("4.200 mm")
     assert result["status"] == "ambiguous"
