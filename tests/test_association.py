@@ -135,6 +135,7 @@ def test_non_adjacent_wall_pairs_remain_available_for_overall_dimensions() -> No
         detection("value", "dimension_value", (85, 31, 115, 49)),
         detection("line", "dimension_line", (10, 54, 190, 58)),
         detection("wall-left", "wall", (10, 60, 20, 180)),
+        detection("wall-left-duplicate-centre", "wall", (12, 60, 18, 180)),
         detection("wall-inner", "wall", (90, 60, 100, 180)),
         detection("wall-right", "wall", (180, 60, 190, 180)),
     ]

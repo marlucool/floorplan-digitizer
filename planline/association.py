@@ -12,6 +12,7 @@ is confirmed here and no pixel-to-unit scale is inferred.
 """
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from math import exp, isfinite
 from typing import Any
 
@@ -183,6 +184,8 @@ def _wall_span_candidates(
     # detection. This permits several labels on one chained line.
     candidates: list[dict[str, Any]] = []
 
+    wall_axis_centres = [item[2] for item in eligible]
+
     # The eligible list is already sorted by wall-axis centre. Enumerating
     # pairs gives the intervening-wall count in O(1) instead of rescanning
     # every eligible wall for every pair (which made this inner search cubic).
@@ -218,7 +221,9 @@ def _wall_span_candidates(
             endpoint_error = endpoint_residual / max(span_length, line_length, 1.0)
             perpendicular_tolerance = max(first[5], second[5], 1.0)
             perpendicular_error = max(first[4], second[4]) / perpendicular_tolerance
-            intervening = second_index - first_index - 1
+            intervening = bisect_left(wall_axis_centres, second[2]) - bisect_right(
+                wall_axis_centres, first[2]
+            )
             line_centre_offset = line_centre - gap_centre
 
             # Text-to-gap position and line coverage dominate. Endpoint alignment
