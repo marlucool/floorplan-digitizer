@@ -8,10 +8,12 @@ from __future__ import annotations
 import json
 import os
 import queue
+import signal
 import re
 import subprocess
 import sys
 import threading
+import tempfile
 import time
 import uuid
 from datetime import datetime, timezone
@@ -168,12 +170,26 @@ def _persist_job_locked(job: dict[str, Any]) -> None:
         return
     state_path = Path(state_path_value)
     state_path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = state_path.with_name(state_path.name + ".tmp")
-    temporary.write_text(
-        json.dumps(_public_job(job), indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
-    temporary.replace(state_path)
+    temporary: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            newline="\n",
+            prefix=f".{state_path.name}.",
+            suffix=".tmp",
+            dir=state_path.parent,
+            delete=False,
+        ) as handle:
+            temporary = Path(handle.name)
+            handle.write(json.dumps(_public_job(job), indent=2, ensure_ascii=False) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, state_path)
+        temporary = None
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def _restore_job(job_id: str) -> dict[str, Any] | None:
@@ -262,6 +278,42 @@ def get_job(job_id: str) -> dict[str, Any] | None:
         return _public_job(job)
 
 
+def _signal_process_tree(process: subprocess.Popen[str], *, force: bool) -> None:
+    """Signal the whole OCR subprocess group, including DataLoader workers."""
+    if os.name == "nt":
+        taskkill = Path(os.environ.get("SystemRoot", r"C:\\Windows")) / "System32" / "taskkill.exe"
+        command = [str(taskkill), "/PID", str(process.pid), "/T"]
+        if force:
+            command.append("/F")
+        try:
+            subprocess.run(
+                command,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+                timeout=5,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, subprocess.SubprocessError):
+            # Fall back to the direct child if taskkill is unavailable.
+            try:
+                process.kill() if force else process.terminate()
+            except OSError:
+                pass
+        return
+
+    try:
+        os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    except OSError:
+        try:
+            process.kill() if force else process.terminate()
+        except OSError:
+            pass
+
+
 def _run_process(job_id: str, command: list[str], cwd: Path, step: str) -> int:
     with _JOB_LOCK:
         job = _JOBS[job_id]
@@ -271,6 +323,11 @@ def _run_process(job_id: str, command: list[str], cwd: Path, step: str) -> int:
         job["status"] = "running"
         _persist_job_locked(job)
     _append_log(job_id, "$ " + subprocess.list2cmdline(command))
+    process_options: dict[str, Any] = {}
+    if os.name == "nt":
+        process_options["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    else:
+        process_options["start_new_session"] = True
     process = subprocess.Popen(
         command,
         cwd=str(cwd),
@@ -281,12 +338,13 @@ def _run_process(job_id: str, command: list[str], cwd: Path, step: str) -> int:
         errors="replace",
         bufsize=1,
         env=os.environ.copy(),
+        **process_options,
     )
     assert process.stdout is not None
 
-    # Drain stdout on a dedicated thread. Reading the pipe directly in this
-    # thread made cancellation depend on the child printing another line:
-    # quiet or stalled processes could therefore run forever after Cancel.
+    # Drain stdout on a dedicated thread so cancellation never depends on the
+    # child producing another line. The process-group signal also terminates
+    # multiprocessing workers that inherited the pipe from the training process.
     output: queue.Queue[str | None] = queue.Queue()
 
     def _read_output() -> None:
@@ -307,21 +365,27 @@ def _run_process(job_id: str, command: list[str], cwd: Path, step: str) -> int:
     reader.start()
 
     cancel_started: float | None = None
+    orphan_drain_started: float | None = None
+    forced_termination = False
     reader_finished = False
     try:
         while not reader_finished or process.poll() is None:
-            if cancel_event.is_set() and process.poll() is None:
+            now = time.monotonic()
+            if cancel_event.is_set():
                 if cancel_started is None:
-                    cancel_started = time.monotonic()
-                    try:
-                        process.terminate()
-                    except OSError:
-                        pass
-                elif time.monotonic() - cancel_started >= 3:
-                    try:
-                        process.kill()
-                    except OSError:
-                        pass
+                    cancel_started = now
+                    _signal_process_tree(process, force=False)
+                elif not forced_termination and now - cancel_started >= 3:
+                    _signal_process_tree(process, force=True)
+                    forced_termination = True
+            elif process.poll() is not None and not reader_finished:
+                # A grandchild can inherit stdout after its parent exits. Do
+                # not leave the reader blocked forever on that orphaned pipe.
+                if orphan_drain_started is None:
+                    orphan_drain_started = now
+                elif not forced_termination and now - orphan_drain_started >= 3:
+                    _signal_process_tree(process, force=True)
+                    forced_termination = True
 
             try:
                 line = output.get(timeout=0.1)
@@ -335,16 +399,13 @@ def _run_process(job_id: str, command: list[str], cwd: Path, step: str) -> int:
 
         return process.wait()
     finally:
+        if process.poll() is None or reader.is_alive():
+            _signal_process_tree(process, force=True)
         if process.poll() is None:
-            try:
-                process.kill()
-            except OSError:
-                pass
             process.wait()
         reader.join(timeout=2)
         with _JOB_LOCK:
             _PROCESSES.pop(job_id, None)
-
 
 def _smoke_test_exported_recognizer(
     inference_dir: Path,
@@ -389,6 +450,10 @@ def _finish(job_id: str, status: str, **fields: Any) -> None:
         job = _JOBS.get(job_id)
         if job is None:
             return
+        fields = dict(fields)
+        if status in {"completed", "completed_no_export"} and job["cancel_event"].is_set():
+            status = "cancelled"
+            fields.pop("error", None)
         job.update(fields)
         job["status"] = status
         job["finished_at"] = datetime.now(timezone.utc).isoformat()
@@ -562,6 +627,11 @@ def _training_worker(
                 ),
                 checkpoint=str(weights),
             )
+            return
+        with _JOB_LOCK:
+            cancelled = _JOBS[job_id]["cancel_event"].is_set()
+        if cancelled:
+            _finish(job_id, "cancelled", checkpoint=str(weights))
             return
         _append_log(job_id, "Exported model passed the installed PaddleOCR inference smoke test.")
         _finish(

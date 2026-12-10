@@ -217,6 +217,116 @@ def test_exported_inference_model_requires_nonempty_parameter_file(tmp_path: Pat
     weights.write_bytes(b"model-weights")
     assert _has_exported_inference_weights(inference_dir)
 
+def test_training_job_cancelled_during_smoke_test_is_not_reported_complete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import threading
+    import uuid
+
+    from planline import ocr_training
+
+    job_id = uuid.uuid4().hex[:12]
+    cancel_event = threading.Event()
+    state_path = tmp_path / "job.json"
+    checkpoints = tmp_path / "checkpoints"
+    checkpoints.mkdir()
+    (checkpoints / "best_accuracy.pdparams").write_bytes(b"checkpoint")
+    inference = tmp_path / "inference"
+    inference.mkdir()
+    (inference / "inference.pdiparams").write_bytes(b"inference-weights")
+
+    with ocr_training._JOB_LOCK:
+        ocr_training._JOBS[job_id] = {
+            "job_id": job_id,
+            "status": "running",
+            "cancel_event": cancel_event,
+            "model_variant": "mobile",
+            "output_dir": str(tmp_path),
+            "_state_path": str(state_path),
+            "_log_lines": [],
+        }
+
+    monkeypatch.setattr(ocr_training, "_run_process", lambda *_args, **_kwargs: 0)
+
+    def cancel_during_smoke_test(*_args, **_kwargs) -> None:
+        cancel_event.set()
+
+    monkeypatch.setattr(ocr_training, "_smoke_test_exported_recognizer", cancel_during_smoke_test)
+    try:
+        ocr_training._training_worker(
+            job_id,
+            [],
+            tmp_path,
+            tmp_path / "config.yml",
+            checkpoints,
+            False,
+        )
+        job = ocr_training.get_job(job_id)
+        assert job is not None
+        assert job["status"] == "cancelled"
+        assert job.get("model_dir") is None
+        assert job["checkpoint"] == str(checkpoints / "best_accuracy.pdparams")
+    finally:
+        with ocr_training._JOB_LOCK:
+            ocr_training._JOBS.pop(job_id, None)
+
+
+def test_finish_respects_cancellation_requested_before_terminal_commit(
+    tmp_path: Path
+) -> None:
+    import threading
+    import uuid
+
+    from planline import ocr_training
+
+    job_id = uuid.uuid4().hex[:12]
+    cancel_event = threading.Event()
+    cancel_event.set()
+    state_path = tmp_path / "job.json"
+    with ocr_training._JOB_LOCK:
+        ocr_training._JOBS[job_id] = {
+            "job_id": job_id,
+            "status": "running",
+            "cancel_event": cancel_event,
+            "_state_path": str(state_path),
+            "_log_lines": [],
+        }
+    try:
+        ocr_training._finish(job_id, "completed", model_dir="should-not-publish")
+        job = ocr_training.get_job(job_id)
+        assert job is not None
+        assert job["status"] == "cancelled"
+        assert job.get("model_dir") == "should-not-publish"
+    finally:
+        with ocr_training._JOB_LOCK:
+            ocr_training._JOBS.pop(job_id, None)
+
+
+def test_job_state_persistence_uses_atomic_unique_temporary_file(tmp_path: Path) -> None:
+    import json
+    import threading
+    import uuid
+
+    from planline import ocr_training
+
+    job_id = uuid.uuid4().hex[:12]
+    state_path = tmp_path / "job.json"
+    with ocr_training._JOB_LOCK:
+        ocr_training._JOBS[job_id] = {
+            "job_id": job_id,
+            "status": "running",
+            "cancel_event": threading.Event(),
+            "_state_path": str(state_path),
+            "_log_lines": ["line one", "line two"],
+        }
+        try:
+            ocr_training._persist_job_locked(ocr_training._JOBS[job_id])
+            assert json.loads(state_path.read_text(encoding="utf-8"))["logs"] == "line one\\nline two"
+            assert list(tmp_path.glob("*.tmp")) == []
+        finally:
+            ocr_training._JOBS.pop(job_id, None)
+
+
 def test_persisted_running_job_is_restored_as_interrupted_after_restart(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
