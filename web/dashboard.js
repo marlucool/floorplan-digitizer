@@ -129,8 +129,6 @@ function renderRecentProjects() {
         open.textContent = "Find file";
         open.setAttribute("aria-label", `Find ${project.fileName} to reopen`);
         open.addEventListener("click", () => {
-            if (window.PLANLINE_PREVIEW === true)
-                return;
             const input = $("#recentProjectInput");
             if (input) {
                 input.value = "";
@@ -145,18 +143,12 @@ function renderRecentProjects() {
 const recentInput = $("#recentProjectInput");
 const openProjectButton = $("#dashboardOpenProject");
 if (openProjectButton) {
-    if (window.PLANLINE_PREVIEW === true) {
-        openProjectButton.disabled = true;
-        openProjectButton.title = "";
-    }
-    else {
-        openProjectButton.addEventListener("click", () => {
-            if (!recentInput)
-                return;
-            recentInput.value = "";
-            recentInput.click();
-        });
-    }
+    openProjectButton.addEventListener("click", () => {
+        if (!recentInput)
+            return;
+        recentInput.value = "";
+        recentInput.click();
+    });
 }
 recentInput?.addEventListener("change", async () => {
     const file = recentInput.files?.[0];
@@ -178,7 +170,8 @@ recentInput?.addEventListener("change", async () => {
         if (!recentProjects)
             throw new Error("The project handoff service is unavailable. Reload Planline and try again.");
         const handoffId = await recentProjects.queueFile(file);
-        window.location.href = `/drawing?handoff=${encodeURIComponent(handoffId)}`;
+        const drawingPage = window.PLANLINE_PREVIEW === true ? "drawing.html" : "/drawing";
+        window.location.href = `${drawingPage}?handoff=${encodeURIComponent(handoffId)}`;
     }
     catch (error) {
         if (status)
