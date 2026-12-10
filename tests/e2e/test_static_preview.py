@@ -231,6 +231,15 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     page.goto(url, wait_until="networkidle")
                     expect(page.locator("#dashboardOpenProject")).to_be_enabled()
                     expect(page.locator("#recentProjectInput")).to_be_enabled()
+                    page.locator("#recentProjectInput").set_input_files({
+                        "name": "not-a-project.txt",
+                        "mimeType": "text/plain",
+                        "buffer": b"not a Planline project",
+                    })
+                    expect(page.locator("#recentProjectStatus")).to_contain_text(
+                        "Choose a Planline .planline project file"
+                    )
+                    expect(page.locator("#recentProjectInput")).to_have_value("")
                     page.locator("#recentProjectInput").set_input_files(project_download.path())
                     page.wait_for_function(
                         "document.querySelector('#notice b')?.textContent === 'Project opened'"
