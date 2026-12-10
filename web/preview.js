@@ -102,6 +102,7 @@ document.documentElement.dataset.planlinePreview = "true";
 
     const localEditorControls = new Set([
       "fileInput", "projectInput", "openProject", "saveProject",
+      "dashboardOpenProject", "recentProjectInput",
       "exportReview", "exportGeometry",
       "drawWallTool", "drawRoomTool", "finishRoom", "cancelRoom",
       "deleteRoom", "clearRooms", "selectWallTool", "undoWall",
