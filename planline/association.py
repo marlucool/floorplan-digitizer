@@ -187,7 +187,7 @@ def _wall_span_candidates(
     wall_axis_centres = [item[2] for item in eligible]
 
     # The eligible list is already sorted by wall-axis centre. Enumerating
-    # pairs gives the intervening-wall count in O(1) instead of rescanning
+    # pairs and using binary searches for the intervening count avoids rescanning
     # every eligible wall for every pair (which made this inner search cubic).
     for first_index, first in enumerate(eligible):
         if first[2] >= text_centre:
