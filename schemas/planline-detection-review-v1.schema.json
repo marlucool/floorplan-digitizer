@@ -75,7 +75,8 @@
           "type": "string",
           "enum": [
             "candidate_detection_only",
-            "dimension_constrained_wall_edge_draft"
+            "dimension_constrained_wall_edge_draft",
+            "manual_geometry_only"
           ]
         },
         "coordinate_system": {
