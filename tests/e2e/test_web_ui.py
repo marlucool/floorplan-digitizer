@@ -1014,7 +1014,8 @@ def test_drawing_keyboard_shortcuts_and_typing_guard() -> None:
             assert page.evaluate("window.planlineShortcutCalls") == ["fileInput", "openProject", "saveProject"]
             assert page.evaluate("window.planlineLastShortcutPrevented") is True
 
-            page.locator("#detectionSearch").focus()
+            page.locator(".advanced-options > summary").click()
+            page.locator("#brightnessControl").focus()
             page.keyboard.press("Control+s")
             assert page.evaluate("window.planlineShortcutCalls") == ["fileInput", "openProject", "saveProject"]
             assert page.evaluate("window.planlineLastShortcutPrevented") is False
@@ -1146,6 +1147,9 @@ def test_dimension_chain_offers_single_missing_value_as_unverified_candidate() -
                 }),
             )
             page.goto(f"http://127.0.0.1:{server.server_port}/")
+            # Dimension-chain validation is a downstream workspace tool.
+            # Simulate its available stage without fabricating a detection result.
+            page.locator("body").evaluate("(node) => node.dataset.planlineStage = 'analysed'")
             page.locator("#chainChecker > summary").click()
             page.locator(".segment-value").nth(0).fill("3000")
             page.locator(".segment-verified").nth(0).check()

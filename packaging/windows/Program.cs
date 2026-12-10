@@ -17,7 +17,7 @@ internal static class Program
     internal const string ProductName = "Planline";
     internal const string InstallMarker = ".planline-installed.json";
     internal const string DataDirectoryName = "Planline";
-    internal const string Version = "0.1.2";
+    internal const string Version = "0.1.3";
 
     [STAThread]
     private static int Main(string[] args)

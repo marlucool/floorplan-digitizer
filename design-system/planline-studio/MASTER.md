@@ -25,7 +25,7 @@ Planline is a drafting instrument. The drawing is the main work surface; the int
 
 ## Visual system
 
-The canonical application shell, design tokens, responsive rules, feature-control styles, and page layouts are consolidated in `web/planline-ui.css`. `web/styles.css`, `web/product-shell.css` and `web/planline-studio.css` remain as legacy assets only; current pages and generated documentation must not load them. Do not add another stylesheet layer.
+The canonical application shell, design tokens, responsive rules, feature-control styles, and page layouts are consolidated in `web/planline-ui.css`. The shell uses a compact horizontal gallery-style header; Projects uses a responsive visual tile grid with clearly identified file metadata rather than pretending to show stored drawing thumbnails. `web/styles.css`, `web/product-shell.css` and `web/planline-studio.css` remain as legacy assets only; current pages and generated documentation must not load them. Do not add another stylesheet layer.
 
 - Dark is the default theme. Light mode remains fully supported.
 - Use restrained technical styling: graphite surfaces, warm paper canvas, clear borders, and a limited orange action accent with teal focus/progress.
@@ -38,9 +38,9 @@ The canonical application shell, design tokens, responsive rules, feature-contro
 
 ## Layout rules
 
-- Desktop workspace navigation rail: 248px.
+- Compact horizontal top navigation with a responsive menu on narrow screens.
 - Drawing layout: compact source/task panel beside a dominant canvas; review content stays attached to the drawing workbench.
-- Dashboard hierarchy: New drawing and Open project first, then honest local-service status and recent-file metadata, then secondary tools.
+- Projects hierarchy: New drawing and Open project first, a compact local-service indicator, then a responsive gallery of recently opened file tiles. Tile artwork is a generic drafting motif, not a preview of the actual file.
 - OCR layout: dataset and annotation actions in the left column, crop editor and sample list in the main column; optional training below.
 - Narrow screens: compact top navigation, vertical workspaces, no page-level horizontal overflow. In Drawing, keep source selection and Analyse first, then the canvas and detection review, with advanced tools after the work surface.
 

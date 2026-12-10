@@ -20,7 +20,7 @@
   <script src="/recent-projects.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
-<body data-page="drawing">
+<body data-page="drawing" data-planline-stage="upload">
   <a class="skip-link" href="#mainContent">Skip to content</a>
   <header class="topbar">
     <a class="brand" href="/" aria-label="Planline dashboard"><img class="brand-mark" src="/icon.svg" alt=""><span>planline<span class="brand-dot">.</span></span></a>
@@ -84,9 +84,9 @@
 
         <div class="privacy-note"><span class="lock">▣</span><span><strong>Local processing</strong><br>Requests may use temporary storage.</span></div>
         <details class="pipeline-details">
-          <summary class="panel-heading section-gap"><span>Pipeline status</span><span class="disclosure-mark" aria-hidden="true">+</span></summary>
+          <summary class="panel-heading section-gap"><span>Pipeline status</span></summary>
         <ol class="pipeline">
-          <li class="complete"><span class="pipeline-num">01</span><span><b>Image import</b></span><i>●</i></li>
+          <li id="sourceStep"><span class="pipeline-num">01</span><span><b>Image import</b></span><i aria-label="Not started">○</i></li>
           <li id="detectStep"><span class="pipeline-num">02</span><span><b>Object detection</b></span><i>○</i></li>
           <li><span class="pipeline-num">03</span><span><b>Dimension OCR</b></span><i>◇</i></li>
           <li><span class="pipeline-num">04</span><span><b>Dimension association</b></span><i>◇</i></li>
@@ -98,7 +98,7 @@
       <section class="drawing-panel">
         <div class="drawing-toolbar"><div><span class="eyebrow">DRAWING VIEW</span><strong id="drawingTitle">No drawing loaded</strong></div><div class="toolbar-actions"><button id="saveProject" class="toolbar-button save-project-button" type="button" title="Analyse a drawing before saving (Ctrl/Cmd+S)" aria-keyshortcuts="Control+S Meta+S" disabled>Save project</button><div class="zoom-controls" role="group" aria-label="Drawing zoom"><button id="zoomOut" class="toolbar-button zoom-button" type="button" aria-label="Zoom out">−</button><span id="zoomLevel" aria-live="polite">100%</span><button id="zoomIn" class="toolbar-button zoom-button" type="button" aria-label="Zoom in">+</button><button id="fitView" class="toolbar-button" type="button">Fit</button></div><button id="overlayToggle" class="toolbar-button" type="button">Hide boxes</button><span class="view-tag" id="viewTag">EMPTY CANVAS</span></div></div>
         <div class="canvas-wrap" id="canvasWrap">
-          <div class="empty-state" id="emptyState"><div class="paper-icon">▤</div><strong>Your drawing will appear here</strong></div>
+          <div class="empty-state" id="emptyState"><div class="paper-icon">▤</div><strong>Your drawing will appear here</strong><p>Upload a scan or PDF to begin detection.</p></div>
           <img id="previewImage" alt="Uploaded floor plan preview" class="hidden" draggable="false">
           <canvas id="overlay" class="hidden"></canvas>
           <div class="canvas-loader hidden" id="loader"><span></span>Analysing drawing…</div>
@@ -109,7 +109,7 @@
       <div class="results-head"><div><p class="eyebrow">03 / REVIEW DETECTIONS</p><h2>Candidate regions</h2></div><span class="result-status" id="resultStatus">NOT ANALYSED</span></div>
       <div class="notice" id="notice"><b>No drawing yet</b><span>Import a plan to find walls and dimensions.</span></div>
       <div class="summary hidden" id="summary"></div>
-      <div class="review-toolbar"><div class="review-filter"><label for="classFilter">Class</label><select id="classFilter"><option value="all">All detections</option><option value="wall">Walls</option><option value="dimension_line">Dimension lines</option><option value="dimension_value">Dimension values</option></select></div><div class="review-search"><label class="sr-only" for="detectionSearch">Search detections</label><input id="detectionSearch" type="search" placeholder="Search ID or class…" autocomplete="off"></div><div class="review-sort"><label for="detectionSort">Sort</label><select id="detectionSort"><option value="original">Original order</option><option value="confidence">Highest score</option><option value="size">Largest region</option></select></div><span class="review-hint">Select a row to locate it.</span><button id="exportReview" class="toolbar-button" type="button" disabled>Export review ↗</button></div><div class="detection-list" id="detectionList"></div><p id="noDetectionMatches" class="no-detection-matches hidden">No candidate regions match these filters. Clear the search or choose another class.</p><aside id="selectedDetection" class="selected-detection hidden" aria-live="polite"><div><span class="eyebrow">SELECTED CANDIDATE</span><strong id="selectedDetectionName">—</strong></div><div class="selected-detection-metrics"><span><small>DETECTOR SCORE</small><b id="selectedDetectionScore">—</b></span><span><small>POSITION</small><b id="selectedDetectionPosition">—</b></span><span><small>BOX SIZE</small><b id="selectedDetectionSize">—</b></span></div></aside>
+      <div class="review-toolbar"><div class="review-filter"><label for="classFilter">Class</label><select id="classFilter"><option value="all">All detections</option><option value="wall">Walls</option><option value="dimension_line">Dimension lines</option><option value="dimension_value">Dimension values</option></select></div><div class="review-search"><label class="sr-only" for="detectionSearch">Search detections</label><input id="detectionSearch" type="search" placeholder="Search ID or class…" autocomplete="off"></div><div class="review-sort"><label for="detectionSort">Sort</label><select id="detectionSort"><option value="original">Original order</option><option value="confidence">Highest score</option><option value="size">Largest region</option></select></div><span class="review-hint">Select a row to locate it.</span><button id="exportReview" class="toolbar-button" type="button" disabled>Export review ↗</button></div><div class="detection-list" id="detectionList"></div><p id="noDetectionMatches" class="no-detection-matches hidden">No candidate regions match these filters. Clear the search or choose another class.</p><aside id="selectedDetection" class="selected-detection hidden" aria-live="polite"><div><span class="eyebrow">SELECTED CANDIDATE</span><strong id="selectedDetectionName">—</strong></div><div class="selected-detection-metrics"><span><small>DETECTOR SCORE</small><b id="selectedDetectionScore">—</b></span><span><small>POSITION</small><b id="selectedDetectionPosition">—</b></span><span><small>BOX SIZE</small><b id="selectedDetectionSize">—</b></span></div><div class="detection-display-controls"><label class="detection-display-toggle"><input id="selectedBoxVisible" type="checkbox" checked> Show this box</label><label class="detection-lineweight-control" for="selectedBoxScale">Box size <output id="selectedBoxScaleValue">1.0×</output></label><input id="selectedBoxScale" type="range" min="0.5" max="2" step="0.1" value="1" aria-describedby="selectedBoxHelp"><label class="detection-lineweight-control" for="selectedBoxWeight">Line weight <output id="selectedBoxWeightValue">1.0×</output></label><input id="selectedBoxWeight" type="range" min="0.5" max="3" step="0.25" value="1" aria-describedby="selectedBoxHelp"><small id="selectedBoxHelp">Adjust this candidate's overlay only. Detection data, measurements and exports are unchanged.</small></div></aside>
       <details class="text-review hidden" id="dimensionTextReview">
         <summary><span class="eyebrow">03 / DIMENSIONS</span><strong>Read and verify dimensions </strong></summary>
         <div class="drawing-unit-context">

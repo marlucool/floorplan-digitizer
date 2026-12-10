@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const PREVIEW_MODE = window.PLANLINE_PREVIEW === true;
-const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, dimensionGraphSolvedGeometrySignature: null, dimensionGraphAdjustmentUndo: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressClickUntil: 0, suppressClickPoint: null, lastSnap: null } };
+const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, detectionOverrides: {}, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, dimensionGraphSolvedGeometrySignature: null, dimensionGraphAdjustmentUndo: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressClickUntil: 0, suppressClickPoint: null, lastSnap: null } };
 
 // A direct workflow link takes priority over asynchronous demo/API progress updates.
 let workflowNavigationStage = null;
@@ -138,12 +138,13 @@ function resetWorkspace() {
   if (state.objectUrl) URL.revokeObjectURL(state.objectUrl);
   if (state.resizeObserver) state.resizeObserver.disconnect();
   if (state.resizeHandler) window.removeEventListener("resize", state.resizeHandler);
+  document.body.dataset.planlineStage = "upload";
   state.file = null; state.objectUrl = null; state.result = null; state.previewUrl = null;
   updateOcrControls();
   state.reconstruction = null;
   $("#reconstructionStatus").textContent = "Verify one horizontal and one vertical wall match.";
   $("#reconstructionStatus").dataset.state = "";
-  state.detections = []; state.selectedId = null; state.activeFilter = "all";
+  state.detections = []; state.selectedId = null; state.detectionOverrides = {}; state.activeFilter = "all";
   state.overlayVisible = true; state.resizeObserver = null; state.resizeHandler = null; state.zoom = 1;
   state.searchQuery = ""; state.sortMode = "original";
   state.geometry = { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1 };
@@ -178,6 +179,9 @@ function resetWorkspace() {
   $("#saveProject").disabled = true;
   $("#saveProject").title = "Analyse a drawing before saving (Ctrl/Cmd+S)";
   $("#analyzeButton").innerHTML = 'Analyse drawing <span>→</span>';
+  $("#sourceStep").classList.remove("complete");
+  $("#sourceStep i").textContent = "○";
+  $("#sourceStep i").setAttribute("aria-label", "Not started");
   $("#detectStep").classList.remove("complete");
   $("#sourceState").textContent = "Waiting";
   $("#drawingTitle").textContent = "No drawing loaded";
@@ -209,13 +213,16 @@ function resetWorkspace() {
   $("#resultStatus").textContent = "NOT ANALYSED";
 }
 
-function setFile(file) {
+function setFile(file, options = {}) {
   if (!file) return;
-  const allowed = /\.(png|jpe?g|webp|tiff?)$/i.test(file.name) || /\.pdf$/i.test(file.name) ||
-    (PREVIEW_MODE && /\.svg$/i.test(file.name));
+  const isRasterImage = /\.(png|jpe?g|webp|tiff?)$/i.test(file.name);
+  const isPdfFile = /\.pdf$/i.test(file.name);
+  const allowed = isRasterImage || (isPdfFile && (!PREVIEW_MODE || options.projectSource));
   if (!allowed) {
     resetWorkspace();
-    return showNotice("Unsupported file type", "Choose a PNG, JPG, WEBP, TIFF or PDF drawing.");
+    return showNotice("Unsupported file type", PREVIEW_MODE
+      ? "Choose a PNG, JPG, WEBP or TIFF image. PDFs can be reopened from an existing .planline project."
+      : "Choose a PNG, JPG, WEBP, TIFF or PDF drawing.");
   }
   if (file.size > 25 * 1024 * 1024) {
     resetWorkspace();
@@ -231,6 +238,7 @@ function setFile(file) {
   $("#previewImage").onload = null;
   $("#previewImage").onerror = null;
   state.file = file;
+  document.body.dataset.planlineStage = "selected";
   state.reconstruction = null;
   $("#reconstructionStatus").textContent = "Analyse a drawing, verify horizontal and vertical dimensions, and confirm their wall pairs.";
   $("#reconstructionStatus").dataset.state = "";
@@ -260,6 +268,7 @@ function setFile(file) {
   renderGeometryControls();
   state.selectedId = null;
   state.detections = [];
+  state.detectionOverrides = {};
   state.overlayVisible = true;
   state.zoom = 1;
   $("#exportReview").disabled = true;
@@ -276,8 +285,12 @@ function setFile(file) {
   $("#pdfPageCount").textContent = "Page count will be confirmed after analysis.";
   $("#fileCard").classList.remove("hidden");
   $("#dropzone").classList.add("hidden");
-  $("#analyzeButton").disabled = false;
+  $("#analyzeButton").disabled = PREVIEW_MODE;
+  if (PREVIEW_MODE) $("#analyzeButton").title = "AI analysis requires the installed Planline app.";
   $("#sourceState").textContent = "Selected";
+  $("#sourceStep").classList.add("complete");
+  $("#sourceStep i").textContent = "●";
+  $("#sourceStep i").setAttribute("aria-label", "Complete");
   $("#drawingTitle").textContent = file.name;
   $("#viewTag").textContent = "READY TO ANALYSE";
   $("#emptyState").classList.add("hidden");
@@ -298,14 +311,66 @@ function setFile(file) {
   showNotice("Drawing ready", "Run detection to find walls and dimensions.");
   if (file.type.startsWith("image/")) {
     const img = $("#previewImage");
-    img.onload = applyImageScale;
+    img.onload = async () => {
+      applyImageScale();
+      if (!PREVIEW_MODE || options.projectSource) return;
+      try {
+        const previewDataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => typeof reader.result === "string"
+            ? resolve(reader.result)
+            : reject(new Error("The browser could not read this image."));
+          reader.onerror = () => reject(new Error("The browser could not read this image."));
+          reader.readAsDataURL(file);
+        });
+        if (state.file !== file || !img.naturalWidth || !img.naturalHeight) return;
+        const localResult = {
+          analysis_mode: "manual_geometry_only",
+          source: { source_type: "image", page_index: 0, filename: file.name },
+          image: { width: img.naturalWidth, height: img.naturalHeight },
+          detections: [],
+          dimension_regions: [],
+          counts: { wall: 0, dimension_line: 0, dimension_value: 0 },
+          preprocessing: { brightness: 0, contrast: 1, method: "linear_intensity_only" },
+          confidence_threshold: 0.25,
+          preview_data_url: previewDataUrl,
+          notes: []
+        };
+        state.result = localResult;
+        renderResults(localResult);
+        $("#viewTag").textContent = "LOCAL MANUAL EDITOR";
+        $("#sourceState").textContent = "Loaded locally";
+        $("#detectionCount").textContent = "AI analysis not run";
+        $("#candidateReview h2").textContent = "Manual editing";
+        $("#candidateReview .eyebrow").textContent = "03 / MANUAL EDITING";
+        $("#reviewToolbar")?.classList.add("hidden");
+        $(".review-toolbar")?.classList.add("hidden");
+        $("#summary").classList.add("hidden");
+        $("#detectionList").classList.add("hidden");
+        $("#noDetectionMatches").classList.add("hidden");
+        $("#selectedDetection").classList.add("hidden");
+        $("#dimensionTextReview").classList.add("hidden");
+        $("#dimensionTextReview").open = false;
+        $(".limitations")?.classList.add("hidden");
+        showNotice("Manual editing ready", "This image has not been analysed. Wall and room geometry created here is user-drawn and unverified.");
+        updateWorkflow("draw");
+      } catch (error) {
+        showNotice("Local editing unavailable", error.message || "The browser could not prepare this image for manual editing.");
+      }
+    };
     img.src = state.objectUrl;
     img.classList.remove("hidden");
     img.onerror = () => {
       img.classList.add("hidden");
       $("#emptyState").classList.remove("hidden");
       $("#emptyState").querySelector("strong").textContent = "Preview unavailable";
-      $("#emptyState").querySelector("p").textContent = "The local API can still analyse this image format.";
+      const message = PREVIEW_MODE
+        ? "This browser cannot display this image format. Try PNG, JPG or WEBP, or remove it to choose another file."
+        : "The local API can still analyse this image format.";
+      $("#emptyState").querySelector("p").textContent = message;
+      $("#sourceState").textContent = "Preview unavailable";
+      $("#detectionCount").textContent = "Image preview unavailable";
+      showNotice("Preview unavailable", message);
     };
   }
 }
@@ -362,11 +427,19 @@ function drawDetections(previewUrl, detections, imageSize) {
     const sy = img.naturalHeight / imageSize.height;
     detections.forEach((d) => {
       if (state.activeFilter !== "all" && d.class_name !== state.activeFilter) return;
+      const display = state.detectionOverrides[d.id] || {};
+      if (display.visible === false) return;
       const box = d.bbox;
       const selected = state.selectedId === d.id;
+      const emphasis = Math.max(0.5, Math.min(3, Number(display.lineScale) || 1));
+      const boxScale = Math.max(0.5, Math.min(2, Number(display.boxScale) || 1));
+      const centerX = box.x1 + box.width / 2;
+      const centerY = box.y1 + box.height / 2;
+      const displayWidth = box.width * boxScale;
+      const displayHeight = box.height * boxScale;
       ctx.strokeStyle = selected ? "#d34e3e" : d.class_name === "wall" ? "#287c56" : d.class_name === "dimension_value" ? "#c47734" : "#4778a8";
-      ctx.lineWidth = selected ? Math.max(4, canvas.width / 450) : Math.max(2, canvas.width / 700);
-      ctx.strokeRect(box.x1 * sx, box.y1 * sy, box.width * sx, box.height * sy);
+      ctx.lineWidth = (selected ? Math.max(4, canvas.width / 450) : Math.max(2, canvas.width / 700)) * emphasis;
+      ctx.strokeRect((centerX - displayWidth / 2) * sx, (centerY - displayHeight / 2) * sy, displayWidth * sx, displayHeight * sy);
     });
     if (state.calibration.points.length) {
       const points = state.calibration.points.map((point) => ({ x: point.x * sx, y: point.y * sy }));
@@ -1268,8 +1341,8 @@ function renderGeometryControls() {
   $("#exportGeometry").disabled = wallCount === 0 && roomCount === 0 && openingCount === 0;
   const noExportGeometry = wallCount === 0 && roomCount === 0 &&
     openingCount === 0 && dimensionCount === 0;
-  $("#exportDxf").disabled = noExportGeometry;
-  $("#exportDwg").disabled = noExportGeometry || !state.dwgAvailable;
+  $("#exportDxf").disabled = PREVIEW_MODE || noExportGeometry;
+  $("#exportDwg").disabled = PREVIEW_MODE || noExportGeometry || !state.dwgAvailable;
   $("#drawWallTool").classList.toggle("active-tool", geometry.mode === "draw_wall");
   $("#drawRoomTool").classList.toggle("active-tool", geometry.mode === "draw_room");
   $("#selectWallTool").classList.toggle("active-tool", geometry.mode === "select");
@@ -2152,7 +2225,19 @@ window.addEventListener("pointercancel", endWallEndpointDrag, true);
 
 
 function renderResults(payload) {
+  const manualPreviewOnly = payload.analysis_mode === "manual_geometry_only";
+  // Use the established analysed workspace layout; the visible status still distinguishes manual-only work.
+  document.body.dataset.planlineStage = "analysed";
+  state.detectionOverrides = {};
   const detections = payload.detections || [];
+  if (!manualPreviewOnly) {
+    $("#candidateReview h2").textContent = "Candidate regions";
+    $("#candidateReview .eyebrow").textContent = "03 / REVIEW DETECTIONS";
+    $(".review-toolbar")?.classList.remove("hidden", "manual-preview-toolbar");
+    $("#detectionList").classList.remove("hidden");
+    $("#noDetectionMatches").classList.remove("hidden");
+    $(".limitations")?.classList.remove("hidden");
+  }
   if (payload.source?.source_type === "pdf") {
     const pageNumber = Number(payload.source.page_index || 0) + 1;
     const pageCount = Number(payload.source.page_count || 1);
@@ -2173,11 +2258,11 @@ function renderResults(payload) {
   $("#startCalibration").disabled = false;
   renderCalibrationStatus();
   renderGeometryControls();
-  $("#sourceState").textContent = "Analysed";
-  $("#viewTag").textContent = "DETECTION OVERLAY";
+  $("#sourceState").textContent = manualPreviewOnly ? "Loaded locally" : "Analysed";
+  $("#viewTag").textContent = manualPreviewOnly ? "LOCAL MANUAL EDITOR" : "DETECTION OVERLAY";
   $("#imageDimensions").textContent = payload.image.width + " × " + payload.image.height + " px";
-  $("#detectionCount").textContent = detections.length + " detected regions";
-  $("#resultStatus").textContent = "DETECTION COMPLETE";
+  $("#detectionCount").textContent = manualPreviewOnly ? "AI analysis not run" : detections.length + " detected regions";
+  $("#resultStatus").textContent = manualPreviewOnly ? "MANUAL EDITING" : "DETECTION COMPLETE";
   $("#notice").classList.add("hidden");
   $("#summary").innerHTML = "";
   const counts = payload.counts || {};
@@ -2192,7 +2277,7 @@ function renderResults(payload) {
     card.append(value, label);
     $("#summary").append(card);
   });
-  $("#summary").classList.remove("hidden");
+  $("#summary").classList.toggle("hidden", manualPreviewOnly);
   $("#detectionList").innerHTML = "";
   $("#selectedDetection").classList.add("hidden");
   $("#noDetectionMatches").classList.add("hidden");
@@ -2221,13 +2306,32 @@ function renderResults(payload) {
     $("#detectionList").append(row);
   });
   renderDetectionRows(detections);
-  renderDimensionTextReview(payload.dimension_regions || []);
+  if (manualPreviewOnly) {
+    $("#dimensionTextReview").classList.add("hidden");
+    $("#dimensionTextReview").open = false;
+    $("#candidateReview h2").textContent = "Manual editing";
+    $("#candidateReview .eyebrow").textContent = "03 / MANUAL EDITING";
+    const reviewToolbar = $(".review-toolbar");
+    reviewToolbar?.classList.remove("hidden");
+    reviewToolbar?.classList.add("manual-preview-toolbar");
+    $("#summary").classList.add("hidden");
+    $("#detectionList").classList.add("hidden");
+    $("#noDetectionMatches").classList.add("hidden");
+    $("#selectedDetection").classList.add("hidden");
+    $(".limitations")?.classList.add("hidden");
+  } else {
+    renderDimensionTextReview(payload.dimension_regions || []);
+  }
   const requestedTarget = window.location.hash.slice(1);
   if (["candidateReview", "dimensionTextReview", "geometryDetails", "manualGeometry"].includes(requestedTarget)) {
     revealDrawingTarget(window.location.hash);
   }
   const notes = (payload.notes || []).join(" ");
-  showNotice(detections.length ? "Detection complete" : "No candidates found", detections.length ? notes : "Try lowering the detector threshold. " + notes);
+  if (manualPreviewOnly) {
+    showNotice("Manual editing ready", "No AI analysis has been run. Geometry created here is user-drawn and has not been independently validated.");
+  } else {
+    showNotice(detections.length ? "Detection complete" : "No candidates found", detections.length ? notes : "Try lowering the detector threshold. " + notes);
+  }
   if (payload.source?.source_type === "pdf") {
     const pageNumber = Number(payload.source.page_index || 0) + 1;
     const pageCount = Number(payload.source.page_count || 1);
@@ -3039,12 +3143,42 @@ function renderDetectionRows(detections) {
     $("#selectedDetectionScore").textContent = Math.round(selected.confidence * 100) + "%";
     $("#selectedDetectionPosition").textContent = Math.round(selected.bbox.x1) + ", " + Math.round(selected.bbox.y1) + " px";
     $("#selectedDetectionSize").textContent = Math.round(selected.bbox.width) + " × " + Math.round(selected.bbox.height) + " px";
+    const display = state.detectionOverrides[selected.id] || {};
+    $("#selectedBoxVisible").checked = display.visible !== false;
+    const boxScale = Math.max(0.5, Math.min(2, Number(display.boxScale) || 1));
+    $("#selectedBoxScale").value = String(boxScale);
+    $("#selectedBoxScaleValue").textContent = boxScale.toFixed(1) + "×";
+    const lineScale = Math.max(0.5, Math.min(3, Number(display.lineScale) || 1));
+    $("#selectedBoxWeight").value = String(lineScale);
+    $("#selectedBoxWeightValue").textContent = Number(lineScale.toFixed(2)) + "×";
     inspector.classList.remove("hidden");
   } else {
     inspector.classList.add("hidden");
   }
   $("#noDetectionMatches").classList.toggle("hidden", visible !== 0 || rows.length === 0);
 }
+
+function updateSelectedDetectionDisplay(patch) {
+  if (!state.selectedId) return;
+  const current = state.detectionOverrides[state.selectedId] || {};
+  state.detectionOverrides[state.selectedId] = { ...current, ...patch };
+  renderDetectionRows(state.detections || []);
+  if (state.result && state.previewUrl) drawDetections(state.previewUrl, state.detections, state.result.image);
+}
+
+$("#selectedBoxVisible").addEventListener("change", (event) => {
+  updateSelectedDetectionDisplay({ visible: event.target.checked });
+});
+$("#selectedBoxScale").addEventListener("input", (event) => {
+  const boxScale = Number(event.target.value);
+  $("#selectedBoxScaleValue").textContent = boxScale.toFixed(1) + "×";
+  updateSelectedDetectionDisplay({ boxScale });
+});
+$("#selectedBoxWeight").addEventListener("input", (event) => {
+  const lineScale = Number(event.target.value);
+  $("#selectedBoxWeightValue").textContent = Number(lineScale.toFixed(2)) + "×";
+  updateSelectedDetectionDisplay({ lineScale });
+});
 
 $("#classFilter").addEventListener("change", (event) => {
   state.activeFilter = event.target.value;
@@ -3166,9 +3300,11 @@ function buildReviewObject() {
     },
     calibration: state.calibration.applied ? { ...state.calibration.applied } : null,
     analysis: {
-      model: "yolo_floorplan.pt",
-      confidence_threshold: result.confidence_threshold ?? 0.25,
-      status: state.reconstruction ? "dimension_constrained_wall_edge_draft" : "candidate_detection_only",
+      model: result.analysis_mode === "manual_geometry_only" ? "none" : "yolo_floorplan.pt",
+      confidence_threshold: result.analysis_mode === "manual_geometry_only"
+        ? null : result.confidence_threshold ?? 0.25,
+      status: state.reconstruction ? "dimension_constrained_wall_edge_draft" :
+        result.analysis_mode === "manual_geometry_only" ? "manual_geometry_only" : "candidate_detection_only",
       preprocessing: result.preprocessing || { brightness: 0, contrast: 1, method: "linear_intensity_only" },
       default_dimension_unit: $("#drawingDimensionUnit").value || null,
       ocr_model_id: state.ocrModelId,
@@ -3257,11 +3393,15 @@ function buildReviewObject() {
       Object.keys(state.ocrPredictions).length
         ? "OCR suggestions are machine-generated and remain unverified until a user checks the original crop."
         : "No OCR has been performed; manual transcription entries are user-entered and not machine-verified.",
-      "Geometric association suggestions are axis-aligned box hypotheses; only explicitly confirmed line and wall-pair selections are marked as reviewed.",
+      result.analysis_mode === "manual_geometry_only"
+        ? "No AI detection or dimension association has been run; all wall and room geometry is user-drawn."
+        : "Geometric association suggestions are axis-aligned box hypotheses; only explicitly confirmed line and wall-pair selections are marked as reviewed.",
       state.calibration.applied
         ? "A two-point scale was supplied by the user and recorded as pixels per millimetre; it is not an independently verified measurement or validated geometry."
         : "No pixel-to-unit scale or measured geometry has been inferred.",
-      "Bounding boxes are detector candidates, not measured wall geometry.",
+      result.analysis_mode === "manual_geometry_only"
+        ? "No detector candidates or measured dimensions are present in this manual-only project."
+        : "Bounding boxes are detector candidates, not measured wall geometry.",
       "Manual wall segments are user-created linework and have not been independently validated or topologically connected.",
       state.reconstruction
         ? "Dimension-constrained detected wall-face edges are included as editable draft geometry. They are not topologically joined or certified, and no room, opening or diagonal-wall reconstruction is included."
@@ -3615,7 +3755,7 @@ async function openProjectFile(file) {
       type: project.source.mime_type || "application/octet-stream",
       lastModified: project.source.last_modified || Date.now()
     });
-    setFile(sourceFile);
+    setFile(sourceFile, { projectSource: true });
     state.result = project.analysis_result;
     state.geometry.segments = Array.isArray(project.geometry) ? project.geometry : [];
     state.reconstruction = project.reconstruction && typeof project.reconstruction === "object"
@@ -3647,7 +3787,7 @@ async function openProjectFile(file) {
     state.previewUrl = project.analysis_result.preview_data_url;
     state.detections = project.analysis_result.detections || [];
     renderResults(state.result);
-    updateWorkflow("review");
+    updateWorkflow(project.analysis_result.analysis_mode === "manual_geometry_only" ? "draw" : "review");
     renderGeometryControls();
     restoreProjectReview(project.review);
     if (state.dimensionGraphAdjustmentUndo) renderSavedDimensionNetworkAdjustmentUndo();
@@ -4791,10 +4931,16 @@ $("#checkChain").addEventListener("click", checkDimensionChain);
 renumberChainRows();
 
 document.addEventListener("keydown", (event) => {
-  if (PREVIEW_MODE || event.repeat) return;
+  if (event.repeat) return;
   const command = (event.ctrlKey || event.metaKey) && !event.altKey;
   const target = event.target;
-  const typing = target && (target.matches("input, textarea, select") || target.isContentEditable);
+  const active = document.activeElement;
+  const isTextEntry = (element) => Boolean(element instanceof Element && (
+    element.matches("input, textarea, select, [role='textbox'], [contenteditable='true']") ||
+    element.isContentEditable ||
+    element.closest("[contenteditable='true'], [role='textbox']")
+  ));
+  const typing = isTextEntry(target) || isTextEntry(active);
   if (command && !typing && event.key.toLowerCase() === "o") {
     event.preventDefault();
     if (event.shiftKey) $("#openProject").click();
@@ -4830,7 +4976,7 @@ $("#removeFile").addEventListener("click", () => {
 });
 const dropzone = $("#dropzone");
 dropzone.addEventListener("keydown", (event) => {
-  if (PREVIEW_MODE || dropzone.getAttribute("aria-disabled") === "true") return;
+  if (dropzone.getAttribute("aria-disabled") === "true") return;
   if (event.key === "Enter" || event.key === " ") {
     event.preventDefault();
     $("#fileInput").click();
@@ -4875,7 +5021,15 @@ state.ocrCapabilitiesPromise = loadOcrCapabilities();
 state.dwgCapabilitiesPromise = loadDwgCapability();
 
 
-/* Dashboard passes a one-time IndexedDB key in the URL; no Web Storage flag is required. */
+/* Installed-app dashboard handoff uses its isolated local-app IndexedDB origin. */
+const projectOpenRequested = new URLSearchParams(window.location.search).get("openProject") === "1";
+if (projectOpenRequested && PREVIEW_MODE) {
+  showNotice(
+    "Open a saved project",
+    "Select Open project… in the sidebar to choose your .planline project file. The static preview keeps file contents on this Drawing page."
+  );
+  $("#openProject").focus({ preventScroll: true });
+}
 const projectHandoffId = new URLSearchParams(window.location.search).get("handoff");
 if (projectHandoffId && window.PlanlineRecentProjects?.takeQueuedFile) {
   window.PlanlineRecentProjects.takeQueuedFile(projectHandoffId).then((file) => {

@@ -2,9 +2,9 @@ name: Planline quality gates
 
 on:
   push:
-    branches: [main]
+    branches: [main, "ui/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "feat/geometry-snapping", "ui/**"]
   workflow_dispatch:
 
 permissions:

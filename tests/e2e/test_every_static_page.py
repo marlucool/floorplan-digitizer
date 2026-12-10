@@ -76,12 +76,18 @@ def test_every_generated_page_loads_all_stylesheets_and_renders_styled_content()
                                 f"JavaScript error: {error}"
                             ),
                         )
-                        page.on(
-                            "requestfailed",
-                            lambda request, errors=page_failures: errors.append(
-                                f"request failed: {request.url} ({request.failure})"
-                            ),
-                        )
+                        def record_request_failure(request, errors=page_failures, page_path=relative_path):
+                            # The legacy Architecture URL intentionally redirects to the
+                            # generated article; Chromium reports the replaced document as aborted.
+                            expected_legacy_redirect = (
+                                page_path in {"architecture.html", "architecture.md/index.html"}
+                                and request.url == base_url + page_path
+                                and request.failure == "net::ERR_ABORTED"
+                            )
+                            if not expected_legacy_redirect:
+                                errors.append(f"request failed: {request.url} ({request.failure})")
+
+                        page.on("requestfailed", record_request_failure)
                         page.on(
                             "response",
                             lambda response, errors=page_failures: errors.append(
@@ -94,6 +100,17 @@ def test_every_generated_page_loads_all_stylesheets_and_renders_styled_content()
                         response = page.goto(base_url + relative_path, wait_until="networkidle")
                         if response is None or not response.ok:
                             page_failures.append(f"page did not return HTTP 2xx: {relative_path}")
+                        if relative_path in {"architecture.html", "architecture.md/index.html"} and not page.url.endswith(
+                            "/documentation/ARCHITECTURE.md.html"
+                        ):
+                            page_failures.append(
+                                f"legacy Architecture alias {relative_path} did not redirect to its documentation article"
+                            )
+
+                        if relative_path.startswith("documentation/"):
+                            nav_labels = page.locator(".top-links a").all_text_contents()
+                            if any(label.strip().casefold() == "architecture" for label in nav_labels):
+                                page_failures.append("Documentation page still shows Architecture in the workspace navbar")
 
                         # Wait for stylesheets to finish loading before checking computed styles.
                         page.wait_for_function(
@@ -135,6 +152,25 @@ def test_every_generated_page_loads_all_stylesheets_and_renders_styled_content()
                             page_failures.append("body background is unstyled/transparent")
                         if not body_font or body_font in ("serif", '"Times New Roman", serif'):
                             page_failures.append(f"unexpected default body font: {body_font}")
+
+                        if relative_path == "documentation/index.html":
+                            search = page.locator("#documentationSearch")
+                            featured_section = page.locator("#documentationFeatured").locator("xpath=ancestor::section[1]")
+                            guides_section = page.locator("#documentationGuides").locator("xpath=ancestor::section[1]")
+                            empty_state = page.locator("#documentationEmptyState")
+                            search.fill("no-such-planline-topic-12345")
+                            assert not featured_section.is_visible()
+                            assert not guides_section.is_visible()
+                            assert empty_state.is_visible()
+                            assert page.locator("#documentationResultCount").inner_text() == "0 results"
+                            search.fill("architecture")
+                            assert guides_section.is_visible()
+                            assert page.locator("#documentationGuides a[href*='ARCHITECTURE.md.html']").is_visible()
+                            assert not featured_section.is_visible()
+                            page.locator("#documentationSearchClear").click()
+                            assert featured_section.is_visible()
+                            assert guides_section.is_visible()
+                            assert not empty_state.is_visible()
 
                         if page_failures:
                             failures.append(f"{relative_path}: " + "; ".join(page_failures))

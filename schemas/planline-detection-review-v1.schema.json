@@ -67,7 +67,7 @@
           "minLength": 1
         },
         "confidence_threshold": {
-          "type": "number",
+          "type": ["number", "null"],
           "minimum": 0,
           "maximum": 1
         },
@@ -75,7 +75,8 @@
           "type": "string",
           "enum": [
             "candidate_detection_only",
-            "dimension_constrained_wall_edge_draft"
+            "dimension_constrained_wall_edge_draft",
+            "manual_geometry_only"
           ]
         },
         "coordinate_system": {

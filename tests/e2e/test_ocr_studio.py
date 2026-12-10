@@ -72,10 +72,18 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
                     body = request.post_data_buffer or b""
                     assert b"4,200 mm" in body
                     assert b'name="source_id"' in body
+                    assert b'name="verified"' in body and b"true" in body
                     samples.append({"crop_id": "crop-001", "text": "4,200 mm", "text_style": "handwritten",
                                     "source_id": "plan-01", "writer_id": "", "verified": True,
                                     "split": None, "image_url": "/placeholder.png"})
                     route.fulfill(status=201, json={"added": 1, "dataset": dataset_payload()})
+                elif path.endswith("/samples/crop-001") and request.method == "PATCH":
+                    assert b"4,200 mm (checked)" in (request.post_data_buffer or b"")
+                    samples[0]["text"] = "4,200 mm (checked)"
+                    route.fulfill(json={"dataset": dataset_payload()})
+                elif path.endswith("/samples/crop-001") and request.method == "DELETE":
+                    samples.clear()
+                    route.fulfill(json={"dataset": dataset_payload()})
                 else:
                     route.fulfill(status=404, json={"detail": f"Unexpected test route: {path}"})
 
@@ -102,7 +110,10 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
             page.locator("#auditDatasetButton").click()
             page.wait_for_function("!document.querySelector('#qualityPanel').classList.contains('hidden')")
             assert "small dataset" in page.locator("#qualityWarnings").inner_text().lower()
-            page.set_input_files("#cropFiles", {"name": "old-plan.png", "mimeType": "image/png", "buffer": png})
+            page.set_input_files("#cropFiles", [
+                {"name": "old-plan.png", "mimeType": "image/png", "buffer": png},
+                {"name": "old-plan-page-2.png", "mimeType": "image/png", "buffer": png},
+            ])
             page.wait_for_function("document.querySelector('#cropCanvas').width > 0")
             canvas = page.locator("#cropCanvas")
             canvas.scroll_into_view_if_needed()
@@ -113,12 +124,48 @@ def test_ocr_studio_manual_crop_and_typed_label() -> None:
             page.mouse.move(canvas_box["x"] + 250, canvas_box["y"] + 100, steps=4)
             page.mouse.up()
             page.wait_for_function("document.querySelector('#cropSelectionInfo').textContent.includes('px crop')")
+            assert not page.locator("#labelVerified").is_checked(), "New crop labels must require explicit verification."
             page.locator("#sampleText").fill("4,200 mm")
+            assert page.locator("#saveCropButton").is_disabled(), "Typing a label alone must not imply verification."
+            page.locator("#labelVerified").check()
             page.wait_for_function("!document.querySelector('#saveCropButton').disabled")
             page.locator("#saveCropButton").click()
             page.wait_for_selector(".sample-row")
             assert page.locator(".sample-row-info strong").inner_text() == "4,200 mm"
+
+            # Verification must reset for every image, not just the first crop in a queue.
+            page.wait_for_function("document.querySelector('#queueStatus').textContent.includes('2 / 2')")
+            assert not page.locator("#labelVerified").is_checked()
+            assert page.locator("#sampleText").input_value() == ""
+            assert page.locator("#saveCropButton").is_disabled()
+            page.locator("#skipCropButton").click()
             assert "QUEUE COMPLETE" in page.locator("#queueStatus").inner_text()
+
+            # Existing labels must be editable, and the corrected value must refresh in the sample list.
+            page.locator(".sample-row").click()
+            assert page.locator("#editActions").is_visible()
+            assert page.locator("#savedImagePreview").get_attribute("src") == "/placeholder.png"
+            page.locator("#sampleText").fill("discard this edit")
+            page.keyboard.press("Escape")
+            assert page.locator("#editActions").is_hidden()
+            assert page.locator(".sample-row-info strong").inner_text() == "4,200 mm"
+
+            # Ctrl+Enter must save a correction using the same action as the visible button.
+            page.locator(".sample-row").click()
+            page.locator("#sampleText").fill("4,200 mm (checked)")
+            page.keyboard.press("Control+Enter")
+            page.wait_for_function("document.querySelector('.sample-row-info strong')?.textContent === '4,200 mm (checked)'")
+            assert page.locator("#editActions").is_hidden()
+
+            # Deletion requires explicit confirmation and refreshes the empty dataset state.
+            page.locator(".sample-row").click()
+            page.once("dialog", lambda dialog: dialog.dismiss())
+            page.locator("#deleteSampleButton").click()
+            assert page.locator(".sample-row").count() == 1
+            page.once("dialog", lambda dialog: dialog.accept())
+            page.locator("#deleteSampleButton").click()
+            page.wait_for_function("document.querySelectorAll('.sample-row').length === 0")
+            assert "No saved crops yet" in page.locator("#sampleList").inner_text()
             browser.close()
     finally:
         server.shutdown()

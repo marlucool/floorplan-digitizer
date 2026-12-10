@@ -2,11 +2,11 @@
 
 Planline is a local-first project for turning scanned or hand-drawn 2D floor plans into **editable, dimensionally constrained CAD geometry**.
 
-> **Desktop UI preview:** [Open the current Planline workspace](https://marlucool.github.io/floorplan-digitizer/). This multi-page static preview includes the dashboard, drawing workspace, OCR Studio, settings and the documentation library. It uses illustrative sample data; OCR, model inference, uploads and backend operations are disabled. The repository owner must enable **Settings → Pages → Build and deployment → GitHub Actions** once before the site can publish.
+> **Desktop UI preview:** [Open the current Planline workspace](https://marlucool.github.io/floorplan-digitizer/). This multi-page static preview includes the dashboard, drawing workspace, OCR Studio, settings and Documentation, with no sample drawing or fabricated detections. Browser-local image selection, .planline open/save, manual geometry, scale references and SVG export work in-browser; AI analysis, OCR, training, live updates and backend DXF/DWG conversion require the installed local app. The repository owner must enable **Settings → Pages → Build and deployment → GitHub Actions** once before the site can publish.
 >
-> **Pull request previews:** the `preview` label publishes that PR's version of the multi-page Planline workspace at `https://marlucool.github.io/floorplan-digitizer/pr-preview/<PR-number>/`. The link is posted in the PR conversation and refreshes whenever new commits are pushed. Removing the label or closing the PR removes its preview. The main website and all currently labelled PR previews are rebuilt together on every push to `main`.
+> **Pull request previews:** the `preview` label makes an eligible same-repository PR available to the trusted main-branch Pages publisher at `https://marlucool.github.io/floorplan-digitizer/pr-preview/<PR-number>/`. The link is posted in the PR conversation after a successful publish. Removing the label or closing the PR triggers a rebuild of the published preview set; stacked ui/* PRs request that rebuild from the trusted main-branch workflow rather than publishing Pages themselves.
 
-> **Documentation:** [Browse the full documentation library](https://marlucool.github.io/floorplan-digitizer/documentation/), including architecture notes, OCR dataset guidance, examples and archived source references. The same library is available locally from the Dashboard and workspace navigation.
+> **Documentation:** [Browse the full documentation library](https://marlucool.github.io/floorplan-digitizer/documentation/), including architecture notes, OCR dataset guidance, examples and archived source references. The [engineering language decision](docs/ENGINEERING_LANGUAGE_DECISION.md) explains why Planline keeps Python for computer vision and adopts TypeScript incrementally for browser code rather than attempting a wholesale Rust rewrite. The same library is available locally from the Dashboard and workspace navigation.
 
 The important problem is not tracing pixels. Survey drawings can be skewed, faded, low-resolution, or drawn approximately rather than to scale. Planline is being developed to read written dimensions, relate them to the correct parts of the drawing, detect contradictions, and keep uncertain results in a human review workflow.
 
@@ -183,8 +183,8 @@ floorplan-digitizer/
 ├── schemas/                      # Versioned detection-review JSON schema
 ├── tests/                        # API, constraints, OCR, dataset and browser tests
 ├── docs/
-│   ├── ARCHITECTURE.md            # Current architecture and roadmap summary
-│   ├── PLANLINE_ARCHITECTURE.md   # Detailed design/research notes and backlog
+│   ├── ARCHITECTURE.md            # Canonical system architecture overview
+│   ├── ENGINEERING_ROADMAP.md    # Detailed design/research notes and backlog
 │   └── archive/                   # Earlier sample UI prototype for reference
 ├── .github/workflows/             # Planline test workflow
 ├── main.py                        # Separate legacy CLI pipeline

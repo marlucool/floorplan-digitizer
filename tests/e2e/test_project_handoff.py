@@ -38,20 +38,26 @@ def _serve_preview(site: Path):
     raise RuntimeError("Static preview server did not become ready.")
 
 
-def test_project_handoff_is_independent_of_session_storage_and_other_tabs() -> None:
+def test_project_handoff_storage_is_correct_for_installed_and_preview_modes() -> None:
     with TemporaryDirectory(prefix="planline-handoff-storage-") as temporary:
         site = build_preview(Path(temporary) / "site")
+        # The installed shell loads the shared handoff module without the
+        # Pages shim, so it must retain its IndexedDB storage behaviour.
+        (site / "installed-handoff.html").write_text(
+            '<!doctype html><html lang="en"><body><script src="recent-projects.js"></script></body></html>',
+            encoding="utf-8",
+        )
         server, url = _serve_preview(site)
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
-                page = browser.new_page()
-                page.add_init_script("""Object.defineProperty(window, "sessionStorage", {
+                installed = browser.new_page()
+                installed.add_init_script("""Object.defineProperty(window, "sessionStorage", {
                     configurable: true,
                     get() { throw new Error("sessionStorage is blocked"); }
                 });""")
-                page.goto(url, wait_until="networkidle")
-                handoffs = page.evaluate("""async () => {
+                installed.goto(url.rstrip("/") + "/installed-handoff.html", wait_until="networkidle")
+                installed_handoffs = installed.evaluate("""async () => {
                     const first = new File(["first project"], "first.planline", {type: "application/json"});
                     const second = new File(["second project"], "second.planline", {type: "application/json"});
                     const firstId = await window.PlanlineRecentProjects.queueFile(first);
@@ -62,12 +68,39 @@ def test_project_handoff_is_independent_of_session_storage_and_other_tabs() -> N
                         firstId,
                         secondId,
                         first: {name: restoredFirst?.name, text: await restoredFirst?.text()},
-                        second: {name: restoredSecond?.name, text: await restoredSecond?.text()}
+                        second: {name: restoredSecond?.name, text: await restoredSecond?.text()},
+                        databases: (await indexedDB.databases()).map(database => database.name)
                     };
                 }""")
-                assert handoffs["firstId"] != handoffs["secondId"]
-                assert handoffs["first"] == {"name": "first.planline", "text": "first project"}
-                assert handoffs["second"] == {"name": "second.planline", "text": "second project"}
+                assert installed_handoffs["firstId"] != installed_handoffs["secondId"]
+                assert installed_handoffs["first"] == {"name": "first.planline", "text": "first project"}
+                assert installed_handoffs["second"] == {"name": "second.planline", "text": "second project"}
+                assert "planline-project-handoff" in installed_handoffs["databases"]
+
+                preview = browser.new_page()
+                preview.add_init_script("""Object.defineProperty(window, "sessionStorage", {
+                    configurable: true,
+                    get() { throw new Error("sessionStorage is blocked"); }
+                });""")
+                preview.goto(url, wait_until="networkidle")
+                preview_error = preview.evaluate("""async () => {
+                    try {
+                        await window.PlanlineRecentProjects.queueFile(
+                            new File(["preview project"], "preview.planline", {type: "application/json"})
+                        );
+                        return null;
+                    } catch (error) {
+                        return error.message;
+                    }
+                }""")
+                assert "static preview does not transfer project files" in preview_error.lower()
+                preview_databases = preview.evaluate(
+                    "async () => (await indexedDB.databases()).map(database => database.name)"
+                )
+                assert "planline-project-handoff" not in preview_databases
+                assert preview.evaluate(
+                    "sessionStorage.getItem('planline-preview-project-handoff-v1')"
+                ) is None
                 browser.close()
         finally:
             server.terminate()
