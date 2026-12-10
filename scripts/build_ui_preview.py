@@ -215,6 +215,7 @@ def build_preview(output_dir: Path) -> Path:
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta http-equiv="refresh" content="0; url=ARCHITECTURE.md.html">'
         '<link rel="stylesheet" href="../planline-ui.css?v=20261202-docs-shell-v1">'
+        '<link rel="icon" type="image/svg+xml" href="../icon.svg">'
         '<link rel="canonical" href="ARCHITECTURE.md.html">'
         '<title>Architecture moved — Planline</title></head><body>'
         '<header class="topbar"><a class="brand" href="../index.html">Planline</a>'
