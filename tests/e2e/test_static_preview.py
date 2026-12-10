@@ -179,7 +179,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#drawWallTool")).to_be_enabled()
                     expect(page.locator("#drawRoomTool")).to_be_enabled()
                     expect(page.locator("#startCalibration")).to_be_enabled()
-                    expect(page.locator("#notice")).to_contain_text("No AI analysis has been run")
+                    expect(page.locator("#notice")).to_contain_text("This image has not been analysed")
 
                     drawing = page.locator("#previewImage")
                     bounds = drawing.bounding_box()
