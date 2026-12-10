@@ -67,7 +67,7 @@
           "minLength": 1
         },
         "confidence_threshold": {
-          "type": "number",
+          "type": ["number", "null"],
           "minimum": 0,
           "maximum": 1
         },
