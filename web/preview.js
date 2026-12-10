@@ -128,7 +128,7 @@ document.documentElement.dataset.planlinePreview = "true";
     if (dropzone) {
       dropzone.style.pointerEvents = "";
       dropzone.removeAttribute("aria-disabled");
-      dropzone.removeAttribute("tabindex");
+      if (!dropzone.hasAttribute("tabindex")) dropzone.setAttribute("tabindex", "0");
     }
     document.querySelector(".privacy-note")?.setAttribute("hidden", "");
   });
