@@ -695,7 +695,7 @@ def _validate_dataset_unlocked(dataset_dir: Path, *, validate_splits: bool = Tru
         if item.get("verified") is not True:
             raise ValueError(f"Sample {crop_id} is not manually verified.")
         style = item.get("text_style")
-        if style not in VALID_STYLES:
+        if not isinstance(style, str) or style not in VALID_STYLES:
             raise ValueError(f"Sample {crop_id} has invalid text_style {style!r}.")
         source_id = item.get("source_id")
         if not isinstance(source_id, str) or not source_id.strip():
@@ -721,8 +721,11 @@ def _validate_dataset_unlocked(dataset_dir: Path, *, validate_splits: bool = Tru
         ):
             raise ValueError(f"Sample {crop_id} has invalid crop_phashes.")
         source_sha = item.get("source_sha256")
-        if source_sha:
-            if not re.fullmatch(r"[0-9a-f]{64}", source_sha):
+        if source_sha not in (None, ""):
+            if (
+                not isinstance(source_sha, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", source_sha)
+            ):
                 raise ValueError(f"Sample {crop_id} has an invalid source_sha256.")
             source_hashes.setdefault(source_id, set()).add(source_sha)
         if len(source_hashes.get(source_id, set())) > 1:

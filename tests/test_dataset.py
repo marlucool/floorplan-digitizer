@@ -151,6 +151,36 @@ def test_review_export_rejects_transcription_that_violates_dataset_label_rules(t
         export_review_crops(review_path, source, tmp_path / "dataset")
 
 
+@pytest.mark.parametrize(
+    ("field", "invalid_value", "message"),
+    [
+        ("text_style", ["handwritten"], "invalid text_style"),
+        ("source_sha256", {"value": "not-a-digest"}, "invalid source_sha256"),
+        ("source_sha256", 1234, "invalid source_sha256"),
+    ],
+)
+def test_validate_dataset_rejects_wrong_manifest_field_types_as_value_errors(
+    tmp_path: Path,
+    field: str,
+    invalid_value: object,
+    message: str,
+) -> None:
+    source = tmp_path / "survey.png"
+    review_path = tmp_path / "review.json"
+    dataset = tmp_path / "dataset"
+    _write_source(source)
+    review_path.write_text(json.dumps(_review()), encoding="utf-8")
+    export_review_crops(review_path, source, dataset)
+
+    manifest_path = dataset / "manifest.jsonl"
+    entry = json.loads(manifest_path.read_text(encoding="utf-8").splitlines()[0])
+    entry[field] = invalid_value
+    manifest_path.write_text(json.dumps(entry) + "\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match=message):
+        validate_dataset(dataset)
+
+
 def test_export_review_requires_exact_source_dimensions(tmp_path: Path) -> None:
     source = tmp_path / "survey.png"
     review_path = tmp_path / "review.json"
