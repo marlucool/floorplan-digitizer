@@ -32,11 +32,7 @@ document.documentElement.dataset.planlinePreview = "true";
     // local-service indicators from every shared header without hiding the
     // page-context label (Projects, Drawing, OCR Studio, Settings or Docs).
     const headerMeta = document.querySelector(".top-meta");
-    if (headerMeta) {
-      headerMeta.querySelector(".local-dot")?.setAttribute("hidden", "");
-      headerMeta.querySelector(".local-dot")?.nextElementSibling?.setAttribute("hidden", "");
-      headerMeta.querySelector(".divider")?.setAttribute("hidden", "");
-    }
+    headerMeta?.setAttribute("hidden", "");
 
     // Older cached/generated documentation shells may still contain the old
     // Architecture workspace link. Architecture is a document, not a workspace.
