@@ -109,8 +109,7 @@ def test_every_generated_page_loads_all_stylesheets_and_renders_styled_content()
 
                         # The static preview banner is the only runtime notice;
                         # local-app status dots and labels must not imply a connected backend.
-                        expect(page.locator(".top-meta .local-dot")).to_be_hidden()
-                        expect(page.locator(".top-meta .divider")).to_be_hidden()
+                        expect(page.locator(".top-meta")).to_be_hidden()
 
                         if relative_path.startswith("documentation/"):
                             nav_labels = page.locator(".top-links a").all_text_contents()
