@@ -1099,7 +1099,7 @@ html[data-theme="dark"] .documentation-group,html[data-theme="dark"] .documentat
   .workspace { grid-template-columns:1fr; }
   .sidebar { border-right:0;border-bottom:1px solid var(--app-border); }
 }
-@keyframes planlineMenuIn { from {opacity:0;transform:translateY(-6px) scale(.98)} to {opacity:1;transform:none} }
+@keyframes planlineMenuIn { from {opacity:0;transform:translateY(-6px)} to {opacity:1;transform:translateY(0)} }
 @media(max-width:520px) {
   .brand { font-size:18px;gap:9px; }
   .brand-mark { width:26px;height:26px; }
@@ -7488,32 +7488,37 @@ body[data-page="ocr"] .crop-canvas-empty span {
   body[data-page] .topbar > .top-links,
   body.documentation-page .topbar > .top-links,
   body.architecture-page .topbar > .top-links {
+    display: grid;
+    grid-template-columns: repeat(5, max-content);
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
     order: 5;
     flex: 1 0 100%;
     width: 100%;
     min-width: 0;
     max-width: 100%;
     margin: 0;
-    justify-content: center;
-    flex-wrap: wrap;
   }
 
   body[data-page] .topbar > .top-links .repo-link,
   body.documentation-page .topbar > .top-links .repo-link,
   body.architecture-page .topbar > .top-links .repo-link {
-    flex: 0 1 auto;
     min-width: max-content;
+    justify-self: center;
   }
 
   body[data-page] .topbar > .top-links .theme-toggle,
   body.documentation-page .topbar > .top-links .theme-toggle,
   body.architecture-page .topbar > .top-links .theme-toggle {
-    flex: 0 0 38px;
+    grid-column: 1 / -1;
+    justify-self: center;
+    flex: none;
     width: 38px;
     min-width: 38px;
     height: 38px;
     min-height: 38px;
-    margin: 0 2px;
+    margin: 2px 0 0;
   }
 }
 
@@ -7632,4 +7637,103 @@ body[data-page="dashboard"] .projects-health-copy strong {
 }
 body[data-page="dashboard"] .projects-health-copy span {
   font-size: 13px;
+}
+
+/* Readability baseline: supporting copy must remain legible at normal zoom. */
+body[data-page] {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+body[data-page] .eyebrow,
+body[data-page] .top-meta {
+  font-size: 12px;
+}
+
+body[data-page] .top-links .repo-link {
+  font-size: 12px;
+}
+
+body[data-page] footer {
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+body[data-page="dashboard"] :is(
+  .dashboard-health .projects-health-copy span,
+  .dashboard-health .toolbar-button,
+  .projects-local-note,
+  .recent-project-copy span,
+  .recent-project-filename,
+  .recent-project-open
+) {
+  font-size: 12px !important;
+  line-height: 1.5;
+}
+
+body[data-page="dashboard"] .dashboard-health .toolbar-button,
+body[data-page="dashboard"] .recent-project-open {
+  min-height: 38px;
+}
+
+body[data-page="drawing"] :is(
+  .project-controls small,
+  .file-info small,
+  .privacy-note,
+  .empty-state p,
+  .review-toolbar label,
+  .review-toolbar select,
+  .review-toolbar input,
+  .review-hint,
+  .limitations p,
+  .drawing-footer,
+  .drawing-toolbar .eyebrow,
+  .workflow-step-copy small,
+  .workflow-step-state
+) {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+body[data-page="drawing"] .toolbar-actions .toolbar-button {
+  min-height: 38px;
+  font-size: 12px;
+}
+
+body[data-page="ocr"] :is(
+  .studio-optional-note,
+  .studio-workflow strong,
+  .studio-workflow small,
+  .studio-form-fields label,
+  .studio-form-fields label small,
+  .verified-label,
+  .studio-upload small,
+  .studio-card .studio-hint,
+  .dataset-stats span,
+  .sample-row-info small,
+  .sample-split
+) {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+body[data-page="settings"] :is(
+  .settings-meta-grid > div span,
+  .settings-preference small,
+  .update-status p
+) {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+body[data-page="documentation"] :is(
+  .documentation-file-list .documentation-file-name strong,
+  .documentation-file-list .documentation-file-name small,
+  .documentation-file-list .documentation-group-heading h2,
+  .documentation-toc,
+  .documentation-section-heading > span,
+  .documentation-source-link
+) {
+  font-size: 12px;
+  line-height: 1.5;
 }

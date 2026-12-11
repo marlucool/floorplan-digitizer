@@ -28,6 +28,12 @@ document.documentElement.dataset.planlinePreview = "true";
   };
 
   window.addEventListener("DOMContentLoaded", () => {
+    // The static preview banner is the only runtime notice. Hide the
+    // redundant page-context chip; the active navigation item already names
+    // the current workspace.
+    const headerMeta = document.querySelector(".top-meta");
+    headerMeta?.setAttribute("hidden", "");
+
     // Older cached/generated documentation shells may still contain the old
     // Architecture workspace link. Architecture is a document, not a workspace.
     document.querySelectorAll(".top-links a").forEach((link) => {

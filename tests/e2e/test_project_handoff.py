@@ -98,9 +98,14 @@ def test_project_handoff_storage_is_correct_for_installed_and_preview_modes() ->
                     "async () => (await indexedDB.databases()).map(database => database.name)"
                 )
                 assert "planline-project-handoff" not in preview_databases
-                assert preview.evaluate(
-                    "sessionStorage.getItem('planline-preview-project-handoff-v1')"
-                ) is None
+                preview_storage = preview.evaluate("""() => {
+                    try {
+                        return sessionStorage.getItem("planline-preview-project-handoff-v1");
+                    } catch (error) {
+                        return { unavailable: true, message: error.message };
+                    }
+                }""")
+                assert preview_storage is None or preview_storage["unavailable"], preview_storage
                 browser.close()
         finally:
             server.terminate()

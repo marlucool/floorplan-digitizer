@@ -10,7 +10,7 @@ import urllib.request
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 from scripts.build_ui_preview import build_preview
 
@@ -106,6 +106,10 @@ def test_every_generated_page_loads_all_stylesheets_and_renders_styled_content()
                             page_failures.append(
                                 f"legacy Architecture alias {relative_path} did not redirect to its documentation article"
                             )
+
+                        # The static preview banner is the only runtime notice;
+                        # local-app status dots and labels must not imply a connected backend.
+                        expect(page.locator(".top-meta")).to_be_hidden()
 
                         if relative_path.startswith("documentation/"):
                             nav_labels = page.locator(".top-links a").all_text_contents()

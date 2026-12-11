@@ -913,6 +913,29 @@ def test_individual_detection_box_controls_change_only_the_visual_overlay() -> N
         server.server_close()
 
 
+def test_theme_toggle_exposes_current_theme_as_a_pressed_state() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    server, base_url = _start_server(web_dir)
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 1280, "height": 900})
+            page.goto(f"{base_url}/dashboard.html", wait_until="networkidle")
+            toggle = page.locator("#themeToggle")
+            expect(toggle).to_have_attribute("aria-label", "Dark theme")
+            expect(toggle).to_have_attribute("aria-pressed", "true")
+            expect(toggle).to_have_attribute("title", "Switch to light theme")
+            toggle.click()
+            expect(page.locator("html")).to_have_attribute("data-theme", "light")
+            expect(toggle).to_have_attribute("aria-label", "Dark theme")
+            expect(toggle).to_have_attribute("aria-pressed", "false")
+            expect(toggle).to_have_attribute("title", "Switch to dark theme")
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_theme_toggle_stays_inside_glass_navigation_at_all_viewports() -> None:
     with TemporaryDirectory(prefix="planline-theme-toggle-layout-") as temporary:
         site = build_preview(Path(temporary) / "site")

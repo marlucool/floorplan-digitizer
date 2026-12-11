@@ -343,8 +343,6 @@ function setFile(file, options = {}) {
         $("#detectionCount").textContent = "AI analysis not run";
         $("#candidateReview h2").textContent = "Manual editing";
         $("#candidateReview .eyebrow").textContent = "03 / MANUAL EDITING";
-        $("#reviewToolbar")?.classList.add("hidden");
-        $(".review-toolbar")?.classList.add("hidden");
         $("#summary").classList.add("hidden");
         $("#detectionList").classList.add("hidden");
         $("#noDetectionMatches").classList.add("hidden");
@@ -3727,7 +3725,12 @@ async function openProjectFile(file) {
     return;
   }
   try {
-    const project = JSON.parse(await file.text());
+    let project;
+    try {
+      project = JSON.parse(await file.text());
+    } catch {
+      throw new Error("Unsupported Planline project file: invalid JSON.");
+    }
     const validationFailures = [];
     if (project.format !== "planline-project" || project.format_version !== 1) validationFailures.push("unsupported format/version");
     if (!project.source?.filename || !project.source?.data_base64) validationFailures.push("missing embedded source drawing");
