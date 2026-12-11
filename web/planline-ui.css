@@ -7645,46 +7645,93 @@ body[data-page] {
   line-height: 1.5;
 }
 
-body[data-page] .eyebrow {
-  font-size: 11px;
-}
-
-body[data-page] :is(
-  .studio-hint,
-  .workflow-step-copy small,
-  .project-workflow small,
-  .recent-project-copy span,
-  .recent-project-filename,
-  .settings-meta-grid > div span,
-  .settings-preference small,
-  .update-status p,
-  .documentation-file-name small,
-  .documentation-toc,
-  .projects-local-note,
-  .studio-workflow small,
-  .studio-upload small,
-  .dataset-stats span,
-  .sample-row-info small,
-  .sample-split,
-  .documentation-source-link,
-  .review-hint,
-  .limitations p
-) {
+body[data-page] .eyebrow,
+body[data-page] .top-meta {
   font-size: 12px;
-  line-height: 1.5;
 }
 
 body[data-page] .top-links .repo-link {
   font-size: 12px;
 }
 
-body[data-page] .toolbar-actions .toolbar-button,
-body[data-page] .recent-project-open {
+body[data-page] footer {
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+body[data-page="dashboard"] :is(
+  .dashboard-health .projects-health-copy span,
+  .dashboard-health .toolbar-button,
+  .projects-local-note,
+  .recent-project-copy span,
+  .recent-project-filename,
+  .recent-project-open
+) {
+  font-size: 12px !important;
+  line-height: 1.5;
+}
+
+body[data-page="dashboard"] .dashboard-health .toolbar-button,
+body[data-page="dashboard"] .recent-project-open {
+  min-height: 38px;
+}
+
+body[data-page="drawing"] :is(
+  .project-controls small,
+  .file-info small,
+  .privacy-note,
+  .empty-state p,
+  .review-toolbar label,
+  .review-toolbar select,
+  .review-toolbar input,
+  .review-hint,
+  .limitations p,
+  .drawing-footer,
+  .drawing-toolbar .eyebrow,
+  .workflow-step-copy small,
+  .workflow-step-state
+) {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+body[data-page="drawing"] .toolbar-actions .toolbar-button {
   min-height: 38px;
   font-size: 12px;
 }
 
-body[data-page] footer {
-  font-size: 11px;
+body[data-page="ocr"] :is(
+  .studio-optional-note,
+  .studio-workflow strong,
+  .studio-workflow small,
+  .studio-form-fields label,
+  .studio-upload small,
+  .studio-card .studio-hint,
+  .dataset-stats span,
+  .sample-row-info small,
+  .sample-split
+) {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+body[data-page="settings"] :is(
+  .settings-meta-grid > div span,
+  .settings-preference small,
+  .update-status p
+) {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+body[data-page="documentation"] :is(
+  .documentation-file-list .documentation-file-name strong,
+  .documentation-file-list .documentation-file-name small,
+  .documentation-file-list .documentation-group-heading h2,
+  .documentation-toc,
+  .documentation-section-heading > span,
+  .documentation-source-link
+) {
+  font-size: 12px;
   line-height: 1.5;
 }
