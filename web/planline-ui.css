@@ -7705,6 +7705,8 @@ body[data-page="ocr"] :is(
   .studio-workflow strong,
   .studio-workflow small,
   .studio-form-fields label,
+  .studio-form-fields label small,
+  .verified-label,
   .studio-upload small,
   .studio-card .studio-hint,
   .dataset-stats span,
