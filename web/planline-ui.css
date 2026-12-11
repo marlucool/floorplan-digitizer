@@ -1099,7 +1099,7 @@ html[data-theme="dark"] .documentation-group,html[data-theme="dark"] .documentat
   .workspace { grid-template-columns:1fr; }
   .sidebar { border-right:0;border-bottom:1px solid var(--app-border); }
 }
-@keyframes planlineMenuIn { from {opacity:0;transform:translateY(-6px) scale(.98)} to {opacity:1;transform:none} }
+@keyframes planlineMenuIn { from {opacity:0;transform:translateY(-6px)} to {opacity:1;transform:translateY(0)} }
 @media(max-width:520px) {
   .brand { font-size:18px;gap:9px; }
   .brand-mark { width:26px;height:26px; }
