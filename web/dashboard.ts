@@ -182,8 +182,7 @@ recentInput?.addEventListener("change", async () => {
     const recentProjects = window.PlanlineRecentProjects;
     if (!recentProjects) throw new Error("The project handoff service is unavailable. Reload Planline and try again.");
     const handoffId = await recentProjects.queueFile(file);
-    const drawingPage = window.PLANLINE_PREVIEW === true ? "drawing.html" : "/drawing";
-    window.location.href = `${drawingPage}?handoff=${encodeURIComponent(handoffId)}`;
+    window.location.href = `/drawing?handoff=${encodeURIComponent(handoffId)}`;
   } catch (error: unknown) {
     if (status) status.textContent = errorMessage(error, "Could not prepare that project file.");
     recentInput.value = "";
