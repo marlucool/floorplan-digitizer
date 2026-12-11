@@ -3725,7 +3725,12 @@ async function openProjectFile(file) {
     return;
   }
   try {
-    const project = JSON.parse(await file.text());
+    let project;
+    try {
+      project = JSON.parse(await file.text());
+    } catch {
+      throw new Error("Unsupported Planline project file: invalid JSON.");
+    }
     const validationFailures = [];
     if (project.format !== "planline-project" || project.format_version !== 1) validationFailures.push("unsupported format/version");
     if (!project.source?.filename || !project.source?.data_base64) validationFailures.push("missing embedded source drawing");
