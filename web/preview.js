@@ -28,9 +28,9 @@ document.documentElement.dataset.planlinePreview = "true";
   };
 
   window.addEventListener("DOMContentLoaded", () => {
-    // The static preview banner is the only backend/runtime notice. Remove
-    // local-service indicators from every shared header without hiding the
-    // page-context label (Projects, Drawing, OCR Studio, Settings or Docs).
+    // The static preview banner is the only runtime notice. Hide the
+    // redundant page-context chip; the active navigation item already names
+    // the current workspace.
     const headerMeta = document.querySelector(".top-meta");
     headerMeta?.setAttribute("hidden", "");
 
