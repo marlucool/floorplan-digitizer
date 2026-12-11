@@ -7488,32 +7488,37 @@ body[data-page="ocr"] .crop-canvas-empty span {
   body[data-page] .topbar > .top-links,
   body.documentation-page .topbar > .top-links,
   body.architecture-page .topbar > .top-links {
+    display: grid;
+    grid-template-columns: repeat(5, max-content);
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
     order: 5;
     flex: 1 0 100%;
     width: 100%;
     min-width: 0;
     max-width: 100%;
     margin: 0;
-    justify-content: center;
-    flex-wrap: wrap;
   }
 
   body[data-page] .topbar > .top-links .repo-link,
   body.documentation-page .topbar > .top-links .repo-link,
   body.architecture-page .topbar > .top-links .repo-link {
-    flex: 0 1 auto;
     min-width: max-content;
+    justify-self: center;
   }
 
   body[data-page] .topbar > .top-links .theme-toggle,
   body.documentation-page .topbar > .top-links .theme-toggle,
   body.architecture-page .topbar > .top-links .theme-toggle {
-    flex: 0 0 38px;
+    grid-column: 1 / -1;
+    justify-self: center;
+    flex: none;
     width: 38px;
     min-width: 38px;
     height: 38px;
     min-height: 38px;
-    margin: 0 2px;
+    margin: 2px 0 0;
   }
 }
 
