@@ -343,8 +343,6 @@ function setFile(file, options = {}) {
         $("#detectionCount").textContent = "AI analysis not run";
         $("#candidateReview h2").textContent = "Manual editing";
         $("#candidateReview .eyebrow").textContent = "03 / MANUAL EDITING";
-        $("#reviewToolbar")?.classList.add("hidden");
-        $(".review-toolbar")?.classList.add("hidden");
         $("#summary").classList.add("hidden");
         $("#detectionList").classList.add("hidden");
         $("#noDetectionMatches").classList.add("hidden");
