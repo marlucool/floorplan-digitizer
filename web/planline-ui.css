@@ -7638,3 +7638,53 @@ body[data-page="dashboard"] .projects-health-copy strong {
 body[data-page="dashboard"] .projects-health-copy span {
   font-size: 13px;
 }
+
+/* Readability baseline: supporting copy must remain legible at normal zoom. */
+body[data-page] {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+body[data-page] .eyebrow {
+  font-size: 11px;
+}
+
+body[data-page] :is(
+  .studio-hint,
+  .workflow-step-copy small,
+  .project-workflow small,
+  .recent-project-copy span,
+  .recent-project-filename,
+  .settings-meta-grid > div span,
+  .settings-preference small,
+  .update-status p,
+  .documentation-file-name small,
+  .documentation-toc,
+  .projects-local-note,
+  .studio-workflow small,
+  .studio-upload small,
+  .dataset-stats span,
+  .sample-row-info small,
+  .sample-split,
+  .documentation-source-link,
+  .review-hint,
+  .limitations p
+) {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+body[data-page] .top-links .repo-link {
+  font-size: 12px;
+}
+
+body[data-page] .toolbar-actions .toolbar-button,
+body[data-page] .recent-project-open {
+  min-height: 38px;
+  font-size: 12px;
+}
+
+body[data-page] footer {
+  font-size: 11px;
+  line-height: 1.5;
+}
