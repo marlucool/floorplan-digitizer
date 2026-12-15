@@ -142,7 +142,7 @@ def train_professional_model(data_dir='my_dataset', save_path='digit_ocr_resnet1
     # === FAZA 2: Finetune TYLKO na danych użytkownika ===
     print("\n=== FAZA 2: Finetune (tylko dane użytkownika) ===")
 
-    model.load_state_dict(torch.load(save_path, map_location=device))
+    model.load_state_dict(torch.load(save_path, map_location=device, weights_only=True))
 
     user_train_loader = DataLoader(user_train, batch_size=16, shuffle=True)
     optimizer = optim.Adam(model.parameters(), lr=0.0001)

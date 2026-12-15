@@ -107,8 +107,22 @@ def build_preview(output_dir: Path) -> Path:
     """Build all workspaces into a root-dashboard site, including nested PR previews."""
     output_dir = Path(output_dir)
     if output_dir.exists():
+        if output_dir.is_file():
+            raise RuntimeError(f"Preview output path exists as a file: {output_dir}")
+        # Only replace a previous successful preview, an interrupted build
+        # created by this builder, or an empty directory. Never delete an
+        # unrelated non-empty directory passed by mistake.
+        if (
+            not (output_dir / ".nojekyll").is_file()
+            and not (output_dir / ".planline-preview-in-progress").is_file()
+            and any(output_dir.iterdir())
+        ):
+            raise RuntimeError(
+                f"Refusing to replace non-empty directory without a preview marker: {output_dir}"
+            )
         shutil.rmtree(output_dir)
     output_dir.mkdir(parents=True)
+    (output_dir / ".planline-preview-in-progress").write_text("", encoding="utf-8")
 
     copied_assets: set[str] = set()
     page_count = 0
@@ -246,6 +260,7 @@ def build_preview(output_dir: Path) -> Path:
     )
 
     (output_dir / ".nojekyll").write_text("", encoding="utf-8")
+    (output_dir / ".planline-preview-in-progress").unlink(missing_ok=True)
     print(f"Included {page_count} workspace page(s); index.html is the dashboard.")
     return output_dir
 

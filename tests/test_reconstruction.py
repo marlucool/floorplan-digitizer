@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+from pydantic import ValidationError
 from fastapi.testclient import TestClient
 
 from planline.api import app
@@ -57,6 +58,55 @@ def sample_request(**overrides) -> WallReconstructionRequest:
     }
     values.update(overrides)
     return WallReconstructionRequest(**values)
+
+
+def test_reconstruction_rejects_non_finite_confidence_and_scale_tolerance() -> None:
+    values = sample_request().model_dump()
+    values["detections"][0]["confidence"] = float("nan")
+    with pytest.raises(ValidationError):
+        WallReconstructionRequest(**values)
+
+    with pytest.raises(ValidationError):
+        sample_request(scale_consistency_percent=float("nan"))
+
+
+def test_opening_candidate_wall_limit_preserves_valid_pairs_at_boundary() -> None:
+    valid_pair = [
+        reconstruction.ReconstructionDetection(
+            id="opening-left",
+            class_name="wall",
+            confidence=0.9,
+            bbox={"x1": 0.0, "y1": 0.0, "x2": 100.0, "y2": 10.0},
+        ),
+        reconstruction.ReconstructionDetection(
+            id="opening-right",
+            class_name="wall",
+            confidence=0.9,
+            bbox={"x1": 700.0, "y1": 0.0, "x2": 800.0, "y2": 10.0},
+        ),
+    ]
+
+    def filler_walls(count: int) -> list[reconstruction.ReconstructionDetection]:
+        return [
+            reconstruction.ReconstructionDetection(
+                id=f"filler-{index}",
+                class_name="wall",
+                confidence=0.9,
+                bbox={
+                    "x1": 5000.0, "y1": 5000.0 + index * 200.0,
+                    "x2": 5010.0, "y2": 5100.0 + index * 200.0,
+                },
+            )
+            for index in range(count)
+        ]
+
+    at_limit = valid_pair + filler_walls(reconstruction._MAX_OPENING_CANDIDATE_WALLS - 2)
+    over_limit = valid_pair + filler_walls(reconstruction._MAX_OPENING_CANDIDATE_WALLS - 1)
+
+    candidates = reconstruction._opening_candidates(at_limit, 1.0, 1.0)
+    assert len(candidates) == 1
+    assert candidates[0]["wall_ids"] == ["opening-left", "opening-right"]
+    assert reconstruction._opening_candidates(over_limit, 1.0, 1.0) == []
 
 
 def test_reconstructs_editable_wall_faces_from_both_confirmed_axes() -> None:
@@ -381,6 +431,39 @@ def test_opening_candidates_ignore_gaps_blocked_by_an_intervening_wall() -> None
             id="det-003", class_name="wall", confidence=0.93,
             bbox={"x1": 160, "y1": 50, "x2": 250, "y2": 60},
         ),
+    ]
+
+    candidates = reconstruction._opening_candidates(
+        walls, pixels_per_mm_x=0.05, pixels_per_mm_y=0.05
+    )
+
+    assert candidates == []
+
+
+@pytest.mark.parametrize(
+    "boxes",
+    [
+        [
+            (10, 50, 100, 60),
+            (160, 50, 250, 60),
+            (125, 40, 135, 70),
+        ],
+        [
+            (50, 10, 60, 100),
+            (50, 160, 60, 250),
+            (40, 125, 70, 135),
+        ],
+    ],
+)
+def test_opening_candidates_ignore_gaps_crossed_by_perpendicular_walls(boxes) -> None:
+    walls = [
+        reconstruction.ReconstructionDetection(
+            id=f"det-{index:03d}",
+            class_name="wall",
+            confidence=0.95,
+            bbox={"x1": x1, "y1": y1, "x2": x2, "y2": y2},
+        )
+        for index, (x1, y1, x2, y2) in enumerate(boxes, start=1)
     ]
 
     candidates = reconstruction._opening_candidates(

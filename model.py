@@ -19,7 +19,7 @@ def get_trained_model():
 
     if os.path.exists(MODEL_PATH):
         print(f"--- Ładowanie modelu: {MODEL_PATH} ---")
-        model.load_state_dict(torch.load(MODEL_PATH, map_location=device))
+        model.load_state_dict(torch.load(MODEL_PATH, map_location=device, weights_only=True))
     else:
         print(f"BŁĄD: Nie znaleziono pliku {MODEL_PATH}!")
         exit()

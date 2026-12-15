@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import importlib.util
 import io
+import logging
 import mimetypes
 import math
 import sys
@@ -64,6 +65,7 @@ app = FastAPI(
     version=__version__,
     description="Local API for floor-plan region detection and review.",
 )
+logger = logging.getLogger(__name__)
 _model_lock = Lock()
 
 
@@ -535,6 +537,8 @@ def export_manual_geometry_dwg_endpoint(
             if not target_path.is_file() or target_path.stat().st_size == 0:
                 raise RuntimeError("The DWG converter did not create a valid output file.")
             dwg_content = target_path.read_bytes()
+    except HTTPException:
+        raise
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except odafc.ODAFCNotInstalledError as exc:
@@ -543,9 +547,10 @@ def export_manual_geometry_dwg_endpoint(
             detail="ODA File Converter is not installed or could not be located.",
         ) from exc
     except Exception as exc:
+        logger.exception("DWG conversion failed")
         raise HTTPException(
-            status_code=422,
-            detail="DWG conversion failed. Check the ODA File Converter installation; the DXF export is still available.",
+            status_code=500,
+            detail="DWG conversion failed. Check the local server log; DXF export remains available.",
         ) from exc
     return Response(
         content=dwg_content,
@@ -613,6 +618,8 @@ async def analyze_drawing(
                 confidence_threshold,
                 serialise_detections,
             )
+    except HTTPException:
+        raise
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except RuntimeError as exc:

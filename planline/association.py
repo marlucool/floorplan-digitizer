@@ -12,6 +12,7 @@ is confirmed here and no pixel-to-unit scale is inferred.
 """
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from math import exp, isfinite
 from typing import Any
 
@@ -181,12 +182,20 @@ def _wall_span_candidates(
 
     # Use the label's position, not the centre of the complete dimension-line
     # detection. This permits several labels on one chained line.
-    before = [item for item in eligible if item[2] < text_centre]
-    after = [item for item in eligible if item[2] > text_centre]
     candidates: list[dict[str, Any]] = []
 
-    for first in before:
-        for second in after:
+    wall_axis_centres = [item[2] for item in eligible]
+
+    # The eligible list is already sorted by wall-axis centre. Enumerating
+    # pairs and using binary searches for the intervening count avoids rescanning
+    # every eligible wall for every pair (which made this inner search cubic).
+    for first_index, first in enumerate(eligible):
+        if first[2] >= text_centre:
+            break
+        for second_index in range(first_index + 1, len(eligible)):
+            second = eligible[second_index]
+            if second[2] <= text_centre:
+                continue
             span_start, span_end = first[3], second[3]
             span_length = span_end - span_start
             if span_length <= 0 or not (span_start < text_centre < span_end):
@@ -212,8 +221,8 @@ def _wall_span_candidates(
             endpoint_error = endpoint_residual / max(span_length, line_length, 1.0)
             perpendicular_tolerance = max(first[5], second[5], 1.0)
             perpendicular_error = max(first[4], second[4]) / perpendicular_tolerance
-            intervening = sum(
-                1 for item in eligible if first[2] < item[2] < second[2]
+            intervening = bisect_left(wall_axis_centres, second[2]) - bisect_right(
+                wall_axis_centres, first[2]
             )
             line_centre_offset = line_centre - gap_centre
 
@@ -440,7 +449,7 @@ def associate_dimensions(detections: list[dict[str, Any]]) -> list[dict[str, Any
     for record in value_records:
         value_id = record["dimension_value_id"]
         candidate_lines = record["candidate_lines"]
-        all_span_scores: list[float] = []
+        distinct_span_scores: dict[tuple[str, tuple[str, str]], float] = {}
         has_own_global_assignment = False
         for candidate in candidate_lines:
             for span in candidate["wall_spans"]:
@@ -448,12 +457,20 @@ def associate_dimensions(detections: list[dict[str, Any]]) -> list[dict[str, Any
                 owner = assigned_to.get(key)
                 span["globally_assigned"] = owner == value_id
                 span["globally_assigned_to"] = owner
-                all_span_scores.append(span["assignment_score"])
+                distinct_span_scores[key] = max(
+                    distinct_span_scores.get(key, 0.0), span["assignment_score"]
+                )
                 if owner == value_id:
                     has_own_global_assignment = True
 
-        status = _fit_status(all_span_scores, minimum=MIN_GLOBAL_ASSIGNMENT_SCORE)
-        if all_span_scores and not has_own_global_assignment:
+        # Multiple dimension-line detections can describe the same physical
+        # wall gap. Score each distinct orientation/wall pair once so duplicate
+        # detections do not create a false runner-up and ambiguous status.
+        status = _fit_status(
+            sorted(distinct_span_scores.values(), reverse=True),
+            minimum=MIN_GLOBAL_ASSIGNMENT_SCORE,
+        )
+        if distinct_span_scores and not has_own_global_assignment:
             best_span = max(
                 (span for candidate in candidate_lines for span in candidate["wall_spans"]),
                 key=lambda item: item["assignment_score"],

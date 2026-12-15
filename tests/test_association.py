@@ -87,7 +87,7 @@ def test_walls_outside_the_local_dimension_corridor_are_rejected() -> None:
     assert result["candidate_lines"][0]["wall_spans"] == []
 
 
-def test_close_line_fits_are_reported_as_ambiguous_not_auto_confirmed() -> None:
+def test_close_line_fits_for_the_same_wall_gap_do_not_duplicate_ambiguity_scores() -> None:
     detections = [
         detection("value", "dimension_value", (70, 30, 130, 48)),
         detection("line-a", "dimension_line", (20, 52, 180, 56)),
@@ -96,7 +96,9 @@ def test_close_line_fits_are_reported_as_ambiguous_not_auto_confirmed() -> None:
         detection("wall-right", "wall", (180, 58, 190, 180)),
     ]
     result = associate_dimensions(detections)[0]
-    assert result["status"] == "ambiguous"
+    # Both line candidates describe the same physical wall gap. Keep both
+    # choices reviewable, but don't count the one gap twice when scoring fit.
+    assert result["status"] == "candidate"
     assert {item["dimension_line_id"] for item in result["candidate_lines"]} == {"line-a", "line-b"}
     assert result["confirmed"] is False
 
@@ -135,12 +137,14 @@ def test_non_adjacent_wall_pairs_remain_available_for_overall_dimensions() -> No
         detection("value", "dimension_value", (85, 31, 115, 49)),
         detection("line", "dimension_line", (10, 54, 190, 58)),
         detection("wall-left", "wall", (10, 60, 20, 180)),
+        detection("wall-left-duplicate-centre", "wall", (12, 60, 18, 180)),
         detection("wall-inner", "wall", (90, 60, 100, 180)),
         detection("wall-right", "wall", (180, 60, 190, 180)),
     ]
     result = associate_dimensions(detections)[0]
-    wall_pairs = [span["wall_ids"] for span in result["candidate_lines"][0]["wall_spans"]]
-    assert ["wall-left", "wall-right"] in wall_pairs or result["candidate_lines"][0]["wall_spans"][0]["intervening_wall_count"] > 0
+    spans = result["candidate_lines"][0]["wall_spans"]
+    outer = next(span for span in spans if span["wall_ids"] == ["wall-left", "wall-right"])
+    assert outer["intervening_wall_count"] == 1
 
 
 def test_invalid_boxes_and_ambiguous_orientations_are_not_forced() -> None:
@@ -211,3 +215,23 @@ def test_dimension_text_height_allows_nearby_extension_band() -> None:
     ]
     result = associate_dimensions(detections)[0]
     assert result["candidate_lines"][0]["wall_spans"]
+
+
+def test_duplicate_dimension_lines_do_not_make_the_same_wall_gap_ambiguous() -> None:
+    detections = [
+        detection("value", "dimension_value", (75, 31, 125, 49)),
+        detection("line-a", "dimension_line", (20, 54, 180, 58)),
+        detection("line-b", "dimension_line", (20, 54, 180, 58)),
+        detection("wall-left", "wall", (10, 60, 20, 180)),
+        detection("wall-right", "wall", (180, 60, 190, 180)),
+        detection("wall-outer", "wall", (210, 60, 220, 180)),
+    ]
+
+    result = associate_dimensions(detections)[0]
+
+    # Both detections may produce the same best gap. That duplicate evidence
+    # must not be counted as two independent alternatives in _fit_status.
+    assert result["status"] == "candidate"
+    assert {item["dimension_line_id"] for item in result["candidate_lines"]} == {
+        "line-a", "line-b"
+    }

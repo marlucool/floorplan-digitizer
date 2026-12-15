@@ -129,6 +129,74 @@ def test_start_training_rejects_malformed_split_metadata(
         start_training_job(dataset, source, checkpoint)
 
 
+@pytest.mark.parametrize(
+    "split_payload",
+    [
+        "{",
+        "[]",
+        '{"assignments": []}',
+        '{"assignments": null}',
+    ],
+)
+def test_start_benchmark_rejects_malformed_split_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, split_payload: str
+) -> None:
+    from planline import dataset as dataset_module
+    from planline.ocr_training import start_benchmark_job
+
+    dataset = tmp_path / "dataset"
+    dataset.mkdir()
+    (dataset / "splits.json").write_text(split_payload, encoding="utf-8")
+    monkeypatch.setattr(dataset_module, "validate_dataset", lambda _path: {})
+
+    with pytest.raises(ValueError, match="split plan|Split plan"):
+        start_benchmark_job(dataset)
+
+
+def test_exported_inference_model_scan_ignores_parameter_file_removed_mid_scan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from planline.ocr_training import _has_exported_inference_weights
+
+    inference_dir = tmp_path / "inference"
+    inference_dir.mkdir()
+    disappearing = inference_dir / "first.pdiparams"
+    disappearing.write_bytes(b"model")
+    valid = inference_dir / "second.pdiparams"
+    valid.write_bytes(b"model")
+
+    original_stat = Path.stat
+
+    def disappearing_stat(path: Path, *args, **kwargs):
+        if path == disappearing:
+            raise FileNotFoundError(path)
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", disappearing_stat)
+    assert _has_exported_inference_weights(inference_dir) is True
+
+
+def test_exported_inference_model_scan_returns_false_when_candidate_disappears(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from planline.ocr_training import _has_exported_inference_weights
+
+    inference_dir = tmp_path / "inference"
+    inference_dir.mkdir()
+    disappearing = inference_dir / "first.pdiparams"
+    disappearing.write_bytes(b"model")
+
+    original_stat = Path.stat
+
+    def disappearing_stat(path: Path, *args, **kwargs):
+        if path == disappearing:
+            raise FileNotFoundError(path)
+        return original_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", disappearing_stat)
+    assert _has_exported_inference_weights(inference_dir) is False
+
+
 def test_exported_inference_model_requires_nonempty_parameter_file(tmp_path: Path) -> None:
     from planline.ocr_training import _has_exported_inference_weights
 
