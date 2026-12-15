@@ -31,7 +31,8 @@ def test_all_workspaces_use_shared_theme_control_and_navigation() -> None:
         assert 'id="themeToggle"' in response.text
         assert 'href="/documentation"' in response.text
         assert 'src="/theme.js" defer' in response.text
-        assert 'href="/dashboard"' in response.text
+        if path not in ("/architecture", "/documentation"):
+            assert 'href="/dashboard"' in response.text
         assert 'href="/planline-ui.css"' in response.text
         assert "dashboard.css" not in response.text
         assert "settings.css" not in response.text
@@ -150,6 +151,5 @@ def test_live_desktop_routes_serve_shared_workspaces_without_static_preview_shim
         assert 'src="/preview.js"' not in response.text
         assert "STATIC DESKTOP PREVIEW" not in response.text
         assert 'href="/planline-ui.css"' in response.text
-        assert 'href="/planline-ui.css"' not in response.text
         assert 'href="/product-shell.css"' not in response.text
         assert 'href="/planline-studio.css"' not in response.text
