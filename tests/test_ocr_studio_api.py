@@ -787,3 +787,57 @@ def test_training_route_automatically_provisions_missing_asset_paths(
     assert captured["paddleocr_dir"] == Path(prepared["paddleocr_dir"])
     assert captured["pretrained_model"] == Path(prepared["pretrained_model"])
     assert captured["model_variant"] == "mobile"
+
+
+def test_dataset_is_published_only_after_manifest_initialisation(
+    tmp_path: Path, monkeypatch
+) -> None:
+    root = tmp_path / "ocr"
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", root)
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+    original_write_text = Path.write_text
+    observed_staging_path: Path | None = None
+
+    def inspect_manifest_write(path: Path, data: str, *args, **kwargs):
+        nonlocal observed_staging_path
+        if path.name == ocr_studio_api.MANIFEST_NAME:
+            observed_staging_path = path.parent
+            assert path.parent != root / "handwriting"
+            assert not (root / "handwriting").exists()
+        return original_write_text(path, data, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", inspect_manifest_write)
+    response = client.post("/api/ocr/datasets", json={"name": "handwriting"})
+
+    assert response.status_code == 201, response.text
+    assert observed_staging_path is not None
+    assert not observed_staging_path.exists()
+    assert (root / "handwriting" / ocr_studio_api.MANIFEST_NAME).is_file()
+
+
+def test_dataset_initialisation_failure_cleans_only_staging_directory(
+    tmp_path: Path, monkeypatch
+) -> None:
+    root = tmp_path / "ocr"
+    monkeypatch.setattr(ocr_studio_api, "OCR_DATASET_ROOT", root)
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+    original_write_text = Path.write_text
+    staging_paths: list[Path] = []
+
+    def fail_manifest_write(path: Path, data: str, *args, **kwargs):
+        if path.name == ocr_studio_api.MANIFEST_NAME:
+            staging_paths.append(path.parent)
+            raise OSError("simulated manifest initialisation failure")
+        return original_write_text(path, data, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", fail_manifest_write)
+    response = client.post("/api/ocr/datasets", json={"name": "handwriting"})
+
+    assert response.status_code == 500
+    assert not (root / "handwriting").exists()
+    assert len(staging_paths) == 1
+    assert not staging_paths[0].exists()
