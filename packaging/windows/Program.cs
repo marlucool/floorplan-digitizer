@@ -972,7 +972,8 @@ internal sealed class SetupForm : Form
         DeleteDirectoryIfExists(pythonStagingDirectory);
         if (hasMarker)
             File.Delete(markerPath);
-        File.Delete(markerPath + ".tmp");
+        if (File.Exists(markerPath + ".tmp"))
+            File.Delete(markerPath + ".tmp");
     }
 
     private async Task InstallAsync()
@@ -1322,7 +1323,8 @@ internal sealed class SetupForm : Form
             DeleteDirectoryIfExists(backupDirectory);
             DeleteDirectoryIfExists(pythonBackupDirectory);
             File.Delete(transactionMarker);
-            File.Delete(transactionMarker + ".tmp");
+            if (File.Exists(transactionMarker + ".tmp"))
+                File.Delete(transactionMarker + ".tmp");
 
             await SetStatusAsync("Creating shortcuts and registering Planline…");
             string setupExecutable = Environment.ProcessPath ?? Application.ExecutablePath;
