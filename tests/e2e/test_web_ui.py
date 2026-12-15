@@ -2529,3 +2529,76 @@ def test_verified_ocr_crop_can_be_corrected_in_existing_dataset_sample() -> None
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_drawing_keyboard_shortcuts_and_typing_guard() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    handler = partial(QuietHandler, directory=str(web_dir))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page()
+            page.route("**/api/health", lambda route: route.fulfill(json={
+                "status": "ok", "detector_weights_present": True,
+                "ocr_available": False, "dimension_association_available": True,
+                "manual_geometry_available": True,
+            }))
+            page.goto(f"http://127.0.0.1:{server.server_port}/")
+            assert page.locator("#dropzone").get_attribute("role") == "button"
+            assert page.locator("#dropzone").get_attribute("tabindex") == "0"
+            assert page.locator("#dropzone").get_attribute("aria-keyshortcuts") == "Enter Space Control+O Meta+O"
+            assert page.locator("#openProject").get_attribute("aria-keyshortcuts") == "Control+Shift+O Meta+Shift+O"
+            assert page.locator("#analyzeButton").get_attribute("aria-keyshortcuts") == "Control+Enter Meta+Enter"
+            assert page.locator("#saveProject").get_attribute("aria-keyshortcuts") == "Control+S Meta+S"
+            page.evaluate("""() => {
+                window.planlineShortcutCalls = [];
+                for (const id of ["fileInput", "openProject", "saveProject"]) {
+                    const control = document.getElementById(id);
+                    control.click = () => window.planlineShortcutCalls.push(id);
+                }
+                document.addEventListener("keydown", event => {
+                    window.planlineLastShortcutPrevented = event.defaultPrevented;
+                });
+            }""")
+
+            page.keyboard.press("Control+o")
+            assert page.evaluate("window.planlineShortcutCalls") == ["fileInput"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+
+            page.keyboard.press("Control+Shift+o")
+            assert page.evaluate("window.planlineShortcutCalls") == ["fileInput", "openProject"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+
+            page.locator("#saveProject").evaluate("(node) => { node.disabled = false; }")
+            page.keyboard.press("Control+s")
+            assert page.evaluate("window.planlineShortcutCalls") == ["fileInput", "openProject", "saveProject"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+
+            page.locator(".advanced-options > summary").click()
+            page.locator("#brightnessControl").focus()
+            page.keyboard.press("Control+s")
+            assert page.evaluate("window.planlineShortcutCalls") == ["fileInput", "openProject", "saveProject"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is False
+
+            page.locator("body").click(position={"x": 700, "y": 40})
+            page.locator("#analyzeButton").evaluate("(node) => { node.disabled = false; }")
+            page.keyboard.press("Control+Enter")
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+
+            dropzone = page.locator("#dropzone")
+            dropzone.focus()
+            assert page.evaluate("document.activeElement.id === 'dropzone'")
+            page.keyboard.press("Enter")
+            assert page.evaluate("window.planlineShortcutCalls.slice(-1)") == ["fileInput"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+            page.keyboard.press("Space")
+            assert page.evaluate("window.planlineShortcutCalls.slice(-2)") == ["fileInput", "fileInput"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
