@@ -461,7 +461,7 @@ def associate_dimensions(detections: list[dict[str, Any]]) -> list[dict[str, Any
             sorted(distinct_span_scores.values(), reverse=True),
             minimum=MIN_GLOBAL_ASSIGNMENT_SCORE,
         )
-        if all_span_scores and not has_own_global_assignment:
+        if distinct_span_scores and not has_own_global_assignment:
             best_span = max(
                 (span for candidate in candidate_lines for span in candidate["wall_spans"]),
                 key=lambda item: item["assignment_score"],
