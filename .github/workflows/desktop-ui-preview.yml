@@ -40,7 +40,7 @@ jobs:
       pages: read
     steps:
       - name: Check out the trusted main branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: main
           persist-credentials: false
@@ -125,7 +125,7 @@ jobs:
       pull-requests: read
     steps:
       - name: Check out trusted preview tooling from main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: main
           persist-credentials: false
