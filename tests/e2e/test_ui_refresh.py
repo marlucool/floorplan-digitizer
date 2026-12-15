@@ -134,14 +134,17 @@ def test_dashboard_has_clear_primary_action_and_dark_first_theme() -> None:
                 assert background == "rgb(16, 23, 30)", f"Unexpected dark theme background: {background}"
                 _capture_ui_review(page, "projects-desktop-dark.png")
 
-                page.get_by_role("button", name="Switch to light theme").click()
+                theme_toggle = page.get_by_role("button", name="Dark theme")
+                expect(theme_toggle).to_have_attribute("aria-pressed", "true")
+                theme_toggle.click()
                 expect(page.locator("html")).to_have_attribute("data-theme", "light")
                 expect(page.locator('meta[name="theme-color"]')).to_have_attribute("content", "#f2f3f1")
                 page.wait_for_function("getComputedStyle(document.body).backgroundColor === 'rgb(242, 243, 241)'")
                 light_background = page.locator("body").evaluate("(node) => getComputedStyle(node).backgroundColor")
                 assert light_background == "rgb(242, 243, 241)", f"Unexpected light theme background: {light_background}"
                 _capture_ui_review(page, "projects-desktop-light.png")
-                expect(page.get_by_role("button", name="Switch to dark theme")).to_be_visible()
+                expect(theme_toggle).to_be_visible()
+                expect(theme_toggle).to_have_attribute("aria-pressed", "false")
                 icon_alignment = page.locator("#themeToggle").evaluate("""button => {
                     const buttonBox = button.getBoundingClientRect();
                     const iconBox = button.querySelector("svg").getBoundingClientRect();
@@ -269,7 +272,8 @@ def test_settings_preferences_are_wired_to_shared_theme_and_runtime_status() -> 
             expect(page.locator("#settingsRuntimeStatus")).to_contain_text("Online")
             preference.select_option("light")
             expect(page.locator("html")).to_have_attribute("data-theme", "light")
-            expect(page.locator("#themeToggle")).to_have_attribute("aria-label", "Switch to dark theme")
+            expect(page.locator("#themeToggle")).to_have_attribute("aria-label", "Dark theme")
+            expect(page.locator("#themeToggle")).to_have_attribute("title", "Switch to dark theme")
             page.locator("#themeToggle").click()
             expect(preference).to_have_value("dark")
             browser.close()

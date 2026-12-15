@@ -118,9 +118,16 @@ function renderRecentProjects(): void {
     const open = document.createElement("button");
     open.type = "button";
     open.className = "toolbar-button recent-project-open";
-    open.textContent = "Find file";
-    open.setAttribute("aria-label", `Find ${project.fileName} to reopen`);
+    const previewMode = window.PLANLINE_PREVIEW === true;
+    open.textContent = previewMode ? "Open in Drawing" : "Find file";
+    open.setAttribute("aria-label", previewMode
+      ? `Open ${project.fileName} in Drawing to reselect it`
+      : `Find ${project.fileName} to reopen`);
     open.addEventListener("click", () => {
+      if (previewMode) {
+        window.location.href = "drawing.html?openProject=1";
+        return;
+      }
       const input = $<HTMLInputElement>("#recentProjectInput");
       if (input) {
         input.value = "";
@@ -136,7 +143,14 @@ function renderRecentProjects(): void {
 const recentInput = $<HTMLInputElement>("#recentProjectInput");
 const openProjectButton = $<HTMLButtonElement>("#dashboardOpenProject");
 if (openProjectButton) {
+  if (window.PLANLINE_PREVIEW === true) {
+    openProjectButton.textContent = "Open in Drawing…";
+  }
   openProjectButton.addEventListener("click", () => {
+    if (window.PLANLINE_PREVIEW === true) {
+      window.location.href = "drawing.html?openProject=1";
+      return;
+    }
     if (!recentInput) return;
     recentInput.value = "";
     recentInput.click();
@@ -147,6 +161,13 @@ recentInput?.addEventListener("change", async () => {
   const file = recentInput.files?.[0];
   if (!file) return;
   const status = $("#recentProjectStatus");
+  if (window.PLANLINE_PREVIEW === true) {
+    if (status) {
+      status.textContent = "The static preview does not transfer project files between pages. Open Drawing and select the project file there.";
+    }
+    recentInput.value = "";
+    return;
+  }
   if (!/\.(planline|json)$/i.test(file.name)) {
     if (status) status.textContent = "Choose a Planline .planline project file or its JSON export.";
     recentInput.value = "";
@@ -161,8 +182,7 @@ recentInput?.addEventListener("change", async () => {
     const recentProjects = window.PlanlineRecentProjects;
     if (!recentProjects) throw new Error("The project handoff service is unavailable. Reload Planline and try again.");
     const handoffId = await recentProjects.queueFile(file);
-    const drawingPage = window.PLANLINE_PREVIEW === true ? "drawing.html" : "/drawing";
-    window.location.href = `${drawingPage}?handoff=${encodeURIComponent(handoffId)}`;
+    window.location.href = `/drawing?handoff=${encodeURIComponent(handoffId)}`;
   } catch (error: unknown) {
     if (status) status.textContent = errorMessage(error, "Could not prepare that project file.");
     recentInput.value = "";

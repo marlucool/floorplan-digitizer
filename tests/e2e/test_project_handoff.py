@@ -98,9 +98,49 @@ def test_project_handoff_storage_is_correct_for_installed_and_preview_modes() ->
                     "async () => (await indexedDB.databases()).map(database => database.name)"
                 )
                 assert "planline-project-handoff" not in preview_databases
-                assert preview.evaluate(
-                    "sessionStorage.getItem('planline-preview-project-handoff-v1')"
-                ) is None
+                preview_storage = preview.evaluate("""() => {
+                    try {
+                        return sessionStorage.getItem("planline-preview-project-handoff-v1");
+                    } catch (error) {
+                        return { unavailable: true, message: error.message };
+                    }
+                }""")
+                assert preview_storage is None or preview_storage["unavailable"], preview_storage
+                browser.close()
+        finally:
+            server.terminate()
+            server.wait(timeout=5)
+
+
+def test_project_file_read_error_is_distinct_from_invalid_json() -> None:
+    with TemporaryDirectory(prefix="planline-project-read-error-") as temporary:
+        site = build_preview(Path(temporary) / "site")
+        server, url = _serve_preview(site)
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch()
+                page = browser.new_page()
+                page.add_init_script("""
+                    const nativeText = File.prototype.text;
+                    File.prototype.text = function() {
+                        if (this.name === "read-error.planline") {
+                            return Promise.reject(new Error("simulated file read failure"));
+                        }
+                        return nativeText.call(this);
+                    };
+                """)
+                page.goto(url.rstrip("/") + "/drawing.html", wait_until="networkidle")
+                page.locator("#projectInput").set_input_files({
+                    "name": "read-error.planline",
+                    "mimeType": "application/vnd.planline.project+json",
+                    "buffer": b"not parsed",
+                })
+                page.wait_for_function(
+                    "document.querySelector('#notice b')?.textContent === 'Could not open project'"
+                )
+                notice = page.locator("#notice").inner_text()
+                assert "Could not read project file: simulated file read failure" in notice
+                assert "invalid JSON" not in notice
                 browser.close()
         finally:
             server.terminate()

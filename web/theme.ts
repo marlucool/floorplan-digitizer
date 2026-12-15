@@ -48,7 +48,7 @@
     if (meta) meta.content = dark ? "#10171e" : "#f2f3f1";
     if (button) {
       button.innerHTML = dark ? sun : moon;
-      button.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+      button.setAttribute("aria-label", "Dark theme");
       button.setAttribute("title", dark ? "Switch to light theme" : "Switch to dark theme");
       button.setAttribute("aria-pressed", String(dark));
     }
