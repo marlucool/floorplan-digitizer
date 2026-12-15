@@ -11,7 +11,7 @@ The Windows installer is a native, single-file WinForms application. Setup displ
 5. Extracts the exact Planline source snapshot embedded in the setup executable.
 6. Installs PyTorch 2.10.0 with CUDA 12.6 when selected, verifies that CUDA can actually initialise, and falls back to the CPU build if the GPU runtime is unavailable.
 7. Installs the application requirements, including the shared Markdown page renderer.
-8. Installs PaddlePaddle and the pinned PaddleOCR 3.3.1 recognition runtime. The installer selects a compatible CPU/GPU runtime and verifies PaddleOCR initialisation.
+8. Installs PaddlePaddle 3.3.0 and the pinned PaddleOCR 3.7.0 recognition package. The installer selects a compatible CPU/GPU runtime and verifies PaddleOCR initialisation.
 9. Performs an import/runtime smoke test, then creates Start-menu and optional desktop shortcuts plus a per-user Windows uninstall entry.
 
 The installer does not request administrator privileges. NVIDIA drivers are supplied by the computer manufacturer / NVIDIA and are not silently changed by Planline.
@@ -32,17 +32,17 @@ Source/development runs without PLANLINE_DATA_DIR continue using the repository'
 
 ## OCR training assets and evaluation
 
-The installer includes the PaddlePaddle runtime and pinned PaddleOCR 3.3.1 recognition package used by the optional local OCR feature. The Drawing workspace can use this recogniser for suggestions; every prediction remains unverified until a person checks it against the source crop.
+The installer includes the PaddlePaddle 3.3.0 runtime and pinned PaddleOCR 3.7.0 Python recognition package used by the optional local OCR feature. The Drawing workspace can use this recogniser for suggestions; every prediction remains unverified until a person checks it against the source crop.
 
-Training assets are larger and are **not bundled in the installer**. When requested from OCR Studio, Planline downloads the matching PaddleOCR v3.3.1 source checkout and official PP-OCRv5 mobile/server pretrained checkpoint into the local OCR data directory. Training jobs can also prepare these assets automatically when no explicit paths are supplied.
+Training assets are larger and are **not bundled in the installer**. When requested from OCR Studio, Planline downloads a separate PaddleOCR v3.3.1 source checkout and the matching official PP-OCRv5 mobile/server pretrained checkpoint into the local OCR data directory. The 3.7.0 recognition package and 3.3.1 training source checkout serve different purposes. Training jobs can also prepare these assets automatically when no explicit paths are supplied.
 
 Training orchestration and asset provisioning are implemented, but a successful training run is not guaranteed by installation. It still depends on a compatible local PaddlePaddle environment, a rights-cleared and representative dataset, and a properly grouped held-out evaluation set. Do not present the installer smoke test as evidence that a Planline-specific recogniser has been trained or validated.
 
 ## Build and distribution
 
-The GitHub Actions workflow at .github/workflows/windows-installer.yml builds the installer for win-x64 whenever this branch is updated, on pull requests targeting main, and on manual workflow dispatch. It uploads a Planline-Setup-windows-x64 artifact.
+The GitHub Actions workflow at `.github/workflows/windows-installer.yml` runs on pushes to `main` and `feature/desktop-ocr-studio`, pull requests targeting `main`, `planline-v*` tag pushes, published releases and manual dispatch. A push to `main` only builds the installer when the commit message contains `[release v0.1.2]`; ordinary unmarked main pushes do not produce installer artifacts. Successful builds upload a `Planline-Setup-windows-x64` artifact.
 
-Pushing a version tag such as planline-v0.1.0 runs the same build and attaches Planline-Setup.exe to a GitHub Release. No release is created by ordinary branch pushes.
+A main-branch push carrying `[release v0.1.2]` also creates or updates the `planline-v0.1.2` GitHub Release and attaches `Planline-Setup.exe` plus `checksums.txt`. Pushing a version tag such as `planline-v0.1.0` runs the same build and creates or updates the matching GitHub Release. Ordinary branch pushes without the release marker do not create a release.
 
 Build prerequisites for maintainers: Windows runner, .NET 10 SDK and the tracked project source. The workflow creates a ZIP source snapshot and embeds it into a self-contained .NET installer; end users do not need .NET installed.
 

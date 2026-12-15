@@ -55,6 +55,56 @@ flowchart TD
 
 The API uses bounded image decoding and explicit PDF page selection. Uploads are parsed by the web framework before the endpoint's application-level size check; multipart parsing can therefore spool data to temporary storage. Do not describe the upload path as memory-only. For sensitive drawings, keep the service local, review temporary-file handling and use appropriate request-body limits at the server boundary.
 
+## HTTP API surface
+
+The following routes are provided by the local FastAPI backend. Core application routes are defined in `planline/api.py`; OCR Studio routes are mounted from `planline/ocr_studio_api.py`. The GitHub Pages preview is static and does not provide these backend APIs.
+
+### Core drawing, geometry and application routes
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /api/health` | Report local application readiness and capabilities without loading detector weights. |
+| `POST /api/analyze` | Upload a raster drawing or PDF page and return candidate detections. |
+| `POST /api/interpret-dimension` | Parse explicitly supplied dimension text without assuming a missing unit. |
+| `POST /api/validate-wall-dimension` | Compare a manually verified dimension with a user-drawn wall and scale. |
+| `POST /api/validate-dimension-chain` | Check the arithmetic of a manually supplied dimension chain. |
+| `POST /api/solve-dimension-constraints` | Solve explicitly reviewed X/Y constraints and report conflicts or unresolved spans. |
+| `POST /api/reconstruct-wall-draft` | Generate reviewable wall-face draft edges from verified dimensions and associations. |
+| `POST /api/export-dxf` | Export reviewed geometry and annotations as layered DXF. |
+| `GET /api/dwg-capability` | Report whether the optional ODA File Converter is available. |
+| `POST /api/export-dwg` | Convert the reviewed DXF payload to DWG when ODA File Converter is installed. |
+| `GET /api/updates/check` | Check the latest stable GitHub release without modifying the installation. |
+| `POST /api/updates/install` | Stage, checksum-verify and hand off a Windows release installer. |
+
+### OCR Studio routes
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /api/ocr/status` | Report the local OCR/Paddle runtime and GPU readiness. |
+| `GET /api/ocr/training-assets` | Report whether the selected PaddleOCR training assets are present. |
+| `POST /api/ocr/training-assets/prepare` | Download or prepare the pinned training assets. |
+| `GET /api/ocr/models` | List supported base recognisers and locally trained models. |
+| `POST /api/ocr/recognize-review` | Run optional recognition against crops in a Drawing review export; predictions remain suggestions. |
+| `GET /api/ocr/datasets` | List local OCR datasets. |
+| `POST /api/ocr/datasets` | Create a local OCR dataset. |
+| `GET /api/ocr/datasets/{dataset_id}` | Read a dataset and its samples. |
+| `GET /api/ocr/datasets/{dataset_id}/export` | Export the dataset and its verified labels. |
+| `POST /api/ocr/datasets/{dataset_id}/import-archive` | Import a validated CSV-and-images dataset archive. |
+| `POST /api/ocr/datasets/{dataset_id}/import-review` | Import verified dimension crops from a Drawing review. |
+| `GET /api/ocr/datasets/{dataset_id}/samples/{crop_id}/image` | Retrieve a saved crop image. |
+| `POST /api/ocr/datasets/{dataset_id}/samples` | Add a crop and transcription to a dataset. Requires `verified=true`. |
+| `PATCH /api/ocr/datasets/{dataset_id}/samples/{crop_id}` | Update a crop transcription or metadata. Requires `verified=true`. |
+| `DELETE /api/ocr/datasets/{dataset_id}/samples/{crop_id}` | Delete a dataset sample. |
+| `POST /api/ocr/datasets/{dataset_id}/splits` | Create source-/writer-aware dataset splits. |
+| `GET /api/ocr/datasets/{dataset_id}/quality` | Audit dataset quality and split integrity. |
+| `POST /api/ocr/datasets/{dataset_id}/train` | Start a local OCR training job. |
+| `POST /api/ocr/datasets/{dataset_id}/benchmark` | Start a held-out recogniser benchmark. |
+| `GET /api/ocr/jobs` | List OCR training and benchmark jobs. |
+| `GET /api/ocr/jobs/{job_id}` | Read one OCR job and its current state. |
+| `POST /api/ocr/jobs/{job_id}/cancel` | Request cancellation of an active OCR job. |
+
+OCR dataset writes are deliberately verification-gated: adding or editing a sample without an explicit verified flag returns HTTP 422. This is a backend requirement, not merely a UI convention. Recognition output is never promoted to a verified training label automatically.
+
 ## Recognition and association boundaries
 
 The bundled YOLO model detects candidate regions; it does not read dimensions. When the optional PaddleOCR runtime is available, recognition runs on dimension crops and returns draft text. Printed and handwritten dimension performance has not been established on a representative, independent Planline benchmark. Every suggestion remains unverified until checked against the source crop.

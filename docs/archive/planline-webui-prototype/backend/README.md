@@ -1,8 +1,9 @@
 # Planline local API
 
-Run these commands from the repository root:
+These instructions run only the archived prototype, not the current Planline application. Start in the archived prototype directory (from the repository root):
 
 ```bash
+cd docs/archive/planline-webui-prototype
 python -m venv .venv
 ```
 
@@ -10,14 +11,19 @@ Activate the environment:
 
 ```powershell
 # Windows PowerShell
-.venv\\Scripts\\Activate.ps1
+.\\.venv\\Scripts\\Activate.ps1
 ```
 
 ```bash
 # macOS / Linux
 source .venv/bin/activate
+```
+
+Install the archived prototype's dependencies and launch it from that same directory:
+
+```bash
 python -m pip install -r backend/requirements.txt
-python -m uvicorn backend.app:app --reload
+python -m uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000). The API serves the frontend from `web/` and stores project files under `runtime/projects/` on this computer. The runtime directory is ignored by Git.

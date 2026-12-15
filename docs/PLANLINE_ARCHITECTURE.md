@@ -10,7 +10,7 @@ The central rule is:
 
 A dimension that is unreadable, unassociated, contradictory, or insufficient to constrain geometry must remain unresolved and be presented for review.
 
-## Implemented application state (reviewed 2026-11-29)
+## Implemented application state (reviewed 2026-12-07)
 
 Planline is no longer just a detector preview. The current application is a **local-first drawing review and OCR workbench**, with manual geometry authoring and conservative dimension-analysis tools. The implemented features below are distinct from the future goal of automatic, measured CAD reconstruction.
 
@@ -35,6 +35,7 @@ Planline is no longer just a detector preview. The current application is a **lo
 ### OCR Studio and datasets
 
 - OCR Studio includes a crop editor, verified-label library, bulk import from verified Drawing reviews, bounded CSV-plus-images ZIP import, verified dataset ZIP export, manifest and checksum validation, source/writer-grouped split creation, dataset-quality reporting and training-job monitoring.
+- Saving a new or edited OCR crop label requires an explicit verification choice; the API rejects unverified sample writes with HTTP 422. Bulk import from a Drawing review includes only crops already marked verified.
 - Training and benchmark job snapshots and recent logs are persisted beside their run outputs. A browser reload reconnects to active jobs; an application restart marks unfinished jobs as interrupted rather than pretending that their subprocesses resumed.
 - Local PaddleOCR PP-OCRv5 fine-tuning jobs can be configured from a matching pretrained checkpoint and PaddleOCR source checkout. Benchmark tooling evaluates a recogniser against a held-out test split and reports exact-string accuracy and character error rate.
 - These features provide a reproducible training/evaluation workflow; they do **not** prove that a recogniser is accurate on real architectural drawings. Training still requires compatible local PaddlePaddle/PaddleOCR assets, representative rights-cleared crops and a genuinely independent held-out set. Do not describe a model as validated merely because a training job completes.
@@ -217,7 +218,7 @@ OCR Studio now provides verified full-string crop labels, and the Drawing worksp
 | Surya | Document OCR/layout system with handwritten-document examples. | The code is Apache 2.0, but model weights use a modified AI Pubs Open Rail-M license with restrictions; the current inference path also adds deployment complexity. | Do not make it a core dependency without a separate license/deployment review. |
 
 References:
-- [PaddleOCR Text Recognition module](https://www.paddleocr.ai/v3.3.1/en/version3.x/module_usage/text_recognition.html) — documented `TextRecognition` API, model names, input arrays and output `rec_text`/`rec_score` fields.
+- [PaddleOCR Text Recognition module](https://github.com/PaddlePaddle/PaddleOCR/blob/b03f46425e8ff4442b268ce449e3eef758146cd4/docs/version3.x/module_usage/text_recognition.en.md) — documented `TextRecognition` API, model names, input arrays and output `rec_text`/`rec_score` fields.
 - [PaddleOCR PP-OCRv5 documentation](https://www.paddleocr.ai/v3.3.0/en/version3.x/algorithm/PP-OCRv5/PP-OCRv5.html) — pipeline-level handwriting evaluation.
 - [PaddleOCR repository](https://github.com/PaddlePaddle/PaddleOCR) — Apache 2.0 project license.
 - [Microsoft TrOCR base-handwritten model card](https://huggingface.co/microsoft/trocr-base-handwritten) — MIT license, IAM fine-tuning and single-line OCR use.
