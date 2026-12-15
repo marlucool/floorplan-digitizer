@@ -449,7 +449,7 @@ def associate_dimensions(detections: list[dict[str, Any]]) -> list[dict[str, Any
     for record in value_records:
         value_id = record["dimension_value_id"]
         candidate_lines = record["candidate_lines"]
-        all_span_scores: list[float] = []
+        distinct_span_scores: dict[tuple[str, tuple[str, str]], float] = {}
         has_own_global_assignment = False
         for candidate in candidate_lines:
             for span in candidate["wall_spans"]:
@@ -457,12 +457,20 @@ def associate_dimensions(detections: list[dict[str, Any]]) -> list[dict[str, Any
                 owner = assigned_to.get(key)
                 span["globally_assigned"] = owner == value_id
                 span["globally_assigned_to"] = owner
-                all_span_scores.append(span["assignment_score"])
+                distinct_span_scores[key] = max(
+                    distinct_span_scores.get(key, 0.0), span["assignment_score"]
+                )
                 if owner == value_id:
                     has_own_global_assignment = True
 
-        status = _fit_status(all_span_scores, minimum=MIN_GLOBAL_ASSIGNMENT_SCORE)
-        if all_span_scores and not has_own_global_assignment:
+        # Multiple dimension-line detections can describe the same physical
+        # wall gap. Score each distinct orientation/wall pair once so duplicate
+        # detections do not create a false runner-up and ambiguous status.
+        status = _fit_status(
+            sorted(distinct_span_scores.values(), reverse=True),
+            minimum=MIN_GLOBAL_ASSIGNMENT_SCORE,
+        )
+        if distinct_span_scores and not has_own_global_assignment:
             best_span = max(
                 (span for candidate in candidate_lines for span in candidate["wall_spans"]),
                 key=lambda item: item["assignment_score"],
