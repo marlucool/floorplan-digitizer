@@ -3725,9 +3725,15 @@ async function openProjectFile(file) {
     return;
   }
   try {
+    let projectText;
+    try {
+      projectText = await file.text();
+    } catch (error) {
+      throw new Error("Could not read project file: " + (error.message || "The selected file is unavailable."));
+    }
     let project;
     try {
-      project = JSON.parse(await file.text());
+      project = JSON.parse(projectText);
     } catch {
       throw new Error("Unsupported Planline project file: invalid JSON.");
     }
