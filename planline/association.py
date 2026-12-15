@@ -440,7 +440,7 @@ def associate_dimensions(detections: list[dict[str, Any]]) -> list[dict[str, Any
     for record in value_records:
         value_id = record["dimension_value_id"]
         candidate_lines = record["candidate_lines"]
-        all_span_scores: list[float] = []
+        distinct_span_scores: dict[tuple[str, tuple[str, str]], float] = {}
         has_own_global_assignment = False
         for candidate in candidate_lines:
             for span in candidate["wall_spans"]:
@@ -448,14 +448,19 @@ def associate_dimensions(detections: list[dict[str, Any]]) -> list[dict[str, Any
                 owner = assigned_to.get(key)
                 span["globally_assigned"] = owner == value_id
                 span["globally_assigned_to"] = owner
-                all_span_scores.append(span["assignment_score"])
+                distinct_span_scores[key] = max(
+                    distinct_span_scores.get(key, 0.0), span["assignment_score"]
+                )
                 if owner == value_id:
                     has_own_global_assignment = True
 
-        # _fit_status reads scores[0]/scores[1] as best/runner-up, but the
-        # scores are accumulated in candidate order; sort them so a weak
-        # first span cannot mask a stronger one later in the list.
-        status = _fit_status(sorted(all_span_scores, reverse=True), minimum=MIN_GLOBAL_ASSIGNMENT_SCORE)
+        # Duplicate dimension-line detections can propose the same physical
+        # wall gap. Compare the best score for each distinct gap, not repeated
+        # copies of that gap, when deciding whether the result is ambiguous.
+        status = _fit_status(
+            sorted(distinct_span_scores.values(), reverse=True),
+            minimum=MIN_GLOBAL_ASSIGNMENT_SCORE,
+        )
         if all_span_scores and not has_own_global_assignment:
             best_span = max(
                 (span for candidate in candidate_lines for span in candidate["wall_spans"]),
