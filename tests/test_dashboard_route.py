@@ -38,14 +38,17 @@ def test_all_workspaces_use_shared_theme_control_and_navigation() -> None:
         assert "ocr-studio.css" not in response.text
 
 
-def test_architecture_route_renders_html_instead_of_raw_markdown() -> None:
-    response = TestClient(app).get("/architecture")
+def test_architecture_route_redirects_into_documentation_library() -> None:
+    client = TestClient(app)
+    legacy = client.get("/architecture", follow_redirects=False)
+    assert legacy.status_code == 308
+    assert legacy.headers["location"] == "/documentation/ARCHITECTURE.md"
+
+    response = client.get("/architecture")
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
-    assert "<title>Planline — Architecture &amp; roadmap</title>" in response.text
-    assert '<article class="architecture-prose">' in response.text
-    assert '<nav class="architecture-toc"' in response.text
-    assert "Implemented application state" in response.text
+    assert '<article class="documentation-article">' in response.text
+    assert "Application structure" in response.text
 
 
 def test_local_documentation_hub_and_markdown_routes_work() -> None:
@@ -130,3 +133,23 @@ def test_documentation_routes_treat_nul_paths_as_not_found(tmp_path) -> None:
 
     response = TestClient(app).get("/docs/%00")
     assert response.status_code == 404
+
+
+def test_live_desktop_routes_serve_shared_workspaces_without_static_preview_shim() -> None:
+    client = TestClient(app)
+    expected = {
+        "/": "dashboard.js",
+        "/drawing": "app.js",
+        "/ocr": "ocr-studio.js",
+        "/settings": "settings.js",
+    }
+    for route, script in expected.items():
+        response = client.get(route)
+        assert response.status_code == 200
+        assert f'src="/{script}" defer></script>' in response.text
+        assert 'src="/preview.js"' not in response.text
+        assert "STATIC DESKTOP PREVIEW" not in response.text
+        assert 'href="/planline-ui.css"' in response.text
+        assert 'href="/styles.css"' not in response.text
+        assert 'href="/product-shell.css"' not in response.text
+        assert 'href="/planline-studio.css"' not in response.text
