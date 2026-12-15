@@ -25,7 +25,7 @@ import cv2
 import numpy as np
 from PIL import Image, UnidentifiedImageError
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 
@@ -303,22 +303,10 @@ def make_preview_data_url(image: np.ndarray, max_edge: int = 1600) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(encoded.tobytes()).decode("ascii")
 
 
-@app.get("/architecture", response_class=HTMLResponse)
-def architecture_notes() -> HTMLResponse:
-    """Render the maintained architecture notes inside the Planline UI."""
-    notes_path = ROOT_DIR / "docs" / "PLANLINE_ARCHITECTURE.md"
-    if not notes_path.is_file():
-        raise HTTPException(status_code=404, detail="Architecture notes are not installed.")
-    page = render_architecture_page(
-        notes_path.read_text(encoding="utf-8"),
-        asset_prefix="/",
-        home_href="/",
-        drawing_href="/drawing",
-        ocr_href="/ocr",
-        settings_href="/settings",
-        architecture_href="/architecture",
-    )
-    return HTMLResponse(content=page)
+@app.get("/architecture", include_in_schema=False)
+def architecture_notes() -> RedirectResponse:
+    """Keep the legacy URL working while routing architecture into Documentation."""
+    return RedirectResponse(url="/documentation/ARCHITECTURE.md", status_code=308)
 
 
 @app.get("/documentation", response_class=HTMLResponse)
