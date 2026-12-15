@@ -3247,7 +3247,7 @@ async function saveProject() {
   showNotice("Project saved", "The source drawing, review, wall geometry, room polygons, opening markers and dimension-driven draft with its X/Y scales were packaged into a local .planline file. Nothing was uploaded.");
 }
 
-function restoreProjectReview(review) {
+async function restoreProjectReview(review) {
   const entries = review?.manual_dimension_text_review || [];
   const defaultUnit = review?.analysis?.default_dimension_unit;
   $("#drawingDimensionUnit").value = ["mm", "cm", "m", "in", "ft"].includes(defaultUnit) ? defaultUnit : "";
@@ -3259,30 +3259,86 @@ function restoreProjectReview(review) {
   if (state.ocrDevice && [...$("#ocrDeviceSelect").options].some((option) => option.value === state.ocrDevice)) {
     $("#ocrDeviceSelect").value = state.ocrDevice;
   }
+  const reviewRows = [...document.querySelectorAll(".dimension-text-item")];
+  const claimedRows = new Set();
+  const interpretationTasks = [];
+  const staleDimensionIds = new Set();
+  let unmatchedEntries = 0;
+
   entries.forEach((entry, index) => {
-    const textInput = document.querySelectorAll(".dimension-text-value")[index];
-    const styleInput = document.querySelectorAll(".dimension-text-style")[index];
-    const verifiedInput = document.querySelectorAll(".dimension-text-verified-input")[index];
-    const lineSelect = document.querySelectorAll(".dimension-line-select")[index];
-    const spanSelect = document.querySelectorAll(".dimension-wall-span-select")[index];
-    const associationVerified = document.querySelectorAll(".dimension-association-verified-input")[index];
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      unmatchedEntries += 1;
+      return;
+    }
+    // ID-bearing records must match that exact detection. Positional fallback
+    // is reserved for older records without IDs, and a row can be claimed only
+    // once so mixed ID/legacy records cannot overwrite one another.
+    const detectionId = typeof entry.detection_id === "string" && entry.detection_id
+      ? entry.detection_id : null;
+    const row = detectionId
+      ? reviewRows.find((item) => item.dataset.detectionId === detectionId)
+      : reviewRows[index];
+    if (!row || claimedRows.has(row)) {
+      unmatchedEntries += 1;
+      return;
+    }
+    claimedRows.add(row);
+
+    const textInput = row.querySelector(".dimension-text-value");
+    const styleInput = row.querySelector(".dimension-text-style");
+    const verifiedInput = row.querySelector(".dimension-text-verified-input");
+    const lineSelect = row.querySelector(".dimension-line-select");
+    const spanSelect = row.querySelector(".dimension-wall-span-select");
+    const associationVerified = row.querySelector(".dimension-association-verified-input");
     if (textInput) textInput.value = entry.raw_text || "";
     if (styleInput) styleInput.value = entry.text_style || "unknown";
     if (verifiedInput) verifiedInput.checked = Boolean(entry.verified);
-    if (textInput && entry.parsed_value_mm && entry.dimension_type === "linear") {
-      const row = textInput.closest(".dimension-text-item");
-      row.dataset.parsedValueMm = entry.parsed_value_mm;
-      row.dataset.dimensionType = "linear";
-      if (entry.unit_assumed === true) row.dataset.dimensionUnitAssumed = "true";
-      else delete row.dataset.dimensionUnitAssumed;
-      const scaleButton = row.querySelector(".use-dimension-scale");
-      if (scaleButton) scaleButton.disabled = !verifiedInput?.checked;
+
+    // Never trust a cached numeric value from a saved project. Re-run the
+    // current parser against the saved transcription before making it
+    // available to scale, reconstruction or dimension-network consumers.
+    const cachedValue = Number(entry.parsed_value_mm);
+    const hadCachedLinearValue = entry.dimension_type === "linear" &&
+      entry.parsed_value_mm !== null && entry.parsed_value_mm !== undefined &&
+      Number.isFinite(cachedValue) && cachedValue > 0;
+    delete row.dataset.parsedValueMm;
+    delete row.dataset.dimensionType;
+    delete row.dataset.dimensionUnitAssumed;
+    if (hadCachedLinearValue) {
+      const interpretation = row.querySelector(".dimension-interpretation");
+      const interpretButton = row.querySelector(".interpret-dimension-button");
+      const staleId = detectionId || row.dataset.detectionId;
+      if (textInput?.value.trim() && interpretation && interpretButton) {
+        interpretationTasks.push((async () => {
+          await interpretDimensionForRow(textInput, interpretation, interpretButton);
+          const currentValue = Number(row.dataset.parsedValueMm);
+          const tolerance = Math.max(0.000001, Math.abs(cachedValue) * 1e-9);
+          const stillMatches = Number.isFinite(currentValue) &&
+            Math.abs(currentValue - cachedValue) <= tolerance;
+          if (!stillMatches) {
+            if (staleId) staleDimensionIds.add(staleId);
+            if (verifiedInput) {
+              verifiedInput.checked = false;
+              verifiedInput.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+            if (associationVerified) {
+              associationVerified.checked = false;
+              associationVerified.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+          }
+          const scaleButton = row.querySelector(".use-dimension-scale");
+          if (scaleButton) scaleButton.disabled = !stillMatches || !verifiedInput?.checked;
+        })());
+      } else {
+        if (staleId) staleDimensionIds.add(staleId);
+        if (verifiedInput) verifiedInput.checked = false;
+        if (associationVerified) associationVerified.checked = false;
+      }
     }
-    if (entry.ocr_suggestion && typeof entry.ocr_suggestion === "object") {
-      state.ocrPredictions[entry.detection_id] = entry.ocr_suggestion;
-      const row = [...document.querySelectorAll(".dimension-text-item")]
-        .find((item) => item.dataset.detectionId === entry.detection_id);
-      if (row) showOcrSuggestion(row, entry.ocr_suggestion);
+
+    if (entry.ocr_suggestion && typeof entry.ocr_suggestion === "object" && detectionId) {
+      state.ocrPredictions[detectionId] = entry.ocr_suggestion;
+      showOcrSuggestion(row, entry.ocr_suggestion);
     }
     const association = entry.association || {};
     if (lineSelect && association.dimension_line_id) {
@@ -3305,6 +3361,8 @@ function restoreProjectReview(review) {
       }
     }
   });
+
+  await Promise.all(interpretationTasks);
   if (review?.calibration) {
     state.calibration = {
       points: (review.calibration.points_px || []).map((point) => ({ x: point.x, y: point.y })),
@@ -3326,6 +3384,7 @@ function restoreProjectReview(review) {
   } else {
     clearCalibration();
   }
+  return { unmatchedEntries, staleDimensionIds: [...staleDimensionIds] };
 }
 
 function isValidReconstructionState(reconstruction, segments, analysisResult) {
@@ -3538,10 +3597,54 @@ async function openProjectFile(file) {
     updateWorkflow("review");
     $("#geometryDetails").open = true;
     renderGeometryControls();
-    restoreProjectReview(project.review);
+    const restoreSummary = await restoreProjectReview(project.review);
+    if (restoreSummary.staleDimensionIds.length) {
+      const staleIds = new Set(restoreSummary.staleDimensionIds);
+      const undoGeometry = Array.isArray(state.dimensionGraphAdjustmentUndo?.geometryBefore)
+        ? state.dimensionGraphAdjustmentUndo.geometryBefore : state.geometry.segments;
+      state.geometry.segments = undoGeometry.filter((segment) => !segment.created_by_reconstruction);
+      state.reconstruction = null;
+      state.dimensionGraphAdjustmentUndo = null;
+      $("#reconstructionStatus").textContent =
+        "The saved dimension-driven draft was not restored because one or more cached measurements failed current revalidation.";
+      $("#reconstructionStatus").dataset.state = "warning";
+      syncReconstructionSegmentCopies();
+      const graph = collectDimensionGraphForm();
+      graph.constraints = graph.constraints.filter((item) =>
+        !(typeof item.id === "string" && item.id.startsWith("drawing-") &&
+          staleIds.has(item.id.slice("drawing-".length)))
+      );
+      restoreDimensionGraphForm(graph);
+      if (["verified_dimension_association", "verified_dimension_two_point_reference"]
+          .includes(project.review?.calibration?.method)) {
+        clearCalibration();
+      }
+      renderGeometryControls();
+    }
     if (state.dimensionGraphAdjustmentUndo) renderSavedDimensionNetworkAdjustmentUndo();
     $("#saveProject").disabled = false;
-    showNotice("Project opened", "The source drawing, previous analysis, manual transcriptions, wall and room geometry, opening markers, associations and calibration were restored locally.");
+    const restoreWarnings = [];
+    if (restoreSummary.unmatchedEntries) {
+      restoreWarnings.push(
+        restoreSummary.unmatchedEntries + " saved dimension review entr" +
+        (restoreSummary.unmatchedEntries === 1 ? "y could not" : "ies could not") +
+        " be matched to a unique drawing candidate. No other row was overwritten."
+      );
+    }
+    if (restoreSummary.staleDimensionIds.length) {
+      restoreWarnings.push(
+        restoreSummary.staleDimensionIds.length + " cached dimension value(s) failed current parser validation. " +
+        "Their verified state, dependent scale and dimension-driven geometry were not restored."
+      );
+    }
+    if (restoreWarnings.length) {
+      showNotice(
+        "Project opened with review warnings",
+        restoreWarnings.join(" ") + " Keep the original project file; a new save contains only the review data restored in this session."
+      );
+    } else {
+      showNotice("Project opened", "The source drawing, previous analysis, manual transcriptions, wall and room geometry, opening markers, associations and calibration were restored locally.");
+    }
   } catch (error) {
     showNotice("Could not open project", error.message || "The project file is damaged or uses an unsupported version.");
   } finally {
