@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import re
+
+import pytest
 from pathlib import Path
 
+import scripts.build_ui_preview as preview_builder
 from scripts.build_ui_preview import PAGE_SOURCES, build_preview
 from planline.documentation import discover_documents
 
@@ -155,3 +158,24 @@ def test_trusted_pages_workflow_adapts_legacy_renderer_stylesheet_for_new_ui() -
     assert "name: Preview not requested" in workflow
     assert "github.event_name == 'pull_request_target'" in workflow
     assert "!contains(github.event.pull_request.labels.*.name, 'preview')" in workflow
+
+
+def test_preview_build_can_retry_after_a_partial_failure(tmp_path: Path, monkeypatch) -> None:
+    output = tmp_path / "site"
+    original_sources = preview_builder.PAGE_SOURCES
+    broken_sources = dict(original_sources)
+    broken_sources["drawing.html"] = "missing-drawing.html"
+    monkeypatch.setattr(preview_builder, "PAGE_SOURCES", broken_sources)
+
+    with pytest.raises(RuntimeError, match="Required workspace page is missing"):
+        build_preview(output)
+
+    assert (output / ".planline-preview-in-progress").is_file()
+    assert (output / "index.html").is_file()
+
+    monkeypatch.setattr(preview_builder, "PAGE_SOURCES", original_sources)
+    recovered = build_preview(output)
+
+    assert recovered == output
+    assert (output / ".nojekyll").is_file()
+    assert not (output / ".planline-preview-in-progress").exists()
