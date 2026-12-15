@@ -452,7 +452,10 @@ def associate_dimensions(detections: list[dict[str, Any]]) -> list[dict[str, Any
                 if owner == value_id:
                     has_own_global_assignment = True
 
-        status = _fit_status(all_span_scores, minimum=MIN_GLOBAL_ASSIGNMENT_SCORE)
+        # _fit_status reads scores[0]/scores[1] as best/runner-up, but the
+        # scores are accumulated in candidate order; sort them so a weak
+        # first span cannot mask a stronger one later in the list.
+        status = _fit_status(sorted(all_span_scores, reverse=True), minimum=MIN_GLOBAL_ASSIGNMENT_SCORE)
         if all_span_scores and not has_own_global_assignment:
             best_span = max(
                 (span for candidate in candidate_lines for span in candidate["wall_spans"]),

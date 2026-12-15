@@ -972,7 +972,10 @@ internal sealed class SetupForm : Form
         DeleteDirectoryIfExists(pythonStagingDirectory);
         if (hasMarker)
             File.Delete(markerPath);
-        File.Delete(markerPath + ".tmp");
+        // The .tmp journal is normally already renamed into the marker, so
+        // File.Delete would throw FileNotFoundException on the common path.
+        if (File.Exists(markerPath + ".tmp"))
+            File.Delete(markerPath + ".tmp");
     }
 
     private async Task InstallAsync()
@@ -1322,7 +1325,10 @@ internal sealed class SetupForm : Form
             DeleteDirectoryIfExists(backupDirectory);
             DeleteDirectoryIfExists(pythonBackupDirectory);
             File.Delete(transactionMarker);
-            File.Delete(transactionMarker + ".tmp");
+            // The committed journal has already been renamed away, so only
+            // delete the temporary copy when it still exists.
+            if (File.Exists(transactionMarker + ".tmp"))
+                File.Delete(transactionMarker + ".tmp");
 
             await SetStatusAsync("Creating shortcuts and registering Planline…");
             string setupExecutable = Environment.ProcessPath ?? Application.ExecutablePath;

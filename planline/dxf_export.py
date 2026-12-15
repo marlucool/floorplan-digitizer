@@ -179,13 +179,32 @@ def _segments_intersect(a: PointPx, b: PointPx, c: PointPx, d: PointPx) -> bool:
     )
 
 
+def _segment_bounds(a: PointPx, b: PointPx) -> tuple[float, float, float, float]:
+    return (min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y))
+
+
+def _bounds_overlap(left: tuple[float, float, float, float], right: tuple[float, float, float, float]) -> bool:
+    return (
+        left[0] <= right[2] + 1e-9
+        and right[0] <= left[2] + 1e-9
+        and left[1] <= right[3] + 1e-9
+        and right[1] <= left[3] + 1e-9
+    )
+
+
 def _polygon_self_intersects(points: list[PointPx]) -> bool:
     count = len(points)
+    bounds = [_segment_bounds(points[i], points[(i + 1) % count]) for i in range(count)]
     for first in range(count):
         a, b = points[first], points[(first + 1) % count]
         for second in range(first + 1, count):
             # Adjacent edges share a legitimate endpoint, including first/last.
             if second == first or second == (first + 1) % count or first == (second + 1) % count:
+                continue
+            # Two segments can only intersect when their bounding boxes
+            # overlap; the rejection keeps the exact intersection predicate
+            # while skipping distant edge pairs in large polygons.
+            if not _bounds_overlap(bounds[first], bounds[second]):
                 continue
             c, d = points[second], points[(second + 1) % count]
             if _segments_intersect(a, b, c, d):

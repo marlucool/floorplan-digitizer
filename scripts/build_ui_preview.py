@@ -107,6 +107,15 @@ def build_preview(output_dir: Path) -> Path:
     """Build all workspaces into a root-dashboard site, including nested PR previews."""
     output_dir = Path(output_dir)
     if output_dir.exists():
+        # Only replace a directory this script has built before (the .nojekyll
+        # marker is written by every successful build) or an empty one. A
+        # stray --output value must never destroy an unrelated tree.
+        if output_dir.is_file():
+            raise RuntimeError(f"Preview output path exists as a file: {output_dir}")
+        if not (output_dir / ".nojekyll").is_file() and any(output_dir.iterdir()):
+            raise RuntimeError(
+                f"Refusing to replace non-empty directory without a preview marker: {output_dir}"
+            )
         shutil.rmtree(output_dir)
     output_dir.mkdir(parents=True)
 

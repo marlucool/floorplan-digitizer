@@ -29,7 +29,12 @@ UNIT_ALIASES = {
 
 
 def _normalise_number(raw: str) -> tuple[Decimal | None, str | None]:
-    value = raw.strip().replace(" ", "")
+    value = raw.strip()
+    # A space between digits is an ambiguous separator: it could be two
+    # values, a thousands separator, or an OCR artefact. Never resolve it.
+    if re.search(r"\d\s+\d", value):
+        return None, "Whitespace inside a number is ambiguous."
+    value = value.replace(" ", "")
     if not value:
         return None, "No numeric value was found."
     if not re.fullmatch(r"[+-]?[0-9.,]+", value):
