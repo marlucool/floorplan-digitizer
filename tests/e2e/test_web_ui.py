@@ -930,6 +930,49 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert page.evaluate(
                 "document.documentElement.scrollWidth <= window.innerWidth"
             )
+
+            # Duplicate saved review records must not overwrite the first
+            # record mapped to a drawing row.
+            duplicate_project = json.loads(json.dumps(project_payload))
+            duplicate_entry = dict(duplicate_project["review"]["manual_dimension_text_review"][0])
+            duplicate_entry["raw_text"] = "4,200 mm"
+            duplicate_entry["parsed_value_mm"] = "4200"
+            duplicate_project["review"]["manual_dimension_text_review"].append(duplicate_entry)
+            page.locator("#projectInput").set_input_files({
+                "name": "duplicate-review.planline",
+                "mimeType": "application/vnd.planline.project+json",
+                "buffer": json.dumps(duplicate_project).encode("utf-8"),
+            })
+            page.wait_for_function(
+                "document.querySelector('#notice b')?.textContent === 'Project opened with review warnings'"
+            )
+            assert page.locator(".dimension-text-value").input_value() == "2685 mm"
+            assert page.locator(".dimension-text-verified-input").is_checked()
+
+            # A cached value from an older parser must not survive when the
+            # current interpreter rejects its saved text as ambiguous.
+            stale_project = json.loads(json.dumps(project_payload))
+            stale_entry = stale_project["review"]["manual_dimension_text_review"][0]
+            stale_entry["raw_text"] = "5 6 mm"
+            stale_entry["parsed_value_mm"] = "56"
+            stale_entry["dimension_type"] = "linear"
+            stale_entry["verified"] = True
+            stale_project["dimension_constraint_graph"]["constraints"][0]["value_mm"] = 56
+            page.locator("#projectInput").set_input_files({
+                "name": "stale-dimension.planline",
+                "mimeType": "application/vnd.planline.project+json",
+                "buffer": json.dumps(stale_project).encode("utf-8"),
+            })
+            page.wait_for_function(
+                "document.querySelector('#notice b')?.textContent === 'Project opened with review warnings'"
+            )
+            assert page.locator(".dimension-text-value").input_value() == "5 6 mm"
+            assert not page.locator(".dimension-text-verified-input").is_checked()
+            assert not page.locator(".dimension-association-verified-input").is_checked()
+            assert not page.locator(".use-dimension-scale").is_enabled()
+            assert page.locator("#calibrationState").inner_text() == "Not set"
+            assert page.locator(".constraint-id").count() == 1
+            assert page.locator(".constraint-id").first.input_value() == "missing-span"
             browser.close()
     finally:
         server.shutdown()
