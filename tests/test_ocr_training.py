@@ -129,6 +129,30 @@ def test_start_training_rejects_malformed_split_metadata(
         start_training_job(dataset, source, checkpoint)
 
 
+@pytest.mark.parametrize(
+    "split_payload",
+    [
+        "{",
+        "[]",
+        '{"assignments": []}',
+        '{"assignments": null}',
+    ],
+)
+def test_start_benchmark_rejects_malformed_split_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, split_payload: str
+) -> None:
+    from planline import dataset as dataset_module
+    from planline.ocr_training import start_benchmark_job
+
+    dataset = tmp_path / "dataset"
+    dataset.mkdir()
+    (dataset / "splits.json").write_text(split_payload, encoding="utf-8")
+    monkeypatch.setattr(dataset_module, "validate_dataset", lambda _path: {})
+
+    with pytest.raises(ValueError, match="split plan|Split plan"):
+        start_benchmark_job(dataset)
+
+
 def test_exported_inference_model_scan_ignores_parameter_file_removed_mid_scan(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
