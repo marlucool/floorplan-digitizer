@@ -43,7 +43,6 @@ from .dxf_export import ManualGeometryDXFRequest, export_manual_geometry_dxf
 from .dimensions import interpret_dimension_text
 from .detection import detect_regions
 from .dimension_constraints import WallDimensionCheckRequest, compare_wall_dimension
-from .architecture import render_architecture_page
 from .documentation import (
     discover_documents,
     render_documentation_index,
