@@ -475,7 +475,8 @@ if known_v_scales:
 print("\n--- Pozycje DXF (sekwencyjne) ---")
 
 v_x = [None] * n_v
-v_x[0] = 0.0
+if n_v > 0:
+    v_x[0] = 0.0
 for i in range(len(h_gaps)):
     if v_x[i] is not None and h_gap_values[i] is not None:
         v_x[i + 1] = v_x[i] + h_gap_values[i]
