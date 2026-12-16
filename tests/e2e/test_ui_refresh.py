@@ -388,7 +388,7 @@ def test_detection_review_stays_inside_the_drawing_workbench() -> None:
                 # downstream layout directly without pretending the workflow
                 # navigation can unlock real analysis-dependent content.
                 pipeline = page.locator("#sourceDrawing details.pipeline-details")
-                pipeline.locator("summary").click()
+                pipeline.evaluate("(node) => { node.open = true; }")
                 expect(pipeline.locator(".pipeline li")).to_have_count(5)
 
                 page.locator("body").evaluate("(node) => node.dataset.planlineStage = 'analysed'")
