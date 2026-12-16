@@ -93,8 +93,9 @@
                 const cursor = cursorRequest.result;
                 if (!cursor) {
                     retained.sort((left, right) => right.queuedAt - left.queuedAt);
-                    for (const entry of retained.slice(MAX_PENDING_HANDOFFS))
+                    for (const entry of retained.slice(MAX_PENDING_HANDOFFS)) {
                         store.delete(entry.key);
+                    }
                     return;
                 }
                 const value = cursor.value;
@@ -114,7 +115,7 @@
             };
             transaction.oncomplete = () => {
                 db.close();
-                resolve(true);
+                resolve();
             };
             transaction.onerror = () => {
                 db.close();
@@ -170,13 +171,16 @@
             let file = null;
             request.onsuccess = () => {
                 const record = request.result;
-                file = record instanceof File
-                    ? record
-                    : record && record.file instanceof File &&
-                      Number.isFinite(record.queuedAt) &&
-                      Date.now() - record.queuedAt <= HANDOFF_TTL_MS
-                        ? record.file
-                        : null;
+                if (record instanceof File) {
+                    file = record;
+                    return;
+                }
+                if (record && typeof record === "object" && "file" in record &&
+                    record.file instanceof File && "queuedAt" in record &&
+                    typeof record.queuedAt === "number" &&
+                    Date.now() - record.queuedAt <= HANDOFF_TTL_MS) {
+                    file = record.file;
+                }
             };
             transaction.oncomplete = () => {
                 db.close();
