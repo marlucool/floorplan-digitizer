@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 import socket
 import subprocess
@@ -58,6 +59,19 @@ def _assert_canonical_stylesheet(page) -> None:
         assert legacy not in stylesheets, f"Legacy stylesheet loaded: {legacy}"
 
 
+def _capture_argos(page, name: str) -> None:
+    """Write stable page screenshots when the isolated Argos upload is enabled."""
+    if os.environ.get("ARGOS_ENABLED", "").lower() != "true":
+        return
+    target = Path("artifacts/ui-review")
+    target.mkdir(parents=True, exist_ok=True)
+    page.screenshot(
+        path=str(target / f"{name}.png"),
+        full_page=True,
+        animations="disabled",
+    )
+
+
 
 def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> None:
     api_requests: list[str] = []
@@ -97,6 +111,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                         if response.status >= 400 and response.url.startswith(url) else None)
                     page.on("request", lambda request: api_requests.append(request.url) if "/api/" in request.url else None)
                     page.goto(url, wait_until="networkidle")
+                    _capture_argos(page, "projects-dashboard")
                     # Both supported object forms must be blocked just like string API URLs.
                     preview_api_results = page.evaluate("""async () => {
                         const inputs = [
@@ -149,6 +164,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                         expect(page.locator(f'.top-links a[href="{destination}"]')).to_be_visible()
 
                     page.goto(url + "drawing.html", wait_until="networkidle")
+                    _capture_argos(page, "drawing-empty")
                     _assert_canonical_stylesheet(page)
                     expect(page.locator("#resultStatus")).to_have_text("NOT ANALYSED")
                     expect(page.locator("#emptyState")).to_be_visible()
@@ -275,6 +291,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.locator("#geometryCount")).to_contain_text("1 manual wall")
 
                     page.goto(url + "ocr.html", wait_until="networkidle")
+                    _capture_argos(page, "ocr-studio")
                     _assert_canonical_stylesheet(page)
                     expect(page.locator("#datasetHint")).to_be_visible()
                     expect(page.locator("#datasetHint")).to_contain_text("installed desktop app")
@@ -284,6 +301,7 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     _assert_preview_banner_is_the_only_backend_notice(page)
 
                     page.goto(url + "settings.html", wait_until="networkidle")
+                    _capture_argos(page, "settings")
                     _assert_canonical_stylesheet(page)
                     expect(page.locator("h1").first).to_have_text("Settings")
                     expect(page.locator(".settings-nav")).to_have_count(0)
@@ -299,11 +317,13 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
 
                     page.set_viewport_size({"width": 1440, "height": 1000})
                     page.goto(url + "documentation/index.html", wait_until="networkidle")
+                    _capture_argos(page, "documentation-hub")
                     _assert_canonical_stylesheet(page)
                     expect(page.locator(".documentation-hub")).to_be_visible()
                     expect(page.locator("#documentationSearch")).to_be_visible()
                     expect(page.get_by_role("heading", name="Documentation.")).to_be_visible()
                     page.goto(url + "documentation/ARCHITECTURE.md.html", wait_until="networkidle")
+                    _capture_argos(page, "documentation-architecture")
                     expect(page.locator(".documentation-article")).to_be_visible()
                     expect(page.locator(".documentation-prose")).to_contain_text("Current implementation")
                     page.goto(url + "architecture.html", wait_until="networkidle")
