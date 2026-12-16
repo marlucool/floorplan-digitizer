@@ -217,6 +217,7 @@ function resetWorkspace() {
 
 function setFile(file, options = {}) {
   if (!file) return;
+  if (!options.projectSource) projectOpenGeneration += 1;
   const isRasterImage = /\.(png|jpe?g|webp|tiff?)$/i.test(file.name);
   const isPdfFile = /\.pdf$/i.test(file.name);
   const allowed = isRasterImage || (isPdfFile && (!PREVIEW_MODE || options.projectSource));
@@ -5091,7 +5092,6 @@ document.addEventListener("keydown", (event) => {
 
 $("#fileInput").addEventListener("change", (event) => {
   workflowNavigationStage = null;
-  projectOpenGeneration += 1;
   setFile(event.target.files[0]);
 });
 $("#analyzeButton").addEventListener("click", () => {
@@ -5166,11 +5166,15 @@ if (projectHandoffId && window.PlanlineRecentProjects?.takeQueuedFile) {
   const handoffRequestId = ++projectOpenGeneration;
   window.PlanlineRecentProjects.takeQueuedFile(projectHandoffId).then(async (file) => {
     if (handoffRequestId !== projectOpenGeneration) return;
-    if (file) await openProjectFile(file, handoffRequestId);
-    if (handoffRequestId !== projectOpenGeneration) return;
+    if (!file) {
+      showNotice("Selected project is unavailable", "The dashboard handoff could not be found. Return to Projects and open the file again.");
+      return;
+    }
+    const opened = await openProjectFile(file, handoffRequestId);
+    if (!opened || handoffRequestId !== projectOpenGeneration) return;
 
-    // Keep both the URL and the queued file until the import attempt reaches a
-    // terminal state. A reload during file parsing/restoration can then retry.
+    // Acknowledge only after the project has parsed, validated and finished
+    // restoring. A failed open remains retryable from the handoff URL.
     await window.PlanlineRecentProjects.ackQueuedFile?.(projectHandoffId);
     const cleanUrl = new URL(window.location.href);
     cleanUrl.searchParams.delete("handoff");
