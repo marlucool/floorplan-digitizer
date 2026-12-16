@@ -2631,6 +2631,16 @@ def test_drawing_keyboard_shortcuts_and_typing_guard() -> None:
             assert page.evaluate("window.planlineLastShortcutPrevented") is False
 
             page.locator("body").click(position={"x": 700, "y": 40})
+            # Test the upload label while it is still present. Selecting a
+            # file hides the dropzone, so it cannot receive keyboard focus later.
+            dropzone.focus()
+            page.keyboard.press("Enter")
+            assert page.evaluate("window.planlineShortcutCalls.slice(-1)") == ["fileInput"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+            page.keyboard.press("Space")
+            assert page.evaluate("window.planlineShortcutCalls.slice(-2)") == ["fileInput", "fileInput"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+
             page.locator("#fileInput").set_input_files({
                 "name": "shortcut-plan.png",
                 "mimeType": "image/png",
@@ -2644,13 +2654,6 @@ def test_drawing_keyboard_shortcuts_and_typing_guard() -> None:
             assert analyze_request.value.method == "POST"
             assert page.evaluate("window.planlineLastShortcutPrevented") is True
 
-
-            page.keyboard.press("Enter")
-            assert page.evaluate("window.planlineShortcutCalls.slice(-1)") == ["fileInput"]
-            assert page.evaluate("window.planlineLastShortcutPrevented") is True
-            page.keyboard.press("Space")
-            assert page.evaluate("window.planlineShortcutCalls.slice(-2)") == ["fileInput", "fileInput"]
-            assert page.evaluate("window.planlineLastShortcutPrevented") is True
             browser.close()
     finally:
         server.shutdown()
