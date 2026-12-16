@@ -3214,7 +3214,11 @@ body[data-page="drawing"] .canvas-wrap {
     linear-gradient(90deg, rgba(47, 58, 60, .06) 1px, transparent 1px);
   background-size: 24px 24px;
 }
-body[data-page="drawing"] .canvas-wrap.zoomed { background-color: #e5e2d9; }
+body[data-page="drawing"] .canvas-wrap.zoomed {
+  display: block;
+  overflow: auto;
+  background-color: #e5e2d9;
+}
 body[data-page="drawing"] .canvas-wrap img {
   display: block;
   max-width: 100%;
