@@ -281,18 +281,20 @@ def test_labelled_pr_previews_are_deployed_with_the_main_pages_site() -> None:
     assert "/pr-preview/<number>/" in readme
 
 
-def test_pr_preview_build_checks_every_page_and_script_without_deploying_it() -> None:
+def test_pr_preview_build_checks_every_page_and_script_before_pages_deploy() -> None:
     root = Path(__file__).resolve().parents[1]
     workflow = (root / ".github" / "workflows" / "desktop-ui-preview.yml").read_text(encoding="utf-8")
-    preview_job = workflow.split("  build-pr-preview-artifact:", 1)[1]
+    preview_job = workflow.split("  build-and-deploy-pages:", 1)[1]
 
-    assert 'python scripts/audit_preview_stylesheets.py "$GITHUB_WORKSPACE/pr-preview"' in preview_job
+    assert "Build every labelled same-repository PR into its permanent Pages path" in preview_job
+    assert 'destination="$GITHUB_WORKSPACE/_site/pr-preview/$number"' in preview_job
     assert 'git archive --format=tar FETCH_HEAD web docs' in preview_job
-    assert 'for script in pr-preview/*.js; do' in preview_job
-    assert "node --check" in preview_job
-    assert "actions/upload-artifact@v6" in preview_job
-    assert "upload-pages-artifact" not in preview_job
-    assert "deploy-pages" not in preview_job
+    assert 'python scripts/audit_preview_stylesheets.py "$destination"' in preview_job
+    assert 'node --check "$script"' in preview_job
+    assert "actions/upload-pages-artifact@v5" in preview_job
+    assert "actions/deploy-pages@v5" in preview_job
+    assert "actions/upload-artifact@v6" not in preview_job
+
 
 
 def test_preview_build_can_retry_after_a_partial_failure(tmp_path: Path, monkeypatch) -> None:
