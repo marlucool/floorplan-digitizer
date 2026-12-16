@@ -3231,7 +3231,7 @@ body[data-page="drawing"] #overlay { position: absolute; z-index: 2; max-width: 
 body[data-page="drawing"] .empty-state { display: grid; justify-items: center; gap: 7px; max-width: 280px; color: #69777a; text-align: center; }
 body[data-page="drawing"] .empty-state .paper-icon { display: grid; place-items: center; width: 46px; height: 46px; margin: 0; border: 1px solid #c5c9bf; border-radius: 9px; color: #66777a; font-size: 24px; }
 body[data-page="drawing"] .empty-state strong { color: #34454a; font-size: 13px; }
-body[data-page="drawing"] .empty-state p { margin: 0; color: var(--app-muted); font-size: 11px; }
+body[data-page="drawing"] .empty-state p { margin: 0; color: var(--app-ink); font-size: 11px; }
 body[data-page="drawing"] .drawing-footer {
   display: flex;
   justify-content: space-between;
