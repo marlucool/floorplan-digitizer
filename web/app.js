@@ -154,6 +154,7 @@ function invalidateOcrRequest() {
 
 function resetWorkspace() {
   projectOpenGeneration += 1;
+  discardPendingProjectHandoff();
   invalidateOcrRequest();
   workflowNavigationStage = null;
   updateWorkflow("upload");
