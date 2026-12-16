@@ -6,6 +6,15 @@ const state = { file: null, objectUrl: null, result: null, previewUrl: null, det
 let workflowNavigationStage = null;
 let projectOpenGeneration = 0;
 
+function discardPendingProjectHandoff() {
+  const currentUrl = new URL(window.location.href);
+  const handoffId = currentUrl.searchParams.get("handoff");
+  if (!handoffId) return;
+  window.PlanlineRecentProjects?.ackQueuedFile?.(handoffId)?.catch(() => {});
+  currentUrl.searchParams.delete("handoff");
+  window.history.replaceState({}, "", currentUrl.pathname + currentUrl.search + currentUrl.hash);
+}
+
 function revealDrawingTarget(href, requestedStage) {
   if (!href || !href.startsWith("#")) return;
   const target = document.getElementById(href.slice(1));
@@ -217,7 +226,10 @@ function resetWorkspace() {
 
 function setFile(file, options = {}) {
   if (!file) return;
-  if (!options.projectSource) projectOpenGeneration += 1;
+  if (!options.projectSource) {
+    projectOpenGeneration += 1;
+    discardPendingProjectHandoff();
+  }
   const isRasterImage = /\.(png|jpe?g|webp|tiff?)$/i.test(file.name);
   const isPdfFile = /\.pdf$/i.test(file.name);
   const allowed = isRasterImage || (isPdfFile && (!PREVIEW_MODE || options.projectSource));
@@ -3787,7 +3799,8 @@ function isValidProjectGeometry(project) {
   });
 }
 
-async function openProjectFile(file, requestId = ++projectOpenGeneration) {
+async function openProjectFile(file, requestId = ++projectOpenGeneration, preserveHandoff = false) {
+  if (!preserveHandoff) discardPendingProjectHandoff();
   if (!file) return false;
   if (file.size > 100 * 1024 * 1024) {
     if (requestId === projectOpenGeneration) showNotice("Project file is too large", "Planline project files are limited to 100 MB.");
@@ -5170,7 +5183,7 @@ if (projectHandoffId && window.PlanlineRecentProjects?.takeQueuedFile) {
       showNotice("Selected project is unavailable", "The dashboard handoff could not be found. Return to Projects and open the file again.");
       return;
     }
-    const opened = await openProjectFile(file, handoffRequestId);
+    const opened = await openProjectFile(file, handoffRequestId, true);
     if (!opened || handoffRequestId !== projectOpenGeneration) return;
 
     // Acknowledge only after the project has parsed, validated and finished
