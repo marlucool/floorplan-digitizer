@@ -25,6 +25,38 @@ def _start_server(web_dir: Path) -> tuple[ThreadingHTTPServer, str]:
     return server, f"http://127.0.0.1:{server.server_port}"
 
 
+def test_drawing_mobile_tab_order_follows_the_visible_canvas_workflow() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    server, base_url = _start_server(web_dir)
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 390, "height": 844})
+            page.goto(f"{base_url}/index.html?mobile-tab-order=1", wait_until="domcontentloaded")
+            page.locator("#openProject").focus()
+            focused_ids = []
+            for _ in range(4):
+                page.keyboard.press("Tab")
+                focused_ids.append(page.evaluate("document.activeElement.id"))
+            assert focused_ids == ["zoomOut", "zoomIn", "fitView", "overlayToggle"], focused_ids
+
+            advanced_summary = page.locator(".sidebar-tools > .advanced-options > summary")
+            expect(advanced_summary).to_be_visible()
+            follows_canvas_controls = page.evaluate("""() => {
+                const canvasControl = document.querySelector("#overlayToggle");
+                const secondaryControl = document.querySelector(".sidebar-tools > .advanced-options > summary");
+                return Boolean(
+                    canvasControl.compareDocumentPosition(secondaryControl) &
+                    Node.DOCUMENT_POSITION_FOLLOWING
+                );
+            }""")
+            assert follows_canvas_controls, "Advanced image options must follow canvas controls in keyboard order."
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
 def test_drawing_deep_links_route_to_the_next_available_step() -> None:
     web_dir = Path(__file__).resolve().parents[2] / "web"
     server, base_url = _start_server(web_dir)
