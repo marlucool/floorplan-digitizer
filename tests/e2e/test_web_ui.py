@@ -934,7 +934,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
                 "document.querySelector('#canvasWrap').clientWidth"
             )
             assert page.locator("#canvasWrap").evaluate(
-                "element => getComputedStyle(element).overflowX in ['auto', 'scroll']"
+                "element => ['auto', 'scroll'].includes(getComputedStyle(element).overflowX)"
             )
             page.locator("#fitView").click()
             assert page.evaluate(
