@@ -289,7 +289,22 @@ def test_ocr_benchmark_shows_style_scores_and_limited_test_scope() -> None:
                         "available_models": [],
                     })
                 elif path == "/api/ocr/jobs" and request.method == "GET":
-                    route.fulfill(json={"jobs": []})
+                    # Deliberately return reverse chronological order: restore
+                    # the latest completed benchmark, not an older interruption.
+                    route.fulfill(json={"jobs": [
+                        {
+                            "job_id": "older-interrupted", "kind": "training",
+                            "status": "interrupted", "logs": "Older interrupted training job.",
+                            "created_at": "2026-12-10T10:00:00+00:00",
+                            "finished_at": "2026-12-10T10:30:00+00:00",
+                        },
+                        {
+                            "job_id": "newer-completed", "kind": "benchmark",
+                            "status": "completed", "logs": "Latest benchmark completed.",
+                            "created_at": "2026-12-15T10:00:00+00:00",
+                            "finished_at": "2026-12-15T10:30:00+00:00",
+                        },
+                    ]})
                 elif path == "/api/ocr/datasets/handwriting/benchmark" and request.method == "POST":
                     route.fulfill(json={
                         "job_id": "benchmark-001",
@@ -609,6 +624,11 @@ def test_ocr_job_polling_backs_off_and_recovers_after_transient_errors() -> None
 
             page.route("**/api/ocr/**", api_mock)
             page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html")
+            page.wait_for_function(
+                "document.querySelector('#jobStatus')?.textContent === 'COMPLETED' && " +
+                "document.querySelector('#jobTitle')?.textContent === 'OCR benchmark'"
+            )
+            assert "Latest benchmark completed." in page.locator("#jobLog").inner_text()
             page.locator("#modelTraining > summary").click()
             page.locator("#benchmarkBaseButton").click()
             page.wait_for_function("document.querySelector('#jobStatus').textContent === 'RECONNECTING (1)'")
