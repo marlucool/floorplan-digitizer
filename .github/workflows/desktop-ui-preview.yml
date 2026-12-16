@@ -162,6 +162,12 @@ jobs:
           mkdir -p "$tmp/scripts" "$tmp/planline" "$tmp/output"
           git fetch --no-tags --depth=1 origin "refs/pull/$PR_NUMBER/head"
           git archive --format=tar FETCH_HEAD web docs | tar -xf - -C "$tmp"
+          # Refuse symlinks in PR-controlled source: the trusted renderer must
+          # never follow a PR path outside this temporary source tree.
+          if find "$tmp/web" "$tmp/docs" -type l -print -quit | grep -q .; then
+            echo "PR preview source contains a symlink; refusing privileged rendering." >&2
+            exit 1
+          fi
           cp scripts/build_ui_preview.py "$tmp/scripts/"
           cp planline/__init__.py planline/documentation.py planline/architecture.py "$tmp/planline/"
 
