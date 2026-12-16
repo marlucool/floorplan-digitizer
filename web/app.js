@@ -3541,7 +3541,7 @@ async function saveProject() {
   window.PlanlineRecentProjects?.record(safeStem + ".planline", sourceFile.name);
   showNotice("Project saved", "The source drawing, review, wall geometry, room polygons, opening markers and dimension-driven draft with its X/Y scales were packaged into a consistent local .planline snapshot. Nothing was uploaded.");
 }
-async function restoreProjectReview(review) {
+async function restoreProjectReview(review, isCurrentProject = () => true) {
   const entries = review?.manual_dimension_text_review || [];
   const defaultUnit = review?.analysis?.default_dimension_unit;
   $("#drawingDimensionUnit").value = ["mm", "cm", "m", "in", "ft"].includes(defaultUnit) ? defaultUnit : "";
@@ -3657,6 +3657,11 @@ async function restoreProjectReview(review) {
   });
 
   await Promise.all(interpretationTasks);
+  // A parser response may finish after another project has taken ownership.
+  // Do not apply calibration or draw overlays from this stale restore.
+  if (!isCurrentProject()) {
+    return { unmatchedEntries, staleDimensionIds: [...staleDimensionIds], aborted: true };
+  }
   if (review?.calibration) {
     state.calibration = {
       points: (review.calibration.points_px || []).map((point) => ({ x: point.x, y: point.y })),
@@ -3907,8 +3912,11 @@ async function openProjectFile(file, requestId = ++projectOpenGeneration, preser
     renderResults(state.result);
     updateWorkflow(project.analysis_result.analysis_mode === "manual_geometry_only" ? "draw" : "review");
     renderGeometryControls();
-    const restoreSummary = await restoreProjectReview(project.review);
-    if (requestId !== projectOpenGeneration) return false;
+    const restoreSummary = await restoreProjectReview(
+      project.review,
+      () => requestId === projectOpenGeneration
+    );
+    if (requestId !== projectOpenGeneration || restoreSummary.aborted) return false;
     if (restoreSummary.staleDimensionIds.length) {
       const staleIds = new Set(restoreSummary.staleDimensionIds);
       const undoGeometry = Array.isArray(state.dimensionGraphAdjustmentUndo?.geometryBefore)
