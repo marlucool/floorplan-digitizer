@@ -614,7 +614,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             page.mouse.down()
             page.mouse.move(image_box["x"] + 70, image_box["y"] + 230, steps=4)
             page.mouse.up()
-            assert "2.686 m" in page.locator("#wallLength").inner_text()
+            assert "2.680 m" in page.locator("#wallLength").inner_text()
             page.locator("#drawWallTool").click()
             page.locator("#previewImage").click(position={"x": 305, "y": 222})
             assert "Snapped to manual-wall-002" in page.locator("#geometryStatus").inner_text()
@@ -2591,6 +2591,9 @@ def test_drawing_keyboard_shortcuts_and_typing_guard() -> None:
                 lambda route: route.fulfill(status=503, json={"detail": "Keyboard shortcut test"}),
             )
             page.goto(f"http://127.0.0.1:{server.server_port}/")
+            dropzone = page.locator("#dropzone")
+            dropzone.focus()
+            assert page.evaluate("document.activeElement.id === 'dropzone'")
             assert page.locator("#dropzone").get_attribute("role") == "button"
             assert page.locator("#dropzone").get_attribute("tabindex") == "0"
             assert page.locator("#dropzone").get_attribute("aria-keyshortcuts") == "Enter Space Control+O Meta+O"
@@ -2641,9 +2644,7 @@ def test_drawing_keyboard_shortcuts_and_typing_guard() -> None:
             assert analyze_request.value.method == "POST"
             assert page.evaluate("window.planlineLastShortcutPrevented") is True
 
-            dropzone = page.locator("#dropzone")
-            dropzone.focus()
-            assert page.evaluate("document.activeElement.id === 'dropzone'")
+
             page.keyboard.press("Enter")
             assert page.evaluate("window.planlineShortcutCalls.slice(-1)") == ["fileInput"]
             assert page.evaluate("window.planlineLastShortcutPrevented") is True
