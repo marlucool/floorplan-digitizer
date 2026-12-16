@@ -108,13 +108,13 @@
     $("#benchmarkTrainedButton").disabled = state.busy || hasJob || !splitReady || !state.ocrReady || !selectedModel;
     $("#cancelJobButton").classList.toggle("hidden", !hasJob);
     const readiness = $("#trainingReadiness");
-    if (!state.pythonCompatible) readiness.textContent = "Compatible Python runtime required";
+    if (summary?.valid === false) readiness.textContent =
+      `${summary.samples || 0} crops · dataset needs attention` +
+      (summary.validation_error ? ` · ${summary.validation_error}` : "");
+    else if (!state.pythonCompatible) readiness.textContent = "Compatible Python runtime required";
     else if (!state.paddleReady) readiness.textContent = "PaddlePaddle runtime not installed";
     else if (!assetsReady) readiness.textContent = "Prepare official training files";
     else if (!summary || !summary.samples) readiness.textContent = "Add verified crops to begin";
-    else if (summary.valid === false) readiness.textContent =
-      `${summary.samples} crops · dataset needs attention` +
-      (summary.validation_error ? ` · ${summary.validation_error}` : "");
     else if (summary.independent_groups < 3) readiness.textContent = `${summary.samples} crops · need 3 independent groups`;
     else if (!splitReady) readiness.textContent = `${summary.samples} crops · build splits before training`;
     else readiness.textContent = `${summary.samples} crops · split plan ready`;
@@ -285,7 +285,9 @@
       const small = document.createElement("span"); small.textContent = label;
       item.append(strong, small); stats.append(item);
     });
-    if (summary.splits_present) {
+    if (summary.valid === false && summary.validation_error) {
+      $("#datasetHint").textContent = `Dataset needs repair: ${summary.validation_error}`;
+    } else if (summary.splits_present) {
       const splits = summary.split_counts || {};
       $("#datasetHint").textContent = `Train ${splits.train || 0} · Val ${splits.validation || 0} · Test ${splits.test || 0}.`;
     } else {
