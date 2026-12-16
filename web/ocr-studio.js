@@ -52,17 +52,6 @@
         message("Restored the running OCR job after reloading the workspace.", "success");
         return;
       }
-      const interrupted = jobs.find((job) => job.status === "interrupted");
-      if (interrupted) {
-        $("#modelTraining").open = true;
-        $("#jobPanel").classList.remove("hidden");
-        $("#jobTitle").textContent = interrupted.kind === "benchmark" ? "OCR benchmark" : "Fine-tuning dimension recogniser";
-        $("#jobStatus").textContent = "INTERRUPTED";
-        $("#jobLog").textContent = (interrupted.logs || "") + "\n" + (interrupted.error || "The application restarted before this job finished.");
-        $("#jobProgressBar").style.width = "0%";
-        $("#cancelJobButton").classList.add("hidden");
-        return;
-      }
       const latestTerminal = jobs.find((job) => terminalStatuses.has(job.status));
       if (latestTerminal) {
         $("#jobPanel").classList.remove("hidden");
@@ -79,10 +68,13 @@
           renderAvailableModels();
           $("#trainedModelSelect").value = latestTerminal.model_dir;
         }
+        if (latestTerminal.status === "interrupted") $("#modelTraining").open = true;
         message(
           latestTerminal.status === "completed"
             ? "Restored the most recent completed OCR job and its results."
-            : "Restored the most recent OCR job status.",
+            : latestTerminal.status === "interrupted"
+              ? "The most recent OCR job was interrupted before completion."
+              : "Restored the most recent OCR job status.",
           latestTerminal.status === "completed" ? "success" : "info"
         );
       }
