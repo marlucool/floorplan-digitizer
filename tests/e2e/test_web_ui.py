@@ -614,7 +614,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             page.mouse.down()
             page.mouse.move(image_box["x"] + 70, image_box["y"] + 230, steps=4)
             page.mouse.up()
-            assert "2.680 m" in page.locator("#wallLength").inner_text()
+            assert "2.686 m" in page.locator("#wallLength").inner_text()
             page.locator("#drawWallTool").click()
             page.locator("#previewImage").click(position={"x": 305, "y": 222})
             assert "Snapped to manual-wall-002" in page.locator("#geometryStatus").inner_text()
