@@ -24,13 +24,6 @@ def test_windows_installer_provisions_a_verified_paddleocr_runtime() -> None:
     assert "paddleocr==3.7.0" in requirements
 
 
-def test_installer_reports_the_separate_ocr_accelerator() -> None:
-    root = Path(__file__).resolve().parents[1]
-    installer = (root / "packaging" / "windows" / "Program.cs").read_text(encoding="utf-8")
-
-    assert "ocr_accelerator = ocrAccelerator" in installer
-    assert "PaddleOCR runtime: {ocrAccelerator}" in installer
-
 
 def test_webview2_bootstrapper_requires_microsoft_authenticode_and_temp_cleanup() -> None:
     root = Path(__file__).resolve().parents[1]
@@ -83,3 +76,11 @@ def test_windows_installer_keeps_the_selected_torch_build_after_requirements_ins
     ocr_install = installer.index("InstallPaddleOcrAsync(")
     final_check = installer.index("await VerifyTorchRuntimeAsync(")
     assert application_install < ocr_install < final_check
+
+
+def test_installer_reports_the_separate_ocr_accelerator() -> None:
+    root = Path(__file__).resolve().parents[1]
+    installer = (root / "packaging" / "windows" / "Program.cs").read_text(encoding="utf-8")
+
+    assert "ocr_accelerator = ocrAccelerator" in installer
+    assert "PaddleOCR runtime: {ocrAccelerator}" in installer
