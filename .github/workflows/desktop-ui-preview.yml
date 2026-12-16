@@ -46,9 +46,8 @@ jobs:
       - name: Dispatch the trusted main-branch Pages deployment
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          gh workflow run desktop-ui-preview.yml --repo "$GITHUB_REPOSITORY" --ref main -f reason="PR #$PR_NUMBER changed"
+          gh workflow run desktop-ui-preview.yml --repo "$GITHUB_REPOSITORY" --ref main
 
   build-and-deploy-pages:
     name: Build and deploy Planline Pages
