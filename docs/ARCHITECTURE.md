@@ -174,4 +174,4 @@ The initial local development target is a compact OCR/detection workflow that ca
 
 **Scope:** 2D floor-plan digitisation and editable CAD output. Full 3D building reconstruction is not a current goal.
 
-See [PLANLINE_ARCHITECTURE.md](PLANLINE_ARCHITECTURE.md) for detailed research notes, model comparisons, risks and the engineering backlog.
+See [ENGINEERING_ROADMAP.md](ENGINEERING_ROADMAP.md) for detailed research notes, model comparisons, risks and the engineering backlog.

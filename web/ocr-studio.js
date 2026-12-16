@@ -46,13 +46,24 @@
     try {
       const payload = await api("/api/ocr/jobs");
       const jobs = Array.isArray(payload.jobs) ? payload.jobs : [];
-      const active = jobs.find((job) => ["queued", "running"].includes(job.status));
+      const jobRecency = (job) => {
+        const value = job.finished_at || job.updated_at || job.created_at || "";
+        const timestamp = Date.parse(value);
+        return Number.isFinite(timestamp) ? timestamp : 0;
+      };
+      // The API normally returns newest-created first. Sort explicitly by
+      // terminal activity so an older interrupted job cannot hide a newer
+      // completed benchmark after the application is restarted.
+      const newestJobs = [...jobs].sort((left, right) =>
+        jobRecency(right) - jobRecency(left)
+      );
+      const active = newestJobs.find((job) => ["queued", "running"].includes(job.status));
       if (active) {
         beginJob(active, active.kind === "benchmark" ? "OCR benchmark" : "Fine-tuning dimension recogniser");
         message("Restored the running OCR job after reloading the workspace.", "success");
         return;
       }
-      const latestTerminal = jobs.find((job) => terminalStatuses.has(job.status));
+      const latestTerminal = newestJobs.find((job) => terminalStatuses.has(job.status));
       if (latestTerminal) {
         $("#jobPanel").classList.remove("hidden");
         $("#jobTitle").textContent = latestTerminal.kind === "benchmark" ? "OCR benchmark" : "Fine-tuning dimension recogniser";
@@ -68,10 +79,13 @@
           renderAvailableModels();
           $("#trainedModelSelect").value = latestTerminal.model_dir;
         }
+        if (latestTerminal.status === "interrupted") $("#modelTraining").open = true;
         message(
           latestTerminal.status === "completed"
             ? "Restored the most recent completed OCR job and its results."
-            : "Restored the most recent OCR job status.",
+            : latestTerminal.status === "interrupted"
+              ? "The most recent OCR job was interrupted before completion."
+              : "Restored the most recent OCR job status.",
           latestTerminal.status === "completed" ? "success" : "info"
         );
       }
@@ -105,13 +119,13 @@
     $("#benchmarkTrainedButton").disabled = state.busy || hasJob || !splitReady || !state.ocrReady || !selectedModel;
     $("#cancelJobButton").classList.toggle("hidden", !hasJob);
     const readiness = $("#trainingReadiness");
-    if (!state.pythonCompatible) readiness.textContent = "Compatible Python runtime required";
+    if (summary?.valid === false) readiness.textContent =
+      `${summary.samples || 0} crops · dataset needs attention` +
+      (summary.validation_error ? ` · ${summary.validation_error}` : "");
+    else if (!state.pythonCompatible) readiness.textContent = "Compatible Python runtime required";
     else if (!state.paddleReady) readiness.textContent = "PaddlePaddle runtime not installed";
     else if (!assetsReady) readiness.textContent = "Prepare official training files";
     else if (!summary || !summary.samples) readiness.textContent = "Add verified crops to begin";
-    else if (summary.valid === false) readiness.textContent =
-      `${summary.samples} crops · dataset needs attention` +
-      (summary.validation_error ? ` · ${summary.validation_error}` : "");
     else if (summary.independent_groups < 3) readiness.textContent = `${summary.samples} crops · need 3 independent groups`;
     else if (!splitReady) readiness.textContent = `${summary.samples} crops · build splits before training`;
     else readiness.textContent = `${summary.samples} crops · split plan ready`;
@@ -142,11 +156,60 @@
   async function loadDatasets(preferredId) {
     const requestId = ++state.datasetsRequestId;
     if (window.PLANLINE_PREVIEW === true) {
-      $("#apiStatus").textContent = "Static OCR preview · backend disabled";
-      $("#ocrDependencyNote").textContent = "Dataset storage, OCR inference and model training are disabled in the static preview. Run the desktop app to use OCR Studio.";
-      $("#gpuAvailabilityNote").textContent = "GPU availability is not queried in the static preview.";
-      $("#trainingAssetsStatus").textContent = "Training assets are not loaded in the static preview.";
-      message("OCR datasets, model downloads and training are disabled in this static preview.", "info");
+      const apiStatus = $("#apiStatus");
+      if (apiStatus) apiStatus.hidden = true;
+      document.querySelector(".top-meta .local-dot")?.setAttribute("hidden", "");
+      document.querySelector(".top-meta .divider")?.setAttribute("hidden", "");
+      for (const selector of [
+        "#ocrDependencyNote",
+        "#gpuAvailabilityNote",
+        "#trainingAssetsStatus",
+        "#annotationMessage"
+      ]) {
+        const node = $(selector);
+        if (node) {
+          node.textContent = "";
+          node.hidden = true;
+        }
+      }
+      $("#datasetState").textContent = "PREVIEW";
+      document.querySelector(".dataset-transfer-details")?.setAttribute("hidden", "");
+      const datasetControls = document.querySelector(".dataset-select-row");
+      if (datasetControls) datasetControls.hidden = true;
+      const datasetStats = $("#datasetStats");
+      if (datasetStats) datasetStats.hidden = true;
+      const datasetHint = $("#datasetHint");
+      if (datasetHint) {
+        datasetHint.textContent = "Dataset details appear in the installed desktop app.";
+        datasetHint.hidden = false;
+      }
+      const datasetStep = document.querySelector('.studio-workflow a[href="#datasetSetup"]');
+      if (datasetStep) {
+        const title = datasetStep.querySelector("strong");
+        const description = datasetStep.querySelector("small");
+        if (title) title.textContent = "Dataset";
+        if (description) description.textContent = "";
+      }
+      const cropUpload = document.querySelector(".studio-upload");
+      if (cropUpload) {
+        cropUpload.setAttribute("aria-disabled", "true");
+        cropUpload.classList.add("is-preview-disabled");
+      }
+      const verifiedCheckbox = $("#labelVerified");
+      if (verifiedCheckbox) {
+        verifiedCheckbox.checked = false;
+        verifiedCheckbox.disabled = true;
+      }
+      document.querySelector(".verified-label")?.classList.add("is-preview-disabled");
+      const trainingReadiness = $("#trainingReadiness");
+      if (trainingReadiness) trainingReadiness.hidden = true;
+      document.querySelector(".studio-upload small")?.setAttribute("hidden", "");
+      const footer = document.querySelector("footer");
+      const footerTitle = footer?.querySelector("span:first-child");
+      if (footerTitle) footerTitle.textContent = "PLANLINE · OCR STUDIO";
+      const footerMeta = footer?.querySelector("span:last-child");
+      const documentationLink = footerMeta?.querySelector("a");
+      if (footerMeta && documentationLink) footerMeta.replaceChildren(documentationLink);
       refreshTrainingButtons();
       return;
     }
@@ -237,9 +300,9 @@
       $("#datasetHint").textContent = `Dataset needs repair: ${summary.validation_error}`;
     } else if (summary.splits_present) {
       const splits = summary.split_counts || {};
-      $("#datasetHint").textContent = `Train ${splits.train || 0} · validation ${splits.validation || 0} · held-out test ${splits.test || 0}. Editing labels invalidates these splits.`;
+      $("#datasetHint").textContent = `Train ${splits.train || 0} · Val ${splits.validation || 0} · Test ${splits.test || 0}.`;
     } else {
-      $("#datasetHint").textContent = `${summary.independent_groups || 0} independent source/writer groups. Need at least three to make leak-resistant train, validation and test splits.`;
+      $("#datasetHint").textContent = `${summary.independent_groups || 0} source/writer groups · 3 needed for reliable splits.`;
     }
     $("#datasetState").textContent = summary.valid === false ? "CHECK DATA" : "LOCAL";
     $("#exportDatasetButton").disabled = !state.datasetId || summary.valid === false;
@@ -682,6 +745,7 @@
   });
 
   function beginJob(job, title) {
+    $("#modelTraining").open = true;
     if (state.pollTimer) clearInterval(state.pollTimer);
     state.activeJobId = job.job_id;
     state.pollFailures = 0;
@@ -905,6 +969,11 @@
       if (state.editingId) $("#saveCorrectionButton").click(); else $("#saveCropButton").click();
     }
     if (event.key === "Escape" && state.editingId) $("#cancelEditButton").click();
+  });
+
+  // The workflow step opens the optional section before navigating to it.
+  document.querySelector('.studio-workflow a[href="#modelTraining"]')?.addEventListener("click", () => {
+    $("#modelTraining").open = true;
   });
 
   // This page is a dedicated local OCR workbench; drawing review remains a separate route.
