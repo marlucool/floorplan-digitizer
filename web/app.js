@@ -1,10 +1,22 @@
 const $ = (selector) => document.querySelector(selector);
 const PREVIEW_MODE = window.PLANLINE_PREVIEW === true;
-const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, detectionOverrides: {}, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, dimensionGraphSolvedGeometrySignature: null, dimensionGraphAdjustmentUndo: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressClickUntil: 0, suppressClickPoint: null, lastSnap: null } };
+const state = { file: null, objectUrl: null, result: null, previewUrl: null, detections: [], selectedId: null, activeFilter: "all", searchQuery: "", sortMode: "original", overlayVisible: true, detectionOverrides: {}, resizeObserver: null, resizeHandler: null, controller: null, ocrReady: false, ocrModels: [], ocrDatasets: [], ocrPredictions: {}, staleDimensionIds: new Set(), ocrRunning: false, ocrRequestId: 0, ocrModelId: null, ocrDevice: null, ocrCapabilitiesLoaded: false, ocrCapabilitiesPromise: null, unitContextRequestId: 0, dwgAvailable: false, dwgCapabilitiesPromise: null, dimensionGraph: { nodes: [], constraints: [] }, dimensionGraphResult: null, dimensionGraphSolvedGeometrySignature: null, dimensionGraphAdjustmentUndo: null, zoom: 1, calibration: { points: [], picking: false, applied: null }, reconstruction: null, geometry: { segments: [], rooms: [], openings: [], mode: "select", pendingPoint: null, pendingRoom: [], selectedId: null, selectedRoomId: null, nextId: 1, nextRoomId: 1, nextOpeningId: 1, drag: null, suppressClickUntil: 0, suppressClickPoint: null, lastSnap: null } };
 
 // A direct workflow link takes priority over asynchronous demo/API progress updates.
 let workflowNavigationStage = null;
 let projectOpenGeneration = 0;
+
+function updateProjectSaveControl() {
+  const button = $("#saveProject");
+  if (!button) return;
+  const blocked = state.staleDimensionIds.size > 0;
+  button.disabled = !state.file || !state.result || blocked;
+  button.title = blocked
+    ? "Re-interpret and manually verify the affected saved dimensions before saving."
+    : state.result
+      ? "Save a consistent local project snapshot (Ctrl/Cmd+S)"
+      : "Analyse a drawing before saving (Ctrl/Cmd+S)";
+}
 
 function discardPendingProjectHandoff() {
   const currentUrl = new URL(window.location.href);
@@ -151,6 +163,8 @@ function resetWorkspace() {
   if (state.resizeHandler) window.removeEventListener("resize", state.resizeHandler);
   document.body.dataset.planlineStage = "upload";
   state.file = null; state.objectUrl = null; state.result = null; state.previewUrl = null;
+  state.staleDimensionIds.clear();
+  updateProjectSaveControl();
   updateOcrControls();
   state.reconstruction = null;
   $("#reconstructionStatus").textContent = "Verify one horizontal and one vertical wall match.";
@@ -230,6 +244,8 @@ function setFile(file, options = {}) {
     projectOpenGeneration += 1;
     discardPendingProjectHandoff();
   }
+  state.staleDimensionIds.clear();
+  updateProjectSaveControl();
   const isRasterImage = /\.(png|jpe?g|webp|tiff?)$/i.test(file.name);
   const isPdfFile = /\.pdf$/i.test(file.name);
   const allowed = isRasterImage || (isPdfFile && (!PREVIEW_MODE || options.projectSource));
@@ -3459,6 +3475,13 @@ function decodeFileBase64(value) {
 }
 
 async function saveProject() {
+  if (state.staleDimensionIds.size) {
+    showNotice(
+      "Revalidate saved dimensions before saving",
+      "Some cached dimension values could not be confirmed by the current parser. Re-interpret those entries and manually verify them first; the original project file remains unchanged."
+    );
+    return;
+  }
   const sourceFile = state.file;
   const sourceResult = state.result;
   if (!sourceFile || !sourceResult) return;
@@ -3907,8 +3930,8 @@ async function openProjectFile(file, requestId = ++projectOpenGeneration, preser
       renderGeometryControls();
     }
     if (state.dimensionGraphAdjustmentUndo) renderSavedDimensionNetworkAdjustmentUndo();
-    $("#saveProject").disabled = false;
-    $("#saveProject").title = "Save project (Ctrl/Cmd+S)";
+    state.staleDimensionIds = new Set(restoreSummary.staleDimensionIds);
+    updateProjectSaveControl();
     window.PlanlineRecentProjects?.record(file.name, project.source.filename);
     const restoreWarnings = [];
     if (restoreSummary.unmatchedEntries) {
@@ -3921,7 +3944,7 @@ async function openProjectFile(file, requestId = ++projectOpenGeneration, preser
     if (restoreSummary.staleDimensionIds.length) {
       restoreWarnings.push(
         restoreSummary.staleDimensionIds.length + " cached dimension value(s) failed current parser validation. " +
-        "Their verified state, dependent scale and dimension-driven geometry were not restored."
+        "Their verified state, dependent scale and dimension-driven geometry were not restored. Saving is blocked until each affected value is re-interpreted and manually verified; keep the original project file."
       );
     }
     if (restoreWarnings.length) {
@@ -3942,6 +3965,17 @@ async function openProjectFile(file, requestId = ++projectOpenGeneration, preser
     if (requestId === projectOpenGeneration) $("#projectInput").value = "";
   }
 }
+
+document.addEventListener("change", (event) => {
+  if (!event.target.matches?.(".dimension-text-verified-input")) return;
+  const row = event.target.closest(".dimension-text-item");
+  const detectionId = row?.dataset.detectionId;
+  if (event.target.checked && detectionId && row.dataset.parsedValueMm &&
+      row.dataset.dimensionType === "linear") {
+    state.staleDimensionIds.delete(detectionId);
+  }
+  updateProjectSaveControl();
+});
 
 $("#saveProject").addEventListener("click", saveProject);
 $("#openProject").addEventListener("click", () => $("#projectInput").click());
