@@ -154,7 +154,11 @@ def test_labelled_pr_previews_are_deployed_with_the_main_pages_site() -> None:
     assert "pull_request:" in workflow
     assert "pull_request_target" not in workflow
     assert "types: [opened, reopened, synchronize, labeled, unlabeled, closed]" in workflow
+    assert "request-main-branch-deployment:" in workflow
+    assert "actions: write" in workflow
+    assert "gh workflow run desktop-ui-preview.yml --repo \"$GITHUB_REPOSITORY\" --ref main" in workflow
     assert "build-and-deploy-pages:" in workflow
+    assert "if: github.event_name != 'pull_request'" in workflow
     assert "Build every labelled same-repository PR into its permanent Pages path" in workflow
     assert 'destination="$GITHUB_WORKSPACE/_site/pr-preview/$number"' in workflow
     assert 'git archive --format=tar FETCH_HEAD web docs' in workflow
