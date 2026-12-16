@@ -93,8 +93,9 @@
                 const cursor = cursorRequest.result;
                 if (!cursor) {
                     retained.sort((left, right) => right.queuedAt - left.queuedAt);
-                    for (const entry of retained.slice(MAX_PENDING_HANDOFFS))
+                    for (const entry of retained.slice(MAX_PENDING_HANDOFFS)) {
                         store.delete(entry.key);
+                    }
                     return;
                 }
                 const value = cursor.value;
@@ -102,12 +103,14 @@
                 if (value instanceof File) {
                     cursor.update({ file: value, queuedAt: now });
                     retained.push({ key: cursor.key, queuedAt: now });
-                } else if (value && value.file instanceof File &&
+                }
+                else if (value && value.file instanceof File &&
                     Number.isFinite(value.queuedAt) &&
                     value.queuedAt <= now + 5 * 60 * 1000 &&
                     now - value.queuedAt <= HANDOFF_TTL_MS) {
                     retained.push({ key: cursor.key, queuedAt: value.queuedAt });
-                } else {
+                }
+                else {
                     cursor.delete();
                 }
                 cursor.continue();
