@@ -350,7 +350,7 @@ internal static class InstallerMaintenance
         catch (Exception exception)
         {
             MessageBox.Show(
-                $"The uninstaller could not start the cleanup process.\\n\\n{exception.Message}",
+                $"The uninstaller could not start the cleanup process.\n\n{exception.Message}",
                 "Uninstall Planline",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error
@@ -1461,7 +1461,7 @@ internal sealed class SetupForm : Form
             {
                 MessageBox.Show(
                     $"Planline installed or setup stopped, but temporary installer files could not be removed. " +
-                    $"Delete this folder manually after closing setup:\\n{tempDirectory}\\n\\n{cleanupException.Message}",
+                    $"Delete this folder manually after closing setup:\n{tempDirectory}\n\n{cleanupException.Message}",
                     "Planline Setup",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning
