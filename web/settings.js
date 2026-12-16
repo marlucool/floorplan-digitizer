@@ -81,7 +81,10 @@ async function checkUpdates() {
         if (version)
             version.textContent = result.current_version ? "v" + result.current_version : "Unknown";
         if (releaseLink) {
-            releaseLink.href = result.release_url || "https://github.com/marlucool/floorplan-digitizer/releases";
+            const releaseUrl = typeof result.release_url === "string" ? result.release_url : "";
+            releaseLink.href = /^https:\/\//i.test(releaseUrl)
+                ? releaseUrl
+                : "https://github.com/marlucool/floorplan-digitizer/releases";
             releaseLink.classList.remove("hidden");
         }
         showReleaseNotes(result.release_notes || "");
