@@ -4,6 +4,7 @@ const state = { file: null, objectUrl: null, result: null, previewUrl: null, det
 
 // A direct workflow link takes priority over asynchronous demo/API progress updates.
 let workflowNavigationStage = null;
+let projectOpenGeneration = 0;
 
 function revealDrawingTarget(href, requestedStage) {
   if (!href || !href.startsWith("#")) return;
@@ -131,6 +132,7 @@ function invalidateOcrRequest() {
 }
 
 function resetWorkspace() {
+  projectOpenGeneration += 1;
   invalidateOcrRequest();
   workflowNavigationStage = null;
   updateWorkflow("upload");
@@ -3444,21 +3446,26 @@ function decodeFileBase64(value) {
 }
 
 async function saveProject() {
-  if (!state.file || !state.result) return;
+  const sourceFile = state.file;
+  const sourceResult = state.result;
+  if (!sourceFile || !sourceResult) return;
   const review = buildReviewObject();
   if (!review) return;
-  const project = {
+
+  // Capture every project field before the asynchronous file read. The source
+  // bytes and the geometry/review snapshot must always describe the same
+  // workspace, even if the user switches drawings while encoding is running.
+  const snapshot = JSON.parse(JSON.stringify({
     format: "planline-project",
     format_version: 1,
     created_at: new Date().toISOString(),
     source: {
-      filename: state.file.name,
-      mime_type: state.file.type || "application/octet-stream",
-      last_modified: state.file.lastModified || Date.now(),
-      size_bytes: state.file.size,
-      data_base64: await encodeFileBase64(state.file)
+      filename: sourceFile.name,
+      mime_type: sourceFile.type || "application/octet-stream",
+      last_modified: sourceFile.lastModified || Date.now(),
+      size_bytes: sourceFile.size
     },
-    analysis_result: state.result,
+    analysis_result: sourceResult,
     geometry: state.geometry.segments,
     reconstruction: state.reconstruction,
     geometry_next_id: state.geometry.nextId,
@@ -3479,12 +3486,14 @@ async function saveProject() {
           }
         : null,
     review
-  };
-  const safeStem = (state.file.name || "drawing")
+  }));
+  snapshot.source.data_base64 = await encodeFileBase64(sourceFile);
+
+  const safeStem = (sourceFile.name || "drawing")
     .replace(/\.[^.]+$/, "")
     .replace(/[^a-zA-Z0-9._-]+/g, "-")
     .slice(0, 60) || "drawing";
-  const blob = new Blob([JSON.stringify(project)], { type: "application/vnd.planline.project+json" });
+  const blob = new Blob([JSON.stringify(snapshot)], { type: "application/vnd.planline.project+json" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -3493,10 +3502,9 @@ async function saveProject() {
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-  window.PlanlineRecentProjects?.record(safeStem + ".planline", state.file.name);
-  showNotice("Project saved", "The source drawing, review, wall geometry, room polygons, opening markers and dimension-driven draft with its X/Y scales were packaged into a local .planline file. Nothing was uploaded.");
+  window.PlanlineRecentProjects?.record(safeStem + ".planline", sourceFile.name);
+  showNotice("Project saved", "The source drawing, review, wall geometry, room polygons, opening markers and dimension-driven draft with its X/Y scales were packaged into a consistent local .planline snapshot. Nothing was uploaded.");
 }
-
 async function restoreProjectReview(review) {
   const entries = review?.manual_dimension_text_review || [];
   const defaultUnit = review?.analysis?.default_dimension_unit;
@@ -3778,16 +3786,17 @@ function isValidProjectGeometry(project) {
   });
 }
 
-async function openProjectFile(file) {
-  if (!file) return;
+async function openProjectFile(file, requestId = ++projectOpenGeneration) {
+  if (!file) return false;
   if (file.size > 100 * 1024 * 1024) {
-    showNotice("Project file is too large", "Planline project files are limited to 100 MB.");
-    return;
+    if (requestId === projectOpenGeneration) showNotice("Project file is too large", "Planline project files are limited to 100 MB.");
+    return false;
   }
   try {
     let projectText;
     try {
       projectText = await file.text();
+      if (requestId !== projectOpenGeneration) return false;
     } catch (error) {
       throw new Error("Could not read project file: " + (error.message || "The selected file is unavailable."));
     }
@@ -3859,6 +3868,7 @@ async function openProjectFile(file) {
     updateWorkflow(project.analysis_result.analysis_mode === "manual_geometry_only" ? "draw" : "review");
     renderGeometryControls();
     const restoreSummary = await restoreProjectReview(project.review);
+    if (requestId !== projectOpenGeneration) return false;
     if (restoreSummary.staleDimensionIds.length) {
       const staleIds = new Set(restoreSummary.staleDimensionIds);
       const undoGeometry = Array.isArray(state.dimensionGraphAdjustmentUndo?.geometryBefore)
@@ -3908,10 +3918,14 @@ async function openProjectFile(file) {
     } else {
       showNotice("Project opened", "The source drawing, previous analysis, manual transcriptions, wall and room geometry, opening markers, associations and calibration were restored locally.");
     }
+    return true;
   } catch (error) {
-    showNotice("Could not open project", error.message || "The project file is damaged or uses an unsupported version.");
+    if (requestId === projectOpenGeneration) {
+      showNotice("Could not open project", error.message || "The project file is damaged or uses an unsupported version.");
+    }
+    return false;
   } finally {
-    $("#projectInput").value = "";
+    if (requestId === projectOpenGeneration) $("#projectInput").value = "";
   }
 }
 
@@ -3919,7 +3933,8 @@ $("#saveProject").addEventListener("click", saveProject);
 $("#openProject").addEventListener("click", () => $("#projectInput").click());
 $("#projectInput").addEventListener("change", (event) => {
   workflowNavigationStage = null;
-  openProjectFile(event.target.files?.[0]);
+  const file = event.target.files?.[0];
+  if (file) openProjectFile(file);
 });
 
 $("#exportReview").addEventListener("click", exportReviewJson);
@@ -5076,6 +5091,7 @@ document.addEventListener("keydown", (event) => {
 
 $("#fileInput").addEventListener("change", (event) => {
   workflowNavigationStage = null;
+  projectOpenGeneration += 1;
   setFile(event.target.files[0]);
 });
 $("#analyzeButton").addEventListener("click", () => {
@@ -5145,12 +5161,23 @@ if (projectOpenRequested && PREVIEW_MODE) {
 }
 const projectHandoffId = new URLSearchParams(window.location.search).get("handoff");
 if (projectHandoffId && window.PlanlineRecentProjects?.takeQueuedFile) {
-  window.PlanlineRecentProjects.takeQueuedFile(projectHandoffId).then((file) => {
+  // Reserve ownership before the IndexedDB read. A direct file selection made
+  // while this read is pending increments the generation and wins.
+  const handoffRequestId = ++projectOpenGeneration;
+  window.PlanlineRecentProjects.takeQueuedFile(projectHandoffId).then(async (file) => {
+    if (handoffRequestId !== projectOpenGeneration) return;
+    if (file) await openProjectFile(file, handoffRequestId);
+    if (handoffRequestId !== projectOpenGeneration) return;
+
+    // Keep both the URL and the queued file until the import attempt reaches a
+    // terminal state. A reload during file parsing/restoration can then retry.
+    await window.PlanlineRecentProjects.ackQueuedFile?.(projectHandoffId);
     const cleanUrl = new URL(window.location.href);
     cleanUrl.searchParams.delete("handoff");
     window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
-    if (file) openProjectFile(file);
   }).catch((error) => {
-    showNotice("Could not open selected project", error.message || "The selected project could not be restored.");
+    if (handoffRequestId === projectOpenGeneration) {
+      showNotice("Could not open selected project", error.message || "The selected project could not be restored.");
+    }
   });
 }
