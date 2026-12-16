@@ -116,7 +116,9 @@ document.documentElement.dataset.planlinePreview = "true";
       "startCalibration", "applyCalibration", "clearCalibration",
       "calibrationDistance", "calibrationUnit",
       "overlayToggle", "zoomIn", "zoomOut", "fitView",
-      "removeFile", "geometrySnap", "clearRecentProjects"
+      "removeFile", "geometrySnap", "clearRecentProjects",
+      "classFilter", "detectionSearch", "detectionSort",
+      "selectedBoxVisible", "selectedBoxScale", "selectedBoxWeight"
     ]);
     document.querySelectorAll("input, select, textarea, button").forEach((control) => {
       if (
