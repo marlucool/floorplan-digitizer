@@ -987,6 +987,7 @@ internal sealed class SetupForm : Form
         if (hasMarker)
             File.Delete(markerPath);
         if (File.Exists(markerPath + ".tmp"))
+            if (File.Exists(markerPath + ".tmp"))
             File.Delete(markerPath + ".tmp");
     }
 
@@ -1347,6 +1348,7 @@ internal sealed class SetupForm : Form
             DeleteDirectoryIfExists(pythonBackupDirectory);
             File.Delete(transactionMarker);
             if (File.Exists(transactionMarker + ".tmp"))
+                if (File.Exists(transactionMarker + ".tmp"))
                 File.Delete(transactionMarker + ".tmp");
 
             await SetStatusAsync("Creating shortcuts and registering Planline…");
