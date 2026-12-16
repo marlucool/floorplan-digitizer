@@ -35,6 +35,16 @@ jobs:
             echo "Checking $file"
             node --check "$file"
           done < <(find web -maxdepth 1 -type f -name '*.js' -print | sort)
+      - name: Type-check TypeScript sources and verify runtime parity
+        shell: bash
+        run: |
+          set -euo pipefail
+          output_dir="$(mktemp -d)"
+          trap 'rm -rf "$output_dir"' EXIT
+          npm exec --yes --package typescript@5.9.3 -- tsc --project tsconfig.json --outDir "$output_dir"
+          for module in theme recent-projects dashboard settings; do
+            diff -u "web/$module.js" "$output_dir/$module.js"
+          done
       - name: Install test dependencies
         run: python -m pip install -r requirements-dev.txt
       - name: Validate UI preview and dashboard contracts
