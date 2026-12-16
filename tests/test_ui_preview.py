@@ -146,7 +146,7 @@ def test_nested_pr_preview_contains_dashboard_and_drawing_entry_points(tmp_path:
     assert (output / "docs" / "rysunek.png").is_file()
 
 
-def test_pr_previews_are_artifacts_not_production_pages_content() -> None:
+def test_labelled_pr_previews_are_deployed_with_the_main_pages_site() -> None:
     root = Path(__file__).resolve().parents[1]
     workflow = (root / ".github" / "workflows" / "desktop-ui-preview.yml").read_text(encoding="utf-8")
     readme = (root / "README.md").read_text(encoding="utf-8")
@@ -154,37 +154,30 @@ def test_pr_previews_are_artifacts_not_production_pages_content() -> None:
     assert "pull_request:" in workflow
     assert "pull_request_target" not in workflow
     assert "types: [opened, reopened, synchronize, labeled, unlabeled, closed]" in workflow
-    assert "build-main-site:" in workflow
-    assert "deploy-main-site:" in workflow
-    assert "build-pr-preview-artifact:" in workflow
-    assert "actions/upload-artifact@v6" in workflow
-    assert "Planline-PR-${{ github.event.pull_request.number }}-preview" in workflow
-    assert 'path: _site' in workflow
-    assert "path: pr-preview/" in workflow
+    assert "build-and-deploy-pages:" in workflow
+    assert "Build every labelled same-repository PR into its permanent Pages path" in workflow
+    assert 'destination="$GITHUB_WORKSPACE/_site/pr-preview/$number"' in workflow
+    assert 'git archive --format=tar FETCH_HEAD web docs' in workflow
     assert "actions/upload-pages-artifact@v5" in workflow
     assert "actions/deploy-pages@v5" in workflow
-    assert "PR-controlled HTML and JavaScript are not published to the production GitHub Pages origin." in workflow
-    assert "update-pr-preview-comment:" not in workflow
+    assert "group: planline-github-pages" in workflow
     assert "github.event.pull_request.head.repo.full_name == github.repository" in workflow
-    assert "marlucool.github.io/floorplan-digitizer/pr-preview/" not in workflow
-    assert "download it from the **Artifacts** section" in readme
-    assert "cannot block the main website deployment" in readme
+    assert "PR-controlled HTML and JavaScript are not published" not in workflow
+    assert "permanent static preview" in readme
+    assert "/pr-preview/<number>/" in readme
 
 
-def test_pr_preview_build_checks_every_page_and_script_without_deploying_it() -> None:
+def test_pr_preview_build_checks_all_pages_and_scripts_before_pages_deployment() -> None:
     root = Path(__file__).resolve().parents[1]
     workflow = (root / ".github" / "workflows" / "desktop-ui-preview.yml").read_text(encoding="utf-8")
-    preview_job = workflow.split("  build-pr-preview-artifact:", 1)[1]
 
-    assert 'python scripts/audit_preview_stylesheets.py "$GITHUB_WORKSPACE/pr-preview"' in preview_job
-    assert 'git archive --format=tar FETCH_HEAD web docs' in preview_job
-    assert 'for script in pr-preview/*.js; do' in preview_job
-    assert "node --check" in preview_job
-    assert "actions/upload-artifact@v6" in preview_job
-    assert "upload-pages-artifact" not in preview_job
-    assert "deploy-pages" not in preview_job
-
-
+    assert 'python scripts/audit_preview_stylesheets.py "$destination"' in workflow
+    assert 'for page in index.html drawing.html ocr.html settings.html architecture.html documentation/index.html; do' in workflow
+    assert 'find "$destination" -type f -name \'*.js\'' in workflow
+    assert "node --check" in workflow
+    assert "actions/upload-pages-artifact@v5" in workflow
+    assert "actions/deploy-pages@v5" in workflow
+    assert "actions/upload-artifact@v6" not in workflow
 
 def test_preview_build_can_retry_after_a_partial_failure(tmp_path: Path, monkeypatch) -> None:
     output = tmp_path / "site"
