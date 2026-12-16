@@ -44,6 +44,7 @@ def test_drawing_deep_links_route_to_the_next_available_step() -> None:
                 # A distinct query string forces a fresh document, rather than
                 # a same-document fragment navigation that can preserve open panels.
                 page.goto(f"{base_url}/index.html?navtest={fragment}#{fragment}", wait_until="domcontentloaded")
+                expect(page.locator("#notice")).to_be_visible()
                 expect(page.locator("#notice b")).to_have_text("Import a drawing first")
                 expect(page.locator("#dropzone")).to_be_visible()
                 expect(page.locator("#dimensionTextReview")).to_be_hidden()
@@ -448,7 +449,6 @@ def test_static_preview_header_and_documentation_layout_match_the_stylesheet() -
                     expect(page.locator(".documentation-sidebar")).to_have_count(0)
                     expect(page.locator(".top-links .repo-link")).to_have_count(5)
                     expect(page.locator(".top-links")).not_to_contain_text("Architecture")
-                    page.evaluate("document.body.removeAttribute('data-page')")
                     docs_metrics = page.evaluate("""() => {
                         const main = document.querySelector('main.documentation-reading-shell');
                         const grid = document.querySelector('.documentation-reading-grid');
