@@ -313,7 +313,8 @@ internal static class InstallerMaintenance
 
         var commands = new List<string>
         {
-            // Wait until the uninstaller process has exited before removing its files.
+            // The current uninstaller exits immediately after Process.Start.
+            // Wait for that process handle before removing its executable folder.
             $"Wait-Process -Id {Environment.ProcessId} -ErrorAction Stop",
             $"Remove-Item -LiteralPath {PsLiteral(desktopShortcut)} -Force -ErrorAction SilentlyContinue",
             $"Remove-Item -LiteralPath {PsLiteral(startMenuFolder)} -Recurse -Force -ErrorAction SilentlyContinue",
@@ -349,7 +350,7 @@ internal static class InstallerMaintenance
         catch (Exception exception)
         {
             MessageBox.Show(
-                $"The uninstaller could not start the cleanup process.\n\n{exception.Message}",
+                $"The uninstaller could not start the cleanup process.\\n\\n{exception.Message}",
                 "Uninstall Planline",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Error
@@ -1460,7 +1461,7 @@ internal sealed class SetupForm : Form
             {
                 MessageBox.Show(
                     $"Planline installed or setup stopped, but temporary installer files could not be removed. " +
-                    $"Delete this folder manually after closing setup:\n{tempDirectory}\n\n{cleanupException.Message}",
+                    $"Delete this folder manually after closing setup:\\n{tempDirectory}\\n\\n{cleanupException.Message}",
                     "Planline Setup",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning
@@ -1764,33 +1765,6 @@ internal sealed class SetupForm : Form
                 "The final installed PyTorch runtime does not match the selected CPU installation mode."
             );
         }
-    }
-
-    private async Task VerifyMicrosoftAuthenticodeSignatureAsync(
-        string executablePath,
-        string workingDirectory
-    )
-    {
-        string powershell = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.System),
-            "WindowsPowerShell",
-            "v1.0",
-            "powershell.exe"
-        );
-        string pathLiteral = "'" + Path.GetFullPath(executablePath).Replace("'", "''") + "'";
-        string script =
-            "$ErrorActionPreference = 'Stop'; " +
-            "$signature = Get-AuthenticodeSignature -LiteralPath " + pathLiteral + "; " +
-            "if ($signature.Status -ne 'Valid') { throw 'The WebView2 bootstrapper has no valid trusted Authenticode signature.' }; " +
-            "if ($null -eq $signature.SignerCertificate -or $signature.SignerCertificate.Subject -notlike '*O=Microsoft Corporation*') { " +
-            "throw 'The WebView2 bootstrapper is not signed by Microsoft Corporation.' }; " +
-            "Write-Output 'Verified Microsoft Corporation Authenticode signature.'";
-
-        await RunProcessAsync(
-            powershell,
-            new[] { "-NoProfile", "-NonInteractive", "-Command", script },
-            workingDirectory
-        );
     }
 
     private Task SetStatusAsync(string message)
@@ -2104,6 +2078,33 @@ internal sealed class SetupForm : Form
         {
             return string.Join(Environment.NewLine, output);
         }
+    }
+
+    private async Task VerifyMicrosoftAuthenticodeSignatureAsync(
+        string executablePath,
+        string workingDirectory
+    )
+    {
+        string powershell = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.System),
+            "WindowsPowerShell",
+            "v1.0",
+            "powershell.exe"
+        );
+        string pathLiteral = "'" + Path.GetFullPath(executablePath).Replace("'", "''") + "'";
+        string script =
+            "$ErrorActionPreference = 'Stop'; " +
+            "$signature = Get-AuthenticodeSignature -LiteralPath " + pathLiteral + "; " +
+            "if ($signature.Status -ne 'Valid') { throw 'The WebView2 bootstrapper has no valid trusted Authenticode signature.' }; " +
+            "if ($null -eq $signature.SignerCertificate -or $signature.SignerCertificate.Subject -notlike '*O=Microsoft Corporation*') { " +
+            "throw 'The WebView2 bootstrapper is not signed by Microsoft Corporation.' }; " +
+            "Write-Output 'Verified Microsoft Corporation Authenticode signature.'";
+
+        await RunProcessAsync(
+            powershell,
+            new[] { "-NoProfile", "-NonInteractive", "-Command", script },
+            workingDirectory
+        );
     }
 
     private static bool IsWebView2Installed()
