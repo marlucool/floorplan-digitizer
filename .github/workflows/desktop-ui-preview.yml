@@ -33,11 +33,26 @@ jobs:
             gh label create preview --repo "$GITHUB_REPOSITORY" --color "0E8A16" --description "Publish a static Planline UI preview for this pull request"
           fi
 
+  request-main-branch-deployment:
+    name: Request Pages deployment from main
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Dispatch the trusted main-branch Pages deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh workflow run desktop-ui-preview.yml --repo "$GITHUB_REPOSITORY" --ref main -f reason="PR #$PR_NUMBER changed"
+
   build-and-deploy-pages:
     name: Build and deploy Planline Pages
-    if: >-
-      github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
