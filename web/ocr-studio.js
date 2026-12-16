@@ -46,13 +46,24 @@
     try {
       const payload = await api("/api/ocr/jobs");
       const jobs = Array.isArray(payload.jobs) ? payload.jobs : [];
-      const active = jobs.find((job) => ["queued", "running"].includes(job.status));
+      const jobRecency = (job) => {
+        const value = job.finished_at || job.updated_at || job.created_at || "";
+        const timestamp = Date.parse(value);
+        return Number.isFinite(timestamp) ? timestamp : 0;
+      };
+      // The API normally returns newest-created first. Sort explicitly by
+      // terminal activity so an older interrupted job cannot hide a newer
+      // completed benchmark after the application is restarted.
+      const newestJobs = [...jobs].sort((left, right) =>
+        jobRecency(right) - jobRecency(left)
+      );
+      const active = newestJobs.find((job) => ["queued", "running"].includes(job.status));
       if (active) {
         beginJob(active, active.kind === "benchmark" ? "OCR benchmark" : "Fine-tuning dimension recogniser");
         message("Restored the running OCR job after reloading the workspace.", "success");
         return;
       }
-      const latestTerminal = jobs.find((job) => terminalStatuses.has(job.status));
+      const latestTerminal = newestJobs.find((job) => terminalStatuses.has(job.status));
       if (latestTerminal) {
         $("#jobPanel").classList.remove("hidden");
         $("#jobTitle").textContent = latestTerminal.kind === "benchmark" ? "OCR benchmark" : "Fine-tuning dimension recogniser";
