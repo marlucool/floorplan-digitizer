@@ -128,14 +128,12 @@ interface Window {
           }
           return;
         }
-        const value: unknown = cursor.value;
+        const value = cursor.value as File | QueuedProjectHandoff | undefined;
         if (value instanceof File) {
           // Migrate handoffs created by older Planline builds on first access.
           cursor.update({ file: value, queuedAt: now } satisfies QueuedProjectHandoff);
           retained.push({ key: cursor.key, queuedAt: now });
-        } else if (value && typeof value === "object" &&
-            "file" in value && value.file instanceof File &&
-            "queuedAt" in value && typeof value.queuedAt === "number" &&
+        } else if (value && value.file instanceof File &&
             Number.isFinite(value.queuedAt) &&
             value.queuedAt <= now + 5 * 60 * 1000 &&
             now - value.queuedAt <= HANDOFF_TTL_MS) {
