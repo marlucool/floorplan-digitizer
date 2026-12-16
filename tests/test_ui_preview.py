@@ -164,7 +164,7 @@ def test_labelled_pr_previews_are_deployed_with_the_main_pages_site() -> None:
     assert 'git archive --format=tar FETCH_HEAD web docs' in workflow
     assert "actions/upload-pages-artifact@v5" in workflow
     assert "actions/deploy-pages@v5" in workflow
-    assert "group: planline-github-pages" in workflow
+    assert "group: ${{ github.event_name == 'pull_request' && format('planline-pr-pages-request-{0}', github.event.pull_request.number) || 'planline-github-pages' }}" in workflow
     assert "github.event.pull_request.head.repo.full_name == github.repository" in workflow
     assert "PR-controlled HTML and JavaScript are not published" not in workflow
     assert "permanent static preview" in readme
