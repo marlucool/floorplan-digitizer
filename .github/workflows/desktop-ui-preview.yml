@@ -159,17 +159,17 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$RUNNER_TEMP/planline-pr-preview"
-          mkdir -p "$tmp/scripts" "$tmp/planline" "$tmp/source" "$tmp/output"
+          mkdir -p "$tmp/scripts" "$tmp/planline" "$tmp/output"
           git fetch --no-tags --depth=1 origin "refs/pull/$PR_NUMBER/head"
-          git archive --format=tar FETCH_HEAD web docs | tar -xf - -C "$tmp/source"
+          git archive --format=tar FETCH_HEAD web docs | tar -xf - -C "$tmp"
           cp scripts/build_ui_preview.py "$tmp/scripts/"
           cp planline/__init__.py planline/documentation.py planline/architecture.py "$tmp/planline/"
 
-          if [[ -s "$tmp/source/web/planline-ui.css" ]]; then
+          if [[ -s "$tmp/web/planline-ui.css" ]]; then
             sed -i 's/styles[.]css/planline-ui.css/g' "$tmp/planline/documentation.py" "$tmp/planline/architecture.py"
           fi
           for asset in preview.js demo-floorplan.svg; do
-            if [[ ! -s "$tmp/source/web/$asset" ]]; then
+            if [[ ! -s "$tmp/web/$asset" ]]; then
               cp "web/$asset" "$tmp/source/web/$asset"
             fi
           done
