@@ -3909,21 +3909,23 @@ body[data-page] [hidden] { display: none !important; }
     width: 100%;
     border-top: 1px solid var(--app-border);
   }
-  body[data-page="drawing"] .sidebar > .advanced-options {
+  body[data-page="drawing"] .sidebar-tools {
+    display: contents;
+  }
+  body[data-page="drawing"] .sidebar-tools > .advanced-options {
     order: 7;
     margin: 13px 13px 0;
   }
-  body[data-page="drawing"] .sidebar > .advanced-workflow-tools {
+  body[data-page="drawing"] .sidebar-tools > .privacy-note {
     order: 8;
-    margin: 9px 13px 0;
-  }
-  body[data-page="drawing"] .sidebar > .privacy-note {
-    order: 9;
     margin: 10px 13px 0;
   }
-  body[data-page="drawing"] .sidebar > .pipeline-details {
-    order: 10;
+  body[data-page="drawing"] .sidebar-tools > .pipeline-details {
+    order: 9;
     margin: 0 13px 13px;
+  }
+  body[data-page="drawing"] .advanced-workflow-tools {
+    order: 10;
   }
   body[data-page="drawing"] .drawing-toolbar {
     position: sticky;
@@ -7756,4 +7758,42 @@ body[data-page="settings"] .workspace-links a strong {
 }
 body[data-page="settings"] .workspace-links a strong {
   font-family: var(--font-body);
+}
+
+
+/* Keep secondary Drawing controls in the source column on desktop. Their DOM
+   placement follows the canvas, so mobile keyboard and visual order agree. */
+body[data-page="drawing"] .workspace {
+  grid-template-rows: max-content minmax(0, 1fr);
+}
+body[data-page="drawing"] .workspace > .sidebar {
+  grid-column: 1;
+  grid-row: 1;
+}
+body[data-page="drawing"] .workspace > .sidebar-tools {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+  padding: 0 15px 15px;
+  border-right: 1px solid var(--app-border);
+  background: var(--app-panel);
+}
+body[data-page="drawing"] .workspace > .drawing-panel {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: stretch;
+}
+@media (max-width: 760px) {
+  body[data-page="drawing"] .workspace {
+    grid-template-rows: none;
+  }
+  body[data-page="drawing"] .workspace > .drawing-panel {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  body[data-page="drawing"] .sidebar-tools {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
 }
