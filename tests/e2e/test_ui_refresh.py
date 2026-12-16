@@ -429,7 +429,7 @@ def test_detection_review_stays_inside_the_drawing_workbench() -> None:
                 expect(page.locator("#calibrationDistance")).to_be_visible()
                 expect(page.locator(".workflow-guide-hint")).to_have_count(0)
 
-                image_options = page.locator("#sourceDrawing details.advanced-options")
+                image_options = page.locator(".sidebar-tools details.advanced-options")
                 image_options.locator("summary").click()
                 for control in ("#confidenceThreshold", "#brightnessControl", "#contrastControl"):
                     expect(page.locator(control)).to_be_visible()
