@@ -4,6 +4,8 @@
     const LEGACY_PREVIEW_HANDOFF_KEY = "planline-preview-project-handoff-v1";
     const PREVIEW_MODE = window.PLANLINE_PREVIEW === true;
     const MAX_RECENTS = 8;
+    const HANDOFF_TTL_MS = 24 * 60 * 60 * 1000;
+    const MAX_PENDING_HANDOFFS = 3;
     // Purge file bytes left by older preview builds in this browser tab.
     if (PREVIEW_MODE) {
         try {
@@ -77,6 +79,53 @@
             request.onerror = () => reject(request.error || new Error("Could not prepare the project handoff."));
         });
     }
+    async function prunePendingHandoffs() {
+        if (PREVIEW_MODE)
+            return;
+        const db = await openDatabase();
+        const now = Date.now();
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction("pending", "readwrite");
+            const store = transaction.objectStore("pending");
+            const retained = [];
+            const cursorRequest = store.openCursor();
+            cursorRequest.onsuccess = () => {
+                const cursor = cursorRequest.result;
+                if (!cursor) {
+                    retained.sort((left, right) => right.queuedAt - left.queuedAt);
+                    for (const entry of retained.slice(MAX_PENDING_HANDOFFS))
+                        store.delete(entry.key);
+                    return;
+                }
+                const value = cursor.value;
+                // Migrate handoffs created by older Planline builds on first access.
+                if (value instanceof File) {
+                    cursor.update({ file: value, queuedAt: now });
+                    retained.push({ key: cursor.key, queuedAt: now });
+                } else if (value && value.file instanceof File &&
+                    Number.isFinite(value.queuedAt) &&
+                    value.queuedAt <= now + 5 * 60 * 1000 &&
+                    now - value.queuedAt <= HANDOFF_TTL_MS) {
+                    retained.push({ key: cursor.key, queuedAt: value.queuedAt });
+                } else {
+                    cursor.delete();
+                }
+                cursor.continue();
+            };
+            transaction.oncomplete = () => {
+                db.close();
+                resolve(true);
+            };
+            transaction.onerror = () => {
+                db.close();
+                reject(transaction.error || new Error("Could not clean up expired project handoffs."));
+            };
+            transaction.onabort = () => {
+                db.close();
+                reject(transaction.error || new Error("Project handoff cleanup was cancelled."));
+            };
+        });
+    }
     function createHandoffId() {
         if (typeof window.crypto?.randomUUID === "function")
             return window.crypto.randomUUID();
@@ -86,13 +135,18 @@
         if (PREVIEW_MODE) {
             throw new Error("The static preview does not transfer project files between pages. Open Drawing and select the project file there.");
         }
+        await prunePendingHandoffs();
         const handoffId = createHandoffId();
         const db = await openDatabase();
         return new Promise((resolve, reject) => {
             const transaction = db.transaction("pending", "readwrite");
-            transaction.objectStore("pending").put(file, `project:${handoffId}`);
+            transaction.objectStore("pending").put(
+                { file, queuedAt: Date.now() },
+                `project:${handoffId}`
+            );
             transaction.oncomplete = () => {
                 db.close();
+                prunePendingHandoffs().catch(() => {});
                 resolve(handoffId);
             };
             transaction.onerror = () => {
@@ -108,13 +162,21 @@
     async function takeQueuedFile(handoffId) {
         if (!/^[a-z0-9-]{12,80}$/i.test(handoffId) || PREVIEW_MODE)
             return null;
+        await prunePendingHandoffs();
         const db = await openDatabase();
         return new Promise((resolve, reject) => {
             const transaction = db.transaction("pending", "readonly");
             const request = transaction.objectStore("pending").get(`project:${handoffId}`);
             let file = null;
             request.onsuccess = () => {
-                file = request.result instanceof File ? request.result : null;
+                const record = request.result;
+                file = record instanceof File
+                    ? record
+                    : record && record.file instanceof File &&
+                      Number.isFinite(record.queuedAt) &&
+                      Date.now() - record.queuedAt <= HANDOFF_TTL_MS
+                        ? record.file
+                        : null;
             };
             transaction.oncomplete = () => {
                 db.close();
@@ -151,5 +213,10 @@
             };
         });
     }
-    window.PlanlineRecentProjects = { read, record, clear, queueFile, takeQueuedFile, ackQueuedFile };
+    if (!PREVIEW_MODE)
+        prunePendingHandoffs().catch(() => {});
+    window.PlanlineRecentProjects = {
+        read, record, clear, queueFile, takeQueuedFile, ackQueuedFile,
+        prunePendingHandoffs
+    };
 })();
