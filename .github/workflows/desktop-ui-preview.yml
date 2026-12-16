@@ -11,10 +11,11 @@ permissions:
   contents: read
   pull-requests: read
 
-# Keep main-site deployments independent from per-PR preview builds.
+# Main and preview builds publish one combined Pages artifact. Serialise every
+# deployment so an older main-only build cannot overwrite a newer PR preview.
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('planline-pr-preview-{0}', github.event.pull_request.number) || 'planline-pages-main' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: planline-github-pages
+  cancel-in-progress: true
 
 jobs:
   ensure-preview-label:
@@ -29,15 +30,23 @@ jobs:
         run: |
           existing="$(gh label list --repo "$GITHUB_REPOSITORY" --limit 1000 --json name --jq '[.[] | select(.name == "preview")] | length')"
           if [[ "$existing" == "0" ]]; then
-            gh label create preview --repo "$GITHUB_REPOSITORY" --color "0E8A16" --description "Build an isolated static Planline preview artifact for this pull request"
+            gh label create preview --repo "$GITHUB_REPOSITORY" --color "0E8A16" --description "Publish a static Planline UI preview for this pull request"
           fi
 
-  build-main-site:
-    if: github.event_name != 'pull_request'
+  build-and-deploy-pages:
+    name: Build and deploy Planline Pages
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pages: read
+      pull-requests: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Check out the trusted main branch
         uses: actions/checkout@v7
@@ -50,28 +59,20 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Install architecture Markdown renderer
-        run: python -m pip install "Markdown>=3.7,<4.0"
+      - name: Install static-site dependencies
+        run: python -m pip install "Markdown>=3.7,<4.0" pytest playwright
 
       - name: Build the main-branch website
         run: python scripts/build_ui_preview.py --output _site
 
       - name: Check main preview JavaScript syntax
         run: |
-          for script in web/app.js web/preview.js web/theme.js web/ocr-studio.js web/settings.js web/dashboard.js; do
-            if [[ -f "$script" ]]; then
-              node --check "$script"
-            fi
+          find web -maxdepth 1 -type f -name '*.js' -print0 | while IFS= read -r -d '' script; do
+            node --check "$script"
           done
 
-      - name: Install preview test dependencies
-        run: python -m pip install markdown pytest
-
-      - name: Test static preview builder
+      - name: Test the static preview builder
         run: python -m pytest tests/test_ui_preview.py -q
-
-      - name: Install browser test dependencies
-        run: python -m pip install playwright
 
       - name: Install Chromium
         run: python -m playwright install --with-deps chromium
@@ -79,8 +80,60 @@ jobs:
       - name: Smoke-test the main preview in Chromium
         run: python -m pytest -q tests/e2e/test_static_preview.py
 
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v6
+      - name: Build every labelled same-repository PR into its permanent Pages path
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          prs="$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100")"
+          count="$(jq '[.[] | select(any(.labels[]?; .name == "preview")) | select(.head.repo.full_name == env.GITHUB_REPOSITORY)] | length' <<<"$prs")"
+          echo "Found $count open same-repository PR(s) labelled preview."
+
+          while IFS= read -r number; do
+            [[ -n "$number" ]] || continue
+            echo "::group::Build PR #$number"
+            tmp="$(mktemp -d)"
+            trap 'rm -rf "$tmp"' EXIT
+            mkdir -p "$tmp/scripts" "$tmp/planline"
+
+            # Only PR web/docs are treated as source data. The builder and
+            # Python renderer always come from the trusted main checkout.
+            git fetch --no-tags --depth=1 origin "refs/pull/$number/head"
+            git archive --format=tar FETCH_HEAD web docs | tar -xf - -C "$tmp"
+            cp scripts/build_ui_preview.py "$tmp/scripts/"
+            cp planline/__init__.py planline/documentation.py planline/architecture.py "$tmp/planline/"
+
+            # The redesign uses planline-ui.css; the trusted renderer defaults
+            # to styles.css for older branches.
+            if [[ -s "$tmp/web/planline-ui.css" ]]; then
+              sed -i 's/styles[.]css/planline-ui.css/g' "$tmp/planline/documentation.py" "$tmp/planline/architecture.py"
+            fi
+
+            # Older PRs may not yet carry the static-preview harness assets.
+            for asset in preview.js demo-floorplan.svg; do
+              if [[ ! -s "$tmp/web/$asset" ]]; then
+                mkdir -p "$tmp/web"
+                cp "web/$asset" "$tmp/web/$asset"
+              fi
+            done
+
+            destination="$GITHUB_WORKSPACE/_site/pr-preview/$number"
+            PYTHONPATH="$tmp" python "$tmp/scripts/build_ui_preview.py" --output "$destination"
+            for page in index.html drawing.html ocr.html settings.html architecture.html documentation/index.html; do
+              test -s "$destination/$page"
+            done
+            test -s "$destination/app.js"
+            python scripts/audit_preview_stylesheets.py "$destination"
+            find "$destination" -type f -name '*.js' -print0 | while IFS= read -r -d '' script; do
+              node --check "$script"
+            done
+
+            echo "Published candidate files for PR #$number at /pr-preview/$number/."
+            rm -rf "$tmp"
+            trap - EXIT
+            echo "::endgroup::"
+          done < <(jq -r '.[] | select(any(.labels[]?; .name == "preview")) | select(.head.repo.full_name == env.GITHUB_REPOSITORY) | .number' <<<"$prs")
 
       - name: Verify hidden files before publishing the Pages artifact
         shell: bash
@@ -91,106 +144,21 @@ jobs:
             exit 1
           fi
 
-      - name: Upload the main-site Pages artifact
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload the combined Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:
           path: _site
           include-hidden-files: true
 
-  deploy-main-site:
-    if: needs.build-main-site.result == 'success'
-    needs: build-main-site
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Deploy only the trusted main site
+      - name: Deploy the combined main site and PR previews
         id: deployment
         uses: actions/deploy-pages@v5
 
-  build-pr-preview-artifact:
-    name: Build isolated PR preview artifact
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.event.action != 'closed' &&
-      contains(github.event.pull_request.labels.*.name, 'preview') &&
-      github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - name: Check out trusted preview tooling from main
-        uses: actions/checkout@v7
-        with:
-          ref: main
-          persist-credentials: false
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-
-      - name: Install architecture Markdown renderer
-        run: python -m pip install "Markdown>=3.7,<4.0"
-
-      - name: Build the labelled PR as an isolated static preview
-        env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        shell: bash
+      - name: Report deployed preview URLs
+        if: success()
         run: |
-          set -euo pipefail
-          tmp="$(mktemp -d)"
-          trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/scripts" "$tmp/planline" pr-preview
-
-          # Fetch only the PR source tree. The renderer and its Python modules
-          # remain from main; PR-provided Python is not executed.
-          git fetch --no-tags --depth=1 origin "refs/pull/$PR_NUMBER/head"
-          git archive --format=tar FETCH_HEAD web docs | tar -xf - -C "$tmp"
-          cp scripts/build_ui_preview.py "$tmp/scripts/"
-          cp planline/__init__.py planline/documentation.py planline/architecture.py "$tmp/planline/"
-
-          # The trusted renderer must use the stylesheet shipped by this PR
-          # when the newer UI asset is present.
-          if [[ -s "$tmp/web/planline-ui.css" ]]; then
-            sed -i 's/styles[.]css/planline-ui.css/g' "$tmp/planline/documentation.py" "$tmp/planline/architecture.py"
-          fi
-
-          # Supply only trusted static-preview harness assets missing from older branches.
-          for asset in preview.js demo-floorplan.svg; do
-            if [[ ! -s "$tmp/web/$asset" ]]; then
-              cp "web/$asset" "$tmp/web/$asset"
-            fi
-          done
-
-          PYTHONPATH="$tmp" python "$tmp/scripts/build_ui_preview.py" --output "$GITHUB_WORKSPACE/pr-preview"
-          for page in index.html drawing.html ocr.html settings.html architecture.html documentation/index.html; do
-            test -s "pr-preview/$page"
-          done
-          test -s "pr-preview/app.js"
-          python scripts/audit_preview_stylesheets.py "$GITHUB_WORKSPACE/pr-preview"
-          for script in pr-preview/*.js; do
-            node --check "$script"
-          done
-
-          {
-            echo "## Isolated Planline PR preview"
-            echo
-            echo "Built preview artifact for PR #$PR_NUMBER."
-            echo "PR-controlled HTML and JavaScript are not published to the production GitHub Pages origin."
-            echo "Download the artifact and open index.html locally; backend features remain disabled."
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload the isolated interactive preview
-        uses: actions/upload-artifact@v6
-        with:
-          name: Planline-PR-${{ github.event.pull_request.number }}-preview
-          path: pr-preview/
-          if-no-files-found: error
-          retention-days: 14
-
+          echo "Main site: ${{ steps.deployment.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "PR previews: ${{ steps.deployment.outputs.page_url }}pr-preview/<number>/" >> "$GITHUB_STEP_SUMMARY"
