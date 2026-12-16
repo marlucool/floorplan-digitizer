@@ -78,6 +78,8 @@ def test_drawing_deep_links_route_to_the_next_available_step() -> None:
                 page.goto(f"{base_url}/index.html?navtest={fragment}#{fragment}", wait_until="domcontentloaded")
                 expect(page.locator("#notice")).to_be_visible()
                 expect(page.locator("#notice b")).to_have_text("Import a drawing first")
+                expect(page.locator("#resultStatus")).to_be_visible()
+                expect(page.locator("#resultStatus")).to_have_text("NOT ANALYSED")
                 expect(page.locator("#dropzone")).to_be_visible()
                 expect(page.locator("#dimensionTextReview")).to_be_hidden()
                 # Geometry remains inspectable, but actions stay disabled until analysis.
