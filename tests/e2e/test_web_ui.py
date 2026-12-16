@@ -2553,6 +2553,10 @@ def test_drawing_keyboard_shortcuts_and_typing_guard() -> None:
                 "ocr_available": False, "dimension_association_available": True,
                 "manual_geometry_available": True,
             }))
+            page.route(
+                "**/api/analyze",
+                lambda route: route.fulfill(status=503, json={"detail": "Keyboard shortcut test"}),
+            )
             page.goto(f"http://127.0.0.1:{server.server_port}/")
             assert page.locator("#dropzone").get_attribute("role") == "button"
             assert page.locator("#dropzone").get_attribute("tabindex") == "0"
@@ -2591,8 +2595,17 @@ def test_drawing_keyboard_shortcuts_and_typing_guard() -> None:
             assert page.evaluate("window.planlineLastShortcutPrevented") is False
 
             page.locator("body").click(position={"x": 700, "y": 40})
-            page.locator("#analyzeButton").evaluate("(node) => { node.disabled = false; }")
-            page.keyboard.press("Control+Enter")
+            page.locator("#fileInput").set_input_files({
+                "name": "shortcut-plan.png",
+                "mimeType": "image/png",
+                "buffer": bytes.fromhex(
+                    "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
+                    "0000000b49444154789c636000020000050001a5f645400000000049454e44ae426082"
+                ),
+            })
+            with page.expect_request("**/api/analyze") as analyze_request:
+                page.keyboard.press("Control+Enter")
+            assert analyze_request.value.method == "POST"
             assert page.evaluate("window.planlineLastShortcutPrevented") is True
 
             dropzone = page.locator("#dropzone")
