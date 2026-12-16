@@ -79,10 +79,20 @@ def test_navigation_and_theme_toggle_stay_inside_header_at_responsive_widths() -
 
                 active = page.locator('.repo-link[aria-current="page"]')
                 assert active.count() == 1
-                glow_opacity = active.evaluate(
-                    "(el) => Number(getComputedStyle(el, '::after').opacity)"
-                )
-                assert glow_opacity > 0
+                glow_state = active.evaluate("""el => {
+                    const style = getComputedStyle(el, "::after");
+                    const rect = el.getBoundingClientRect();
+                    return {
+                        opacity: Number(style.opacity),
+                        content: style.content,
+                        width: parseFloat(style.width),
+                        height: parseFloat(style.height),
+                        box: {width: rect.width, height: rect.height}
+                    };
+                }""")
+                assert glow_state["opacity"] > 0, glow_state
+                assert glow_state["content"] != "none", glow_state
+                assert glow_state["width"] > 0 and glow_state["height"] > 0, glow_state
 
             browser.close()
     finally:
