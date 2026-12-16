@@ -311,7 +311,12 @@ def test_ocr_benchmark_shows_style_scores_and_limited_test_scope() -> None:
 
             page.route("**/api/ocr/**", api_mock)
             page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html")
-            page.wait_for_timeout(500)
+            page.wait_for_function(
+                "() => document.querySelector('#datasetSelect')?.value === 'handwriting' " +
+                "&& Boolean(document.querySelector('#datasetHint')?.textContent.trim()) " +
+                "&& document.querySelector('#benchmarkBaseButton')?.disabled === false",
+                timeout=10000,
+            )
             readiness = page.evaluate("""() => ({
                 apiStatus: document.querySelector('#apiStatus')?.textContent,
                 trainingReadiness: document.querySelector('#trainingReadiness')?.textContent,
