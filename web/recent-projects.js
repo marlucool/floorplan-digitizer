@@ -110,13 +110,11 @@
             return null;
         const db = await openDatabase();
         return new Promise((resolve, reject) => {
-            const transaction = db.transaction("pending", "readwrite");
-            const store = transaction.objectStore("pending");
-            const request = store.get(`project:${handoffId}`);
+            const transaction = db.transaction("pending", "readonly");
+            const request = transaction.objectStore("pending").get(`project:${handoffId}`);
             let file = null;
             request.onsuccess = () => {
                 file = request.result instanceof File ? request.result : null;
-                store.delete(`project:${handoffId}`);
             };
             transaction.oncomplete = () => {
                 db.close();
@@ -132,5 +130,26 @@
             };
         });
     }
-    window.PlanlineRecentProjects = { read, record, clear, queueFile, takeQueuedFile };
+    async function ackQueuedFile(handoffId) {
+        if (!/^[a-z0-9-]{12,80}$/i.test(handoffId) || PREVIEW_MODE)
+            return false;
+        const db = await openDatabase();
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction("pending", "readwrite");
+            transaction.objectStore("pending").delete(`project:${handoffId}`);
+            transaction.oncomplete = () => {
+                db.close();
+                resolve(true);
+            };
+            transaction.onerror = () => {
+                db.close();
+                reject(transaction.error || new Error("Could not finish the project handoff."));
+            };
+            transaction.onabort = () => {
+                db.close();
+                reject(transaction.error || new Error("Project handoff acknowledgement was cancelled."));
+            };
+        });
+    }
+    window.PlanlineRecentProjects = { read, record, clear, queueFile, takeQueuedFile, ackQueuedFile };
 })();
