@@ -110,7 +110,7 @@ def extract_release_notes(changelog: str, tag: str) -> str:
             if list_indent is not None and indent >= list_indent:
                 continue
             continue
-        if (indent >= 4 or line.startswith("\\t")) and not current:
+        if (indent >= 4 or line.startswith("\t")) and not current:
             # A standalone four-space/tab-indented block is code, not prose.
             continue
         if stripped.startswith("#"):
