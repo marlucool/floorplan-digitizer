@@ -81,6 +81,8 @@ def test_project_handoff_storage_is_correct_for_installed_and_preview_modes() ->
                 assert installed_handoffs["firstId"] != installed_handoffs["secondId"]
                 assert installed_handoffs["first"] == {"name": "first.planline", "text": "first project"}
                 assert installed_handoffs["second"] == {"name": "second.planline", "text": "second project"}
+                assert installed_handoffs["firstStillQueued"] == "first.planline"
+                assert installed_handoffs["firstAfterAck"] is None
                 assert "planline-project-handoff" in installed_handoffs["databases"]
 
                 preview = browser.new_page()
