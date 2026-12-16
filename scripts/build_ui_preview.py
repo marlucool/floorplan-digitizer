@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from planline.architecture import render_architecture_page
 from planline.documentation import discover_documents, render_documentation_index, render_document_page
 
 WEB = ROOT / "web"
@@ -30,10 +29,10 @@ ROUTES = {
     "/drawing": "drawing.html",
     "/ocr": "ocr.html",
     "/settings": "settings.html",
-    "/architecture": "architecture.html",
+    "/architecture": "documentation/ARCHITECTURE.md.html",
     "/documentation": "documentation/index.html",
 }
-SHARED_ASSETS = ("preview.js", "demo-floorplan.svg")
+SHARED_ASSETS = ("preview.js",)
 
 
 def _normalise_brand(html: str) -> str:
@@ -59,7 +58,12 @@ def rewrite_routes(html: str) -> str:
     # normalised to /dashboard above.
     html = html.replace('href="/"', 'href="/drawing"')
     for route, target in sorted(ROUTES.items(), key=lambda item: len(item[0]), reverse=True):
-        html = html.replace(f'href="{route}"', f'href="{target}"')
+        # Preserve in-page anchors when mapping live-app routes to static filenames.
+        html = re.sub(
+            rf'href="{re.escape(route)}(?P<fragment>#[^"]*)?"',
+            lambda match: f'href="{target}{match.group("fragment") or ""}"',
+            html,
+        )
     html = re.sub(
         r'(href|src)="/([^"]+)"',
         lambda match: f'{match.group(1)}="{match.group(2)}"',
@@ -75,7 +79,7 @@ def prepare_page(source: Path, destination: Path) -> set[str]:
     if not script:
         raise RuntimeError(f"Could not find the deferred application script in {source.name}.")
 
-    preview_tag = '<script src="preview.js" defer></script>\n  '
+    preview_tag = '<script src="preview.js?v=20261201-docs-navbar-v2" defer></script>\n  '
     if 'src="preview.js"' not in html:
         html = html[:script.start()] + preview_tag + html[script.start():]
     destination.write_text(html, encoding="utf-8")
@@ -89,18 +93,6 @@ def prepare_page(source: Path, destination: Path) -> set[str]:
             dependencies.add(path.lstrip("/"))
     dependencies.update(SHARED_ASSETS)
     return dependencies
-
-
-def add_preview_script(html: str, current_output_path: str) -> str:
-    """Add the static-preview guard and notice to a generated documentation page."""
-    script_path = posixpath.relpath("preview.js", posixpath.dirname(current_output_path) or ".")
-    if re.search(r'<script\s+src="[^"]*preview\.js"\s+defer></script>', html):
-        return html
-    head_end = html.lower().find("</head>")
-    if head_end < 0:
-        raise RuntimeError(f"Generated preview page has no closing head: {current_output_path}")
-    tag = f'<script src="{script_path}" defer></script>'
-    return html[:head_end] + f"  {tag}\n" + html[head_end:]
 
 
 def build_preview(output_dir: Path) -> Path:
@@ -159,14 +151,11 @@ def build_preview(output_dir: Path) -> Path:
     if not documents:
         raise RuntimeError("No supported files were found under docs/")
 
-    architecture_source = docs_root / "PLANLINE_ARCHITECTURE.md"
-    if not architecture_source.is_file():
-        raise RuntimeError("Required architecture document is missing: docs/PLANLINE_ARCHITECTURE.md")
-    shutil.copy2(architecture_source, output_dir / "architecture-source.md")
-
     # Keep original files (images, PDFs, source files and Markdown) available as
     # assets and downloads. Rendered pages are generated separately.
     shutil.copytree(docs_root, output_dir / "docs", dirs_exist_ok=True)
+    # Do not publish the compatibility source used only by older Pages tooling.
+    (output_dir / "docs" / "PLANLINE_ARCHITECTURE.md").unlink(missing_ok=True)
 
     documentation_index_path = "documentation/index.html"
     documentation_index = output_dir / documentation_index_path
@@ -183,39 +172,33 @@ def build_preview(output_dir: Path) -> Path:
             prefix = ""
         else:
             prefix = prefix.rstrip("/") + "/"
-        return add_preview_script(
-            render_document_page(
-                document,
-                source_path.read_bytes() if document["kind"] in {"markdown", "source"} else b"",
-                documents,
-                static_site=True,
-                current_output_path=current_output_path,
-                asset_prefix=prefix,
-                home_href=relative_to_site_root(current_output_path, "index.html"),
-                drawing_href=relative_to_site_root(current_output_path, "drawing.html"),
-                ocr_href=relative_to_site_root(current_output_path, "ocr.html"),
-                settings_href=relative_to_site_root(current_output_path, "settings.html"),
-                documentation_href=relative_to_site_root(current_output_path, documentation_index_path),
-                architecture_href=relative_to_site_root(current_output_path, "architecture.html"),
-            ),
-            current_output_path,
+        return render_document_page(
+            document,
+            source_path.read_bytes() if document["kind"] in {"markdown", "source"} else b"",
+            documents,
+            static_site=True,
+            current_output_path=current_output_path,
+            asset_prefix=prefix,
+            home_href=relative_to_site_root(current_output_path, "index.html"),
+            drawing_href=relative_to_site_root(current_output_path, "drawing.html"),
+            ocr_href=relative_to_site_root(current_output_path, "ocr.html"),
+            settings_href=relative_to_site_root(current_output_path, "settings.html"),
+            documentation_href=relative_to_site_root(current_output_path, documentation_index_path),
+            architecture_href=relative_to_site_root(current_output_path, "documentation/ARCHITECTURE.md.html"),
         )
 
     documentation_index.write_text(
-        add_preview_script(
-            render_documentation_index(
-                documents,
-                static_site=True,
-                current_output_path=documentation_index_path,
-                asset_prefix="../",
-                home_href="../index.html",
-                drawing_href="../drawing.html",
-                ocr_href="../ocr.html",
-                settings_href="../settings.html",
-                documentation_href="index.html",
-                architecture_href="../architecture.html",
-            ),
-            documentation_index_path,
+        render_documentation_index(
+            documents,
+            static_site=True,
+            current_output_path=documentation_index_path,
+            asset_prefix="../",
+            home_href="../index.html",
+            drawing_href="../drawing.html",
+            ocr_href="../ocr.html",
+            settings_href="../settings.html",
+            documentation_href="index.html",
+            architecture_href="ARCHITECTURE.md.html",
         ),
         encoding="utf-8",
     )
@@ -226,36 +209,52 @@ def build_preview(output_dir: Path) -> Path:
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(render_doc_page(document, page_path), encoding="utf-8")
 
-    # Preserve both existing architecture entry points while making the new
-    # documentation hub the primary place to discover every docs/ file.
-    architecture_doc = next(
-        (item for item in documents if item["path"] == "PLANLINE_ARCHITECTURE.md"),
-        None,
-    )
-    if architecture_doc is None:
-        raise RuntimeError("Required architecture document is missing: docs/PLANLINE_ARCHITECTURE.md")
-
+    # Keep the historical static URL as a redirect, not a second architecture viewer.
     (output_dir / "architecture.html").write_text(
-        add_preview_script(
-            render_architecture_page(
-                architecture_source.read_text(encoding="utf-8"),
-                asset_prefix="",
-                home_href="index.html",
-                drawing_href="drawing.html",
-                ocr_href="ocr.html",
-                settings_href="settings.html",
-                architecture_href="architecture.html",
-                documentation_href=documentation_index_path,
-            ),
-            "architecture.html",
-        ),
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta http-equiv="refresh" content="0; url=documentation/ARCHITECTURE.md.html">'
+        '<link rel="canonical" href="documentation/ARCHITECTURE.md.html">'
+        '<title>Architecture moved — Planline</title></head><body>'
+        '<p>Architecture is now part of Documentation. '
+        '<a href="documentation/ARCHITECTURE.md.html">Open the architecture overview</a>.</p>'
+        '<script>window.location.replace("documentation/ARCHITECTURE.md.html");</script>'
+        '</body></html>',
         encoding="utf-8",
     )
 
-    legacy_viewer = output_dir / "architecture.md"
-    legacy_viewer.mkdir()
-    (legacy_viewer / "index.html").write_text(
-        render_doc_page(architecture_doc, "architecture.md/index.html"),
+    # Preserve the former one-file Architecture article URL without adding it
+    # back to the Documentation catalogue.
+    legacy_architecture_article = output_dir / "documentation" / "PLANLINE_ARCHITECTURE.md.html"
+    legacy_architecture_article.write_text(
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta http-equiv="refresh" content="0; url=ARCHITECTURE.md.html">'
+        '<link rel="stylesheet" href="../planline-ui.css?v=20261202-docs-shell-v1">'
+        '<link rel="icon" type="image/svg+xml" href="../icon.svg">'
+        '<link rel="canonical" href="ARCHITECTURE.md.html">'
+        '<title>Architecture moved — Planline</title></head><body>'
+        '<header class="topbar"><a class="brand" href="../index.html">Planline</a>'
+        '<div class="top-meta"><span class="local-dot" aria-hidden="true"></span>'
+        '<span>Residential floorplan studio</span></div>'
+        '<nav class="top-links" id="primaryNavigation" aria-label="Primary navigation"><a class="repo-link" href="index.html">Documentation</a></nav></header>'
+        '<p>Architecture is now part of Documentation. '
+        '<a href="ARCHITECTURE.md.html">Open the architecture overview</a>.</p>'
+        '<script>window.location.replace("ARCHITECTURE.md.html");</script>'
+        '</body></html>',
+        encoding="utf-8",
+    )
+
+    # Preserve the older directory-style bookmark as well as architecture.html.
+    legacy_architecture_dir = output_dir / "architecture.md"
+    legacy_architecture_dir.mkdir(parents=True, exist_ok=True)
+    (legacy_architecture_dir / "index.html").write_text(
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta http-equiv="refresh" content="0; url=../documentation/ARCHITECTURE.md.html">'
+        '<link rel="canonical" href="../documentation/ARCHITECTURE.md.html">'
+        '<title>Architecture moved — Planline</title></head><body>'
+        '<p>Architecture is now part of Documentation. '
+        '<a href="../documentation/ARCHITECTURE.md.html">Open the architecture overview</a>.</p>'
+        '<script>window.location.replace("../documentation/ARCHITECTURE.md.html");</script>'
+        '</body></html>',
         encoding="utf-8",
     )
 

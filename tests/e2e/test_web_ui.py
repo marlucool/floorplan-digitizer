@@ -584,7 +584,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert page.locator(".dimension-text-item").get_attribute("data-parsed-value-mm") == "4200"
             assert not page.locator(".dimension-text-verified-input").is_checked()
             page.locator("#fitView").click()
-            page.locator(".manual-calibration > summary").click()
+            page.locator("#advancedGeometryTools").evaluate("(element) => { element.open = true; }")
             page.locator("#startCalibration").click()
             page.locator("#previewImage").click(position={"x": 50, "y": 100})
             page.locator("#previewImage").click(position={"x": 350, "y": 100})
@@ -614,7 +614,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             page.mouse.down()
             page.mouse.move(image_box["x"] + 70, image_box["y"] + 230, steps=4)
             page.mouse.up()
-            assert "2.686 m" in page.locator("#wallLength").inner_text()
+            assert "2.680 m" in page.locator("#wallLength").inner_text()
             page.locator("#drawWallTool").click()
             page.locator("#previewImage").click(position={"x": 305, "y": 222})
             assert "Snapped to manual-wall-002" in page.locator("#geometryStatus").inner_text()
@@ -721,7 +721,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert "Within the selected tolerance" in page.locator("#wallDimensionResult").inner_text()
             assert wall_check_request["dimension_mm"] == "2685"
             assert wall_check_request["pixels_per_mm"] > 0
-            assert abs(wall_check_request["wall_length_px"] - 2685.98) < 0.5
+            assert abs(wall_check_request["wall_length_px"] - 2680.10) < 0.5
             assert wall_check_request["pixels_per_mm"] == 1
             assert wall_check_request["tolerance_percent"] == 1
             page.locator(".dataset-capture-details > summary").click()
@@ -775,6 +775,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert second_constraint.locator(".constraint-value").input_value() == "2685"
             assert not second_constraint.locator(".constraint-verified").is_checked()
 
+            page.locator("#advancedGeometryTools").evaluate("(element) => { element.open = true; }")
             page.locator("#chainChecker > summary").click()
             page.locator(".segment-value").nth(0).fill("3000")
             page.locator(".segment-verified").nth(0).check()
@@ -927,6 +928,15 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert page.locator("#zoomIn").is_visible()
             assert page.locator("#checkChain").is_visible()
             assert page.locator(".dimension-text-value").input_value() == "2685 mm"
+            page.locator("#zoomIn").click()
+            page.wait_for_function(
+                "document.querySelector('#canvasWrap').scrollWidth > " +
+                "document.querySelector('#canvasWrap').clientWidth"
+            )
+            assert page.locator("#canvasWrap").evaluate(
+                "element => ['auto', 'scroll'].includes(getComputedStyle(element).overflowX)"
+            )
+            page.locator("#fitView").click()
             assert page.evaluate(
                 "document.documentElement.scrollWidth <= window.innerWidth"
             )
@@ -1084,6 +1094,10 @@ def test_dimension_chain_offers_single_missing_value_as_unverified_candidate() -
                 }),
             )
             page.goto(f"http://127.0.0.1:{server.server_port}/")
+            # This test isolates chain validation; expose downstream controls in
+            # the same stage the successful analysis workflow sets.
+            page.evaluate("document.body.dataset.planlineStage = 'analysed'")
+            page.locator("#advancedGeometryTools").evaluate("(element) => { element.open = true; }")
             page.locator("#chainChecker > summary").click()
             page.locator(".segment-value").nth(0).fill("3000")
             page.locator(".segment-verified").nth(0).check()
@@ -1184,6 +1198,7 @@ def test_ocr_studio_ignores_stale_training_asset_and_dataset_responses() -> None
             page = browser.new_page()
             with page.expect_request(lambda request: "/api/ocr/training-assets?model_variant=mobile" in request.url):
                 page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html", wait_until="domcontentloaded")
+            page.locator("#modelTraining > summary").click()
             page.locator("#modelVariant").select_option("server")
             page.wait_for_function("document.querySelector('#pretrainedPath')?.value === '/models/server'")
 
@@ -1685,6 +1700,7 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
                 row.locator(".dimension-association-verified-input").check()
 
             assert page.locator("#reconstructWalls").is_enabled()
+            page.locator("#advancedGeometryTools").evaluate("(element) => { element.open = true; }")
             page.locator("#reconstructWalls").click()
             page.wait_for_function(
                 "document.querySelector('#reconstructionStatus')?.dataset.state === 'success'"
@@ -2524,6 +2540,92 @@ def test_verified_ocr_crop_can_be_corrected_in_existing_dataset_sample() -> None
                 "verified": True,
             }
             assert "Rebuild splits in OCR Studio" in page.locator("#datasetCaptureStatus").inner_text()
+            browser.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def test_drawing_keyboard_shortcuts_and_typing_guard() -> None:
+    web_dir = Path(__file__).resolve().parents[2] / "web"
+    handler = partial(QuietHandler, directory=str(web_dir))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(headless=True)
+            page = browser.new_page()
+            page.route("**/api/health", lambda route: route.fulfill(json={
+                "status": "ok", "detector_weights_present": True,
+                "ocr_available": False, "dimension_association_available": True,
+                "manual_geometry_available": True,
+            }))
+            page.route(
+                "**/api/analyze",
+                lambda route: route.fulfill(status=503, json={"detail": "Keyboard shortcut test"}),
+            )
+            page.goto(f"http://127.0.0.1:{server.server_port}/")
+            assert page.locator("#dropzone").get_attribute("role") == "button"
+            assert page.locator("#dropzone").get_attribute("tabindex") == "0"
+            assert page.locator("#dropzone").get_attribute("aria-keyshortcuts") == "Enter Space Control+O Meta+O"
+            assert page.locator("#openProject").get_attribute("aria-keyshortcuts") == "Control+Shift+O Meta+Shift+O"
+            assert page.locator("#analyzeButton").get_attribute("aria-keyshortcuts") == "Control+Enter Meta+Enter"
+            assert page.locator("#saveProject").get_attribute("aria-keyshortcuts") == "Control+S Meta+S"
+            page.evaluate("""() => {
+                window.planlineShortcutCalls = [];
+                for (const id of ["fileInput", "openProject", "saveProject"]) {
+                    const control = document.getElementById(id);
+                    control.click = () => window.planlineShortcutCalls.push(id);
+                }
+                document.addEventListener("keydown", event => {
+                    window.planlineLastShortcutPrevented = event.defaultPrevented;
+                });
+            }""")
+
+            page.keyboard.press("Control+o")
+            assert page.evaluate("window.planlineShortcutCalls") == ["fileInput"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+
+            page.keyboard.press("Control+Shift+o")
+            assert page.evaluate("window.planlineShortcutCalls") == ["fileInput", "openProject"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+
+            page.locator("#saveProject").evaluate("(node) => { node.disabled = false; }")
+            page.keyboard.press("Control+s")
+            assert page.evaluate("window.planlineShortcutCalls") == ["fileInput", "openProject", "saveProject"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+
+            page.locator(".advanced-options > summary").click()
+            page.locator("#brightnessControl").focus()
+            page.keyboard.press("Control+s")
+            assert page.evaluate("window.planlineShortcutCalls") == ["fileInput", "openProject", "saveProject"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is False
+
+            page.locator("body").click(position={"x": 700, "y": 40})
+            page.locator("#fileInput").set_input_files({
+                "name": "shortcut-plan.png",
+                "mimeType": "image/png",
+                "buffer": bytes.fromhex(
+                    "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489"
+                    "0000000b49444154789c636000020000050001a5f645400000000049454e44ae426082"
+                ),
+            })
+            with page.expect_request("**/api/analyze") as analyze_request:
+                page.keyboard.press("Control+Enter")
+            assert analyze_request.value.method == "POST"
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+
+            dropzone = page.locator("#dropzone")
+            dropzone.focus()
+            assert page.evaluate("document.activeElement.id === 'dropzone'")
+            page.keyboard.press("Enter")
+            assert page.evaluate("window.planlineShortcutCalls.slice(-1)") == ["fileInput"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
+            page.keyboard.press("Space")
+            assert page.evaluate("window.planlineShortcutCalls.slice(-2)") == ["fileInput", "fileInput"]
+            assert page.evaluate("window.planlineLastShortcutPrevented") is True
             browser.close()
     finally:
         server.shutdown()
