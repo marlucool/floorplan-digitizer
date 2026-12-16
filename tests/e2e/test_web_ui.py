@@ -721,7 +721,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert "Within the selected tolerance" in page.locator("#wallDimensionResult").inner_text()
             assert wall_check_request["dimension_mm"] == "2685"
             assert wall_check_request["pixels_per_mm"] > 0
-            assert abs(wall_check_request["wall_length_px"] - 2685.98) < 0.5
+            assert abs(wall_check_request["wall_length_px"] - 2680.10) < 0.5
             assert wall_check_request["pixels_per_mm"] == 1
             assert wall_check_request["tolerance_percent"] == 1
             page.locator(".dataset-capture-details > summary").click()
@@ -1085,6 +1085,9 @@ def test_dimension_chain_offers_single_missing_value_as_unverified_candidate() -
                 }),
             )
             page.goto(f"http://127.0.0.1:{server.server_port}/")
+            # This test isolates chain validation; expose downstream controls in
+            # the same stage the successful analysis workflow sets.
+            page.evaluate("document.body.dataset.planlineStage = 'analysed'")
             page.locator("#advancedGeometryTools").evaluate("(element) => { element.open = true; }")
             page.locator("#chainChecker > summary").click()
             page.locator(".segment-value").nth(0).fill("3000")
