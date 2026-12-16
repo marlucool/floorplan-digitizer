@@ -3872,6 +3872,9 @@ async function openProjectFile(file, requestId = ++projectOpenGeneration, preser
     });
     setFile(sourceFile, { projectSource: true });
     state.result = project.analysis_result;
+    // Keep saving disabled while asynchronous parser revalidation is in flight.
+    state.staleDimensionIds = new Set(["project-restore-pending"]);
+    updateProjectSaveControl();
     state.geometry.segments = Array.isArray(project.geometry) ? project.geometry : [];
     state.reconstruction = project.reconstruction && typeof project.reconstruction === "object"
       ? project.reconstruction : null;
