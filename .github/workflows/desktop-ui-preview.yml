@@ -14,7 +14,7 @@ permissions:
 # Main and preview builds publish one combined Pages artifact. Serialise every
 # deployment so an older main-only build cannot overwrite a newer PR preview.
 concurrency:
-  group: planline-github-pages
+  group: ${{ github.event_name == 'pull_request' && format('planline-pr-pages-request-{0}', github.event.pull_request.number) || 'planline-github-pages' }}
   cancel-in-progress: true
 
 jobs:
