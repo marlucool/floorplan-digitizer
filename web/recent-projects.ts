@@ -129,8 +129,8 @@ interface Window {
           return;
         }
         const value = cursor.value as File | QueuedProjectHandoff | undefined;
+        // Migrate handoffs created by older Planline builds on first access.
         if (value instanceof File) {
-          // Migrate handoffs created by older Planline builds on first access.
           cursor.update({ file: value, queuedAt: now } satisfies QueuedProjectHandoff);
           retained.push({ key: cursor.key, queuedAt: now });
         } else if (value && value.file instanceof File &&
