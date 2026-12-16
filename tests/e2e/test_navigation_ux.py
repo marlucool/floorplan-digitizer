@@ -1078,6 +1078,7 @@ def test_empty_canvas_prompts_have_accessible_theme_contrast() -> None:
                 browser = playwright.chromium.launch(headless=True)
                 checks = (
                     ("/drawing.html", ".empty-state strong", ".canvas-wrap"),
+                    ("/drawing.html", ".empty-state p", ".canvas-wrap"),
                     ("/ocr.html", ".crop-canvas-empty strong", ".crop-canvas-wrap"),
                     ("/ocr.html", ".crop-canvas-empty span", ".crop-canvas-wrap"),
                 )
