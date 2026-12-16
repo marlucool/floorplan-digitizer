@@ -101,3 +101,43 @@ def test_fenced_examples_do_not_end_release_sections_or_count_as_prose() -> None
     assert "0.1.9" not in notes
     assert "mismatched tilde" not in notes
     assert "Older notes" not in notes
+
+
+@pytest.mark.parametrize("tag", ["planline-v0.1", "planline-v0.1.2.3"])
+def test_release_tag_requires_exactly_three_numeric_components(tag: str) -> None:
+    with pytest.raises(ReleaseNotesError, match="Invalid release tag"):
+        extract_release_notes(VALID, tag)
+
+
+def test_unreleased_heading_terminates_requested_release_section() -> None:
+    changelog = (
+        "# Changelog\n\n## [0.1.9] - 2026-12-10\n\n"
+        "The first release paragraph explains the dashboard change and gives the user enough context.\n\n"
+        "The second release paragraph explains the drawing workflow and its compatibility implications.\n\n"
+        "## [Unreleased]\n\n"
+        "This unreleased content must never leak into the previous tagged release notes.\n"
+    )
+    notes = extract_release_notes(changelog, "planline-v0.1.9")
+    assert "unreleased content" not in notes.lower()
+
+
+def test_unindented_lazy_list_continuations_do_not_count_as_release_prose() -> None:
+    changelog = (
+        "# Changelog\n\n## [0.2.0]\n\n"
+        "- Projects now has a clearer dashboard and a simpler way to resume local drawings.\n"
+        "This unindented lazy continuation is still part of the first list item and must be excluded.\n"
+        "- Drawing keeps the source plan visible while people review candidate dimensions.\n"
+        "This second unindented continuation is also list content and must be excluded.\n"
+    )
+    with pytest.raises(ReleaseNotesError, match="at least 2 explanatory prose paragraphs"):
+        extract_release_notes(changelog, "planline-v0.2.0")
+
+
+def test_indented_code_blocks_do_not_count_as_explanatory_prose() -> None:
+    changelog = (
+        "# Changelog\n\n## [0.2.1]\n\n"
+        "    this is a code sample with enough characters to look like explanatory prose\n\n"
+        "    this second code sample is also long enough to pass the size threshold\n"
+    )
+    with pytest.raises(ReleaseNotesError, match="at least 2 explanatory prose paragraphs"):
+        extract_release_notes(changelog, "planline-v0.2.1")
