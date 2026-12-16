@@ -852,15 +852,39 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert exported["manual_dimension_text_review"][0]["association"]["confirmed"] is True
             assert "preview_data_url" not in exported
 
+            # Hold source encoding open, switch to another drawing, then
+            # finish the save. Source bytes and project geometry must remain a
+            # single immutable snapshot from the original drawing.
+            page.evaluate("""() => {
+                const original = window.encodeFileBase64;
+                window.__encodingSourceName = null;
+                window.__releaseSaveEncoding = null;
+                window.encodeFileBase64 = async (file) => {
+                    window.__encodingSourceName = file.name;
+                    await new Promise(resolve => { window.__releaseSaveEncoding = resolve; });
+                    return original(file);
+                };
+            }""")
             with page.expect_download() as project_download_info:
                 page.locator("#saveProject").click()
+                page.wait_for_function("window.__encodingSourceName === 'plan.png'")
+                page.set_input_files("#fileInput", {
+                    "name": "different-plan.png",
+                    "mimeType": "image/png",
+                    "buffer": make_png(120, 90),
+                })
+                page.wait_for_function("document.querySelector('#fileName').textContent === 'different-plan.png'")
+                page.evaluate("window.__releaseSaveEncoding()")
             project_download = project_download_info.value
             assert project_download.suggested_filename == "plan.planline"
             project_payload = json.loads(Path(project_download.path()).read_text())
             assert project_payload["format"] == "planline-project"
             assert project_payload["format_version"] == 1
             assert project_payload["source"]["filename"] == "plan.png"
+            assert project_payload["source"]["size_bytes"] == len(sample_png)
             assert project_payload["analysis_result"]["image"] == {"width": 400, "height": 300}
+            assert project_payload["geometry"][0]["id"] == "manual-wall-002"
+            assert project_payload["geometry"][0]["start_px"] == {"x": 70, "y": 230}
             assert project_payload["dimension_constraint_graph"]["nodes"] == []
             assert project_payload["dimension_constraint_graph"]["constraints"] == [
                 {
