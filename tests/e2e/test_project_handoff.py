@@ -62,6 +62,23 @@ def test_project_handoff_storage_is_correct_for_installed_and_preview_modes() ->
                     const second = new File(["second project"], "second.planline", {type: "application/json"});
                     const firstId = await window.PlanlineRecentProjects.queueFile(first);
                     const secondId = await window.PlanlineRecentProjects.queueFile(second);
+                    const database = await new Promise((resolve, reject) => {
+                        const request = indexedDB.open("planline-project-handoff", 1);
+                        request.onsuccess = () => resolve(request.result);
+                        request.onerror = () => reject(request.error);
+                    });
+                    await new Promise((resolve, reject) => {
+                        const transaction = database.transaction("pending", "readwrite");
+                        transaction.objectStore("pending").put({
+                            file: new File(["expired project"], "expired.planline", {type: "application/json"}),
+                            queuedAt: Date.now() - 25 * 60 * 60 * 1000
+                        }, "project:expired-handoff-1234");
+                        transaction.oncomplete = resolve;
+                        transaction.onerror = () => reject(transaction.error);
+                    });
+                    database.close();
+                    await window.PlanlineRecentProjects.prunePendingHandoffs();
+                    const expiredHandoff = await window.PlanlineRecentProjects.takeQueuedFile("expired-handoff-1234");
                     const restoredSecond = await window.PlanlineRecentProjects.takeQueuedFile(secondId);
                     const restoredFirst = await window.PlanlineRecentProjects.takeQueuedFile(firstId);
                     const firstStillQueued = await window.PlanlineRecentProjects.takeQueuedFile(firstId);
@@ -73,6 +90,7 @@ def test_project_handoff_storage_is_correct_for_installed_and_preview_modes() ->
                         secondId,
                         first: {name: restoredFirst?.name, text: await restoredFirst?.text()},
                         second: {name: restoredSecond?.name, text: await restoredSecond?.text()},
+                        expiredHandoff: expiredHandoff?.name ?? null,
                         firstStillQueued: firstStillQueued?.name,
                         firstAfterAck: firstAfterAck?.name ?? null,
                         databases: (await indexedDB.databases()).map(database => database.name)
@@ -81,6 +99,7 @@ def test_project_handoff_storage_is_correct_for_installed_and_preview_modes() ->
                 assert installed_handoffs["firstId"] != installed_handoffs["secondId"]
                 assert installed_handoffs["first"] == {"name": "first.planline", "text": "first project"}
                 assert installed_handoffs["second"] == {"name": "second.planline", "text": "second project"}
+                assert installed_handoffs["expiredHandoff"] is None
                 assert installed_handoffs["firstStillQueued"] == "first.planline"
                 assert installed_handoffs["firstAfterAck"] is None
                 assert "planline-project-handoff" in installed_handoffs["databases"]
