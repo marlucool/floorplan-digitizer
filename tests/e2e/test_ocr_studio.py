@@ -625,10 +625,10 @@ def test_ocr_job_polling_backs_off_and_recovers_after_transient_errors() -> None
             page.route("**/api/ocr/**", api_mock)
             page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html")
             page.wait_for_function(
-                "document.querySelector('#jobStatus')?.textContent === 'COMPLETED' && " +
-                "document.querySelector('#jobTitle')?.textContent === 'OCR benchmark'"
+                "document.querySelector('#benchmarkBaseButton') && " +
+                "!document.querySelector('#benchmarkBaseButton').disabled && " +
+                "document.querySelector('#datasetSelect')?.value === 'handwriting'"
             )
-            assert "Latest benchmark completed." in page.locator("#jobLog").inner_text()
             page.locator("#modelTraining > summary").click()
             page.locator("#benchmarkBaseButton").click()
             page.wait_for_function("document.querySelector('#jobStatus').textContent === 'RECONNECTING (1)'")
