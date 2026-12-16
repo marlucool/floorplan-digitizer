@@ -64,11 +64,17 @@ def test_project_handoff_storage_is_correct_for_installed_and_preview_modes() ->
                     const secondId = await window.PlanlineRecentProjects.queueFile(second);
                     const restoredSecond = await window.PlanlineRecentProjects.takeQueuedFile(secondId);
                     const restoredFirst = await window.PlanlineRecentProjects.takeQueuedFile(firstId);
+                    const firstStillQueued = await window.PlanlineRecentProjects.takeQueuedFile(firstId);
+                    await window.PlanlineRecentProjects.ackQueuedFile(firstId);
+                    await window.PlanlineRecentProjects.ackQueuedFile(secondId);
+                    const firstAfterAck = await window.PlanlineRecentProjects.takeQueuedFile(firstId);
                     return {
                         firstId,
                         secondId,
                         first: {name: restoredFirst?.name, text: await restoredFirst?.text()},
                         second: {name: restoredSecond?.name, text: await restoredSecond?.text()},
+                        firstStillQueued: firstStillQueued?.name,
+                        firstAfterAck: firstAfterAck?.name ?? null,
                         databases: (await indexedDB.databases()).map(database => database.name)
                     };
                 }""")
