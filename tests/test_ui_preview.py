@@ -256,7 +256,7 @@ def test_documentation_outline_is_rendered_for_section_headings() -> None:
     assert 'href="#dimensions"' in toc
 
 
-def test_pr_previews_are_artifacts_not_production_pages_content() -> None:
+def test_labelled_pr_previews_are_deployed_with_the_main_pages_site() -> None:
     root = Path(__file__).resolve().parents[1]
     workflow = (root / ".github" / "workflows" / "desktop-ui-preview.yml").read_text(encoding="utf-8")
     readme = (root / "README.md").read_text(encoding="utf-8")
@@ -264,21 +264,21 @@ def test_pr_previews_are_artifacts_not_production_pages_content() -> None:
     assert "pull_request:" in workflow
     assert "pull_request_target" not in workflow
     assert "types: [opened, reopened, synchronize, labeled, unlabeled, closed]" in workflow
-    assert "build-main-site:" in workflow
-    assert "deploy-main-site:" in workflow
-    assert "build-pr-preview-artifact:" in workflow
-    assert "actions/upload-artifact@v6" in workflow
-    assert "Planline-PR-${{ github.event.pull_request.number }}-preview" in workflow
-    assert 'path: _site' in workflow
-    assert "path: pr-preview/" in workflow
+    assert "request-main-branch-deployment:" in workflow
+    assert "actions: write" in workflow
+    assert "gh workflow run desktop-ui-preview.yml --repo \"$GITHUB_REPOSITORY\" --ref main" in workflow
+    assert "build-and-deploy-pages:" in workflow
+    assert "if: github.event_name != 'pull_request'" in workflow
+    assert "Build every labelled same-repository PR into its permanent Pages path" in workflow
+    assert 'destination="$GITHUB_WORKSPACE/_site/pr-preview/$number"' in workflow
+    assert 'git archive --format=tar FETCH_HEAD web docs' in workflow
     assert "actions/upload-pages-artifact@v5" in workflow
     assert "actions/deploy-pages@v5" in workflow
-    assert "PR-controlled HTML and JavaScript are not published to the production GitHub Pages origin." in workflow
-    assert "update-pr-preview-comment:" not in workflow
+    assert "group: ${{ github.event_name == 'pull_request' && format('planline-pr-pages-request-{0}', github.event.pull_request.number) || 'planline-github-pages' }}" in workflow
     assert "github.event.pull_request.head.repo.full_name == github.repository" in workflow
-    assert "marlucool.github.io/floorplan-digitizer/pr-preview/" not in workflow
-    assert "download it from the **Artifacts** section" in readme
-    assert "cannot block the main website deployment" in readme
+    assert "PR-controlled HTML and JavaScript are not published" not in workflow
+    assert "permanent static preview" in readme
+    assert "/pr-preview/<number>/" in readme
 
 
 def test_pr_preview_build_checks_every_page_and_script_without_deploying_it() -> None:
