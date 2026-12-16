@@ -305,11 +305,11 @@ def test_static_preview_starts_at_dashboard_and_keeps_workspaces_available() -> 
                     expect(page.get_by_role("heading", name="Documentation.")).to_be_visible()
                     page.goto(url + "documentation/ARCHITECTURE.md.html", wait_until="networkidle")
                     expect(page.locator(".documentation-article")).to_be_visible()
-                    expect(page.locator(".documentation-prose")).to_contain_text("Frontend/backend integration contract")
+                    expect(page.locator(".documentation-prose")).to_contain_text("Current implementation")
                     page.goto(url + "architecture.html", wait_until="networkidle")
                     expect(page).to_have_url(re.compile(r"/documentation/ARCHITECTURE[.]md[.]html$"))
                     expect(page.locator(".documentation-article")).to_be_visible()
-                    expect(page.locator(".documentation-prose")).to_contain_text("Frontend/backend integration contract")
+                    expect(page.locator(".documentation-prose")).to_contain_text("Current implementation")
                     assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
                     assert not api_requests, f"The static preview attempted backend requests: {api_requests}"
                     assert not page_errors, f"The static preview raised uncaught browser errors: {page_errors}"
