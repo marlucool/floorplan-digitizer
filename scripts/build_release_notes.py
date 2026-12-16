@@ -10,8 +10,9 @@ import re
 import sys
 from pathlib import Path
 
-TAG_PATTERN = re.compile(r"^planline-v(?P<version>\d+(?:\.\d+){1,3})$")
-HEADING_PATTERN = re.compile(r"^## \[(?P<version>\d+(?:\.\d+){1,3})\](?:\s+-\s+.*)?\s*$")
+TAG_PATTERN = re.compile(r"^planline-v(?P<version>\d+\.\d+\.\d+)$")
+HEADING_PATTERN = re.compile(r"^## \[(?P<version>\d+\.\d+\.\d+)\](?:\s+-\s+.*)?\s*$")
+LEVEL_TWO_HEADING_PATTERN = re.compile(r"^##(?:\s|$)")
 MIN_PARAGRAPH_CHARS = 45
 MIN_PARAGRAPHS = 2
 MIN_BODY_CHARS = 140
@@ -48,14 +49,16 @@ def extract_release_notes(changelog: str, tag: str) -> str:
         if marker:
             fence = (marker.group(1)[0], len(marker.group(1)))
             continue
-        heading = HEADING_PATTERN.fullmatch(stripped)
-        if not heading:
-            continue
-        if start is None and heading.group("version") == version:
-            start = index + 1
-        elif start is not None:
-            end = index
-            break
+        if LEVEL_TWO_HEADING_PATTERN.match(stripped):
+            heading = HEADING_PATTERN.fullmatch(stripped)
+            if start is None:
+                if heading and heading.group("version") == version:
+                    start = index + 1
+            else:
+                # Every subsequent H2 ends this release, including [Unreleased]
+                # and future sections that do not match the version-tag pattern.
+                end = index
+                break
 
     if start is None:
         raise ReleaseNotesError(
@@ -68,6 +71,7 @@ def extract_release_notes(changelog: str, tag: str) -> str:
     current: list[str] = []
     fence: tuple[str, int] | None = None
     list_indent: int | None = None
+    in_list_item = False
 
     def flush() -> None:
         if current:
@@ -91,17 +95,24 @@ def extract_release_notes(changelog: str, tag: str) -> str:
             continue
         if not stripped:
             flush()
+            list_indent = None
+            in_list_item = False
             continue
         if re.match(r"^(?:[-*+]\s|\d+[.)]\s)", stripped):
             flush()
             list_indent = indent
+            in_list_item = True
             continue
-        if list_indent is not None:
-            if indent > list_indent:
-                # Wrapped and nested list content is still part of the list,
-                # not explanatory release-note prose.
+        if in_list_item:
+            # CommonMark permits unindented lazy continuation lines within a
+            # list paragraph. Keep them in the list until a blank line or item
+            # boundary; none of that text is release-note prose.
+            if list_indent is not None and indent >= list_indent:
                 continue
-            list_indent = None
+            continue
+        if indent >= 4 and not current:
+            # A standalone four-space/tab-indented block is code, not prose.
+            continue
         if stripped.startswith("#"):
             flush()
             continue
