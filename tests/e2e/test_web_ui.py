@@ -928,6 +928,15 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert page.locator("#zoomIn").is_visible()
             assert page.locator("#checkChain").is_visible()
             assert page.locator(".dimension-text-value").input_value() == "2685 mm"
+            page.locator("#zoomIn").click()
+            page.wait_for_function(
+                "document.querySelector('#canvasWrap').scrollWidth > " +
+                "document.querySelector('#canvasWrap').clientWidth"
+            )
+            assert page.locator("#canvasWrap").evaluate(
+                "element => getComputedStyle(element).overflowX in ['auto', 'scroll']"
+            )
+            page.locator("#fitView").click()
             assert page.evaluate(
                 "document.documentElement.scrollWidth <= window.innerWidth"
             )
