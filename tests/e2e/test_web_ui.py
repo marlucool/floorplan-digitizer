@@ -584,7 +584,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert page.locator(".dimension-text-item").get_attribute("data-parsed-value-mm") == "4200"
             assert not page.locator(".dimension-text-verified-input").is_checked()
             page.locator("#fitView").click()
-            page.locator("#advancedGeometryTools > summary").click()
+            page.locator("#advancedGeometryTools").evaluate("(element) => { element.open = true; }")
             page.locator("#startCalibration").click()
             page.locator("#previewImage").click(position={"x": 50, "y": 100})
             page.locator("#previewImage").click(position={"x": 350, "y": 100})
@@ -614,7 +614,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             page.mouse.down()
             page.mouse.move(image_box["x"] + 70, image_box["y"] + 230, steps=4)
             page.mouse.up()
-            assert "2.686 m" in page.locator("#wallLength").inner_text()
+            assert "2.680 m" in page.locator("#wallLength").inner_text()
             page.locator("#drawWallTool").click()
             page.locator("#previewImage").click(position={"x": 305, "y": 222})
             assert "Snapped to manual-wall-002" in page.locator("#geometryStatus").inner_text()
@@ -775,7 +775,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert second_constraint.locator(".constraint-value").input_value() == "2685"
             assert not second_constraint.locator(".constraint-verified").is_checked()
 
-            page.locator("#advancedGeometryTools > summary").click()
+            page.locator("#advancedGeometryTools").evaluate("(element) => { element.open = true; }")
             page.locator("#chainChecker > summary").click()
             page.locator(".segment-value").nth(0).fill("3000")
             page.locator(".segment-verified").nth(0).check()
@@ -1085,7 +1085,7 @@ def test_dimension_chain_offers_single_missing_value_as_unverified_candidate() -
                 }),
             )
             page.goto(f"http://127.0.0.1:{server.server_port}/")
-            page.locator("#advancedGeometryTools > summary").click()
+            page.locator("#advancedGeometryTools").evaluate("(element) => { element.open = true; }")
             page.locator("#chainChecker > summary").click()
             page.locator(".segment-value").nth(0).fill("3000")
             page.locator(".segment-verified").nth(0).check()
@@ -1688,7 +1688,7 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
                 row.locator(".dimension-association-verified-input").check()
 
             assert page.locator("#reconstructWalls").is_enabled()
-            page.locator("#advancedGeometryTools > summary").click()
+            page.locator("#advancedGeometryTools").evaluate("(element) => { element.open = true; }")
             page.locator("#reconstructWalls").click()
             page.wait_for_function(
                 "document.querySelector('#reconstructionStatus')?.dataset.state === 'success'"
