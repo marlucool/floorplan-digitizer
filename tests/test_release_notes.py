@@ -145,9 +145,9 @@ def test_indented_code_blocks_do_not_count_as_explanatory_prose() -> None:
 
 def test_tab_indented_code_blocks_do_not_count_as_explanatory_prose() -> None:
     changelog = (
-        "# Changelog\\n\\n## [0.2.2]\\n\\n"
-        "\\tthis tab-indented code sample has enough characters to look like release prose\\n\\n"
-        "\\tthis second tab-indented code sample must also be excluded\\n"
+        "# Changelog\n\n## [0.2.2]\n\n"
+        "\tthis tab-indented code sample has enough characters to look like release prose\n\n"
+        "\tthis second tab-indented code sample must also be excluded\n"
     )
     with pytest.raises(ReleaseNotesError, match="at least 2 explanatory prose paragraphs"):
         extract_release_notes(changelog, "planline-v0.2.2")
