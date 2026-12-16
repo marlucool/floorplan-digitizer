@@ -176,7 +176,7 @@ jobs:
           fi
           for asset in preview.js demo-floorplan.svg; do
             if [[ ! -s "$tmp/web/$asset" ]]; then
-              cp "web/$asset" "$tmp/source/web/$asset"
+              cp "web/$asset" "$tmp/web/$asset"
             fi
           done
 
