@@ -514,6 +514,7 @@ def test_ocr_studio_restores_completed_benchmark_results_after_reload() -> None:
             page.wait_for_function(
                 "!document.querySelector('#benchmarkMetrics').classList.contains('hidden')"
             )
+            page.locator("#modelTraining > summary").click()
             assert page.locator("#jobStatus").inner_text() == "COMPLETED"
             assert "Held-out evaluation complete." in page.locator("#jobLog").inner_text()
             assert "80.0%" in page.locator("#benchmarkMetrics").inner_text()
@@ -603,6 +604,7 @@ def test_ocr_job_polling_backs_off_and_recovers_after_transient_errors() -> None
 
             page.route("**/api/ocr/**", api_mock)
             page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html")
+            page.locator("#modelTraining > summary").click()
             page.locator("#benchmarkBaseButton").click()
             page.wait_for_function("document.querySelector('#jobStatus').textContent === 'RECONNECTING (1)'")
             assert poll_count == 1
