@@ -93,9 +93,8 @@
                 const cursor = cursorRequest.result;
                 if (!cursor) {
                     retained.sort((left, right) => right.queuedAt - left.queuedAt);
-                    for (const entry of retained.slice(MAX_PENDING_HANDOFFS)) {
+                    for (const entry of retained.slice(MAX_PENDING_HANDOFFS))
                         store.delete(entry.key);
-                    }
                     return;
                 }
                 const value = cursor.value;
@@ -141,13 +140,10 @@
         const db = await openDatabase();
         return new Promise((resolve, reject) => {
             const transaction = db.transaction("pending", "readwrite");
-            transaction.objectStore("pending").put(
-                { file, queuedAt: Date.now() },
-                `project:${handoffId}`
-            );
+            transaction.objectStore("pending").put({ file, queuedAt: Date.now() }, `project:${handoffId}`);
             transaction.oncomplete = () => {
                 db.close();
-                prunePendingHandoffs().catch(() => {});
+                prunePendingHandoffs().catch(() => { });
                 resolve(handoffId);
             };
             transaction.onerror = () => {
@@ -218,7 +214,7 @@
         });
     }
     if (!PREVIEW_MODE)
-        prunePendingHandoffs().catch(() => {});
+        prunePendingHandoffs().catch(() => { });
     window.PlanlineRecentProjects = {
         read, record, clear, queueFile, takeQueuedFile, ackQueuedFile,
         prunePendingHandoffs
