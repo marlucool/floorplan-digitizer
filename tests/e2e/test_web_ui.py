@@ -584,7 +584,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert page.locator(".dimension-text-item").get_attribute("data-parsed-value-mm") == "4200"
             assert not page.locator(".dimension-text-verified-input").is_checked()
             page.locator("#fitView").click()
-            page.locator(".manual-calibration > summary").click()
+            page.locator("#advancedGeometryTools > summary").click()
             page.locator("#startCalibration").click()
             page.locator("#previewImage").click(position={"x": 50, "y": 100})
             page.locator("#previewImage").click(position={"x": 350, "y": 100})
@@ -775,6 +775,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert second_constraint.locator(".constraint-value").input_value() == "2685"
             assert not second_constraint.locator(".constraint-verified").is_checked()
 
+            page.locator("#advancedGeometryTools > summary").click()
             page.locator("#chainChecker > summary").click()
             page.locator(".segment-value").nth(0).fill("3000")
             page.locator(".segment-verified").nth(0).check()
@@ -1184,6 +1185,7 @@ def test_ocr_studio_ignores_stale_training_asset_and_dataset_responses() -> None
             page = browser.new_page()
             with page.expect_request(lambda request: "/api/ocr/training-assets?model_variant=mobile" in request.url):
                 page.goto(f"http://127.0.0.1:{server.server_port}/ocr.html", wait_until="domcontentloaded")
+            page.locator("#modelTraining > summary").click()
             page.locator("#modelVariant").select_option("server")
             page.wait_for_function("document.querySelector('#pretrainedPath')?.value === '/models/server'")
 
@@ -1685,6 +1687,7 @@ def test_dimension_driven_wall_draft_exports_and_roundtrips_as_project() -> None
                 row.locator(".dimension-association-verified-input").check()
 
             assert page.locator("#reconstructWalls").is_enabled()
+            page.locator("#advancedGeometryTools > summary").click()
             page.locator("#reconstructWalls").click()
             page.wait_for_function(
                 "document.querySelector('#reconstructionStatus')?.dataset.state === 'success'"
