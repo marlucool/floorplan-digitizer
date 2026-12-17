@@ -28,6 +28,8 @@ def test_application_version_matches_windows_installer_version() -> None:
     root = Path(__file__).resolve().parents[1]
     project = (root / "packaging" / "windows" / "Planline.Setup.csproj").read_text(encoding="utf-8")
     assert f"<Version>{updater.__version__}</Version>" in project
+    installer = (root / "packaging" / "windows" / "Program.cs").read_text(encoding="utf-8")
+    assert f'internal const string Version = "{updater.__version__}";' in installer
 
 
 def test_release_check_detects_newer_verified_installer(monkeypatch: pytest.MonkeyPatch) -> None:
