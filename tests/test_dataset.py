@@ -622,9 +622,6 @@ def test_new_dataset_manifest_and_splits_respect_process_umask(
     assert splits_mode == expected_file_mode
 
 
-@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits are not portable to Windows.")
-
-
 @pytest.mark.skipif(os.name != "posix", reason="POSIX file permissions are not portable to Windows.")
 def test_atomic_text_writer_keeps_existing_private_contents_private_while_writing(
     tmp_path: Path,
@@ -653,6 +650,7 @@ def test_atomic_text_writer_keeps_existing_private_contents_private_while_writin
     assert not list(tmp_path.glob(".private-manifest.jsonl.*.tmp"))
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file permissions are not portable to Windows.")
 def test_atomic_text_writer_preserves_existing_shared_read_permissions(tmp_path: Path) -> None:
     destination = tmp_path / "manifest.jsonl"
     destination.write_text("original\\n", encoding="utf-8")
