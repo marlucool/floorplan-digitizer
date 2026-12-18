@@ -253,3 +253,72 @@ def test_persisted_running_job_is_restored_as_interrupted_after_restart(
     assert "application restarted" in restored["error"]
     assert restored["logs"].splitlines() == ["training started", "epoch 1/10"]
     assert json.loads(state_path.read_text(encoding="utf-8"))["status"] == "interrupted"
+
+
+def test_benchmark_uses_a_stable_dataset_snapshot_after_live_dataset_changes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import io
+    import json
+
+    from PIL import Image
+
+    from planline import ocr_training
+    from planline.dataset import add_crop_sample, create_grouped_splits, validate_dataset
+
+    dataset_dir = tmp_path / "dataset"
+
+    def add_sample(index: int) -> str:
+        image = io.BytesIO()
+        Image.new(
+            "RGB",
+            (18, 12),
+            (index * 31 % 256, index * 67 % 256, index * 97 % 256),
+        ).save(image, format="PNG")
+        result = add_crop_sample(
+            dataset_dir,
+            image.getvalue(),
+            f"crop-{index}.png",
+            text=f"{index + 1000} mm",
+            source_id=f"plan-{index}",
+            writer_id=f"writer-{index}",
+        )
+        return result["crop_id"]
+
+    original_crop_ids = {add_sample(index) for index in range(3)}
+    create_grouped_splits(dataset_dir, seed=17)
+
+    captured: dict[str, object] = {}
+
+    def capture_thread(job, target, args):
+        captured["job"] = job
+        captured["target"] = target
+        captured["args"] = args
+        return {key: value for key, value in job.items() if not key.startswith("_") and key != "cancel_event"}
+
+    monkeypatch.setattr(ocr_training, "_start_thread", capture_thread)
+    job = ocr_training.start_benchmark_job(dataset_dir)
+
+    command = captured["args"][1]
+    snapshot_dir = Path(command[command.index("--dataset") + 1])
+    assert snapshot_dir == Path(job["dataset_snapshot"])
+    assert snapshot_dir != dataset_dir
+    snapshot_manifest = [
+        json.loads(line)
+        for line in (snapshot_dir / "manifest.jsonl").read_text(encoding="utf-8").splitlines()
+    ]
+    assert {entry["crop_id"] for entry in snapshot_manifest} == original_crop_ids
+    assert validate_dataset(snapshot_dir)["samples"] == 3
+    assert job["dataset_snapshot_samples"] == 3
+
+    # A subsequent edit/delete invalidates the live split plan, but the
+    # benchmark still has its original validated files and assignments.
+    from planline.dataset import delete_crop_sample
+
+    delete_crop_sample(dataset_dir, next(iter(original_crop_ids)))
+
+    assert validate_dataset(snapshot_dir)["samples"] == 3
+    assert validate_dataset(dataset_dir, validate_splits=False)["samples"] == 2
+    assert (snapshot_dir / "splits.json").is_file()
+    assert all((snapshot_dir / entry["image_path"]).is_file() for entry in snapshot_manifest)
