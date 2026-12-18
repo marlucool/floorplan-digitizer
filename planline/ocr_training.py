@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .dataset import export_paddle_rec_dataset
+from .dataset import export_paddle_rec_dataset, snapshot_dataset
 
 MODEL_CONFIGS = {
     "mobile": "configs/rec/PP-OCRv5/PP-OCRv5_mobile_rec.yml",
@@ -530,26 +530,9 @@ def start_benchmark_job(
     model_dir: Path | None = None,
     device: str = "cpu",
 ) -> dict[str, Any]:
-    """Run OCR over all crops, then score only the held-out test split."""
+    """Snapshot a validated dataset, then score only its held-out test split."""
     if device not in {"cpu", "gpu:0"}:
-        raise ValueError("device must be cpu or gpu:0.")
-    from .dataset import validate_dataset
-
-    validate_dataset(dataset_dir)
-    split_path = dataset_dir / "splits.json"
-    if not split_path.is_file():
-        raise ValueError("Build source/writer-grouped train/validation/test splits before benchmarking OCR.")
-    try:
-        split_data = json.loads(split_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise ValueError("The split plan is unreadable. Rebuild the dataset splits before benchmarking OCR.") from exc
-    if not isinstance(split_data, dict):
-        raise ValueError("The split plan must contain a JSON object. Rebuild the dataset splits before benchmarking OCR.")
-    assignments = split_data.get("assignments")
-    if not isinstance(assignments, dict):
-        raise ValueError("The split plan assignments must be a JSON object. Rebuild the dataset splits before benchmarking OCR.")
-    if not any(value == "test" for value in assignments.values()):
-        raise ValueError("The dataset split plan has no held-out test samples. Rebuild splits with at least three independent groups.")
+        raise ValueError("device must be cpu or gpu:0")
     if model_dir is not None:
         selected_model_dir = model_dir.expanduser().resolve()
         if (
@@ -560,17 +543,33 @@ def start_benchmark_job(
             raise ValueError("Select an exported fine-tuned model from this dataset's training_runs folder.")
     else:
         selected_model_dir = None
+
     job_id = uuid.uuid4().hex[:12]
     result_dir = dataset_dir / "benchmarks" / job_id
     result_dir.mkdir(parents=True, exist_ok=True)
+    snapshot_dir = result_dir / "dataset_snapshot"
     prediction_path = result_dir / "predictions.json"
     metrics_path = result_dir / "metrics.json"
+
+    # This operation acquires the dataset's re-entrant mutation lock and copies
+    # the manifest, splits and referenced images before the child process starts.
+    try:
+        snapshot_info = snapshot_dataset(dataset_dir, snapshot_dir)
+    except Exception:
+        # Do not leave an empty benchmark result folder when snapshot admission
+        # fails before the background worker has been created.
+        try:
+            result_dir.rmdir()
+        except OSError:
+            pass
+        raise
+
     command = [
         sys.executable,
         "-m",
         "planline.ocr_paddle",
         "--dataset",
-        str(dataset_dir.resolve()),
+        str(snapshot_dir.resolve()),
         "--output",
         str(prediction_path.resolve()),
         "--device",
@@ -593,12 +592,24 @@ def start_benchmark_job(
         "model": selected_model,
         "metrics": None,
         "metrics_path": str(metrics_path),
+        "dataset_snapshot": str(snapshot_dir),
+        "dataset_snapshot_samples": snapshot_info["samples"],
+        "dataset_snapshot_manifest_sha256": snapshot_info["manifest_sha256"],
+        "dataset_snapshot_splits_sha256": snapshot_info["splits_sha256"],
         "_state_path": str(result_dir / "job.json"),
         "output_dir": str(result_dir),
         "cancel_event": threading.Event(),
-        "_log_lines": ["OCR predictions are generated for the dataset; evaluation scores only the held-out test split."],
+        "_log_lines": [
+            f"Benchmark input snapshot contains {snapshot_info['samples']} verified samples.",
+            f"Unique crop images copied: {snapshot_info['images']}.",
+            "OCR predictions are generated from the snapshot; evaluation scores only its held-out test split.",
+        ],
     }
-    return _start_thread(job, _benchmark_worker, (job_id, command, dataset_dir.resolve(), prediction_path, metrics_path))
+    return _start_thread(
+        job,
+        _benchmark_worker,
+        (job_id, command, snapshot_dir.resolve(), prediction_path, metrics_path),
+    )
 
 
 def _benchmark_worker(
