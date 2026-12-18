@@ -71,32 +71,35 @@ def _atomic_write_text(destination: Path, content: str) -> None:
 
     temporary: Path | None = None
     output = None
+    descriptor: int | None = None
     try:
         for _ in range(100):
             candidate = destination.parent / (
                 f".{destination.name}.{secrets.token_hex(8)}.tmp"
             )
             try:
-                # Replacements of existing files stay private while contents
-                # are being written. New files use normal OS creation mode and
-                # the process umask.
+                # Replacements of existing files stay private while their new
+                # contents are written. New files use normal OS creation mode
+                # filtered by the process umask.
                 if existing_mode is not None and os.name == "posix":
                     descriptor = os.open(
                         candidate,
                         os.O_WRONLY | os.O_CREAT | os.O_EXCL,
                         0o600,
                     )
+                    temporary = candidate
                     output = os.fdopen(
                         descriptor,
                         "w",
                         encoding="utf-8",
                         newline="\\n",
                     )
+                    descriptor = None
                 else:
                     output = candidate.open("x", encoding="utf-8", newline="\\n")
+                    temporary = candidate
             except FileExistsError:
                 continue
-            temporary = candidate
             break
         if output is None or temporary is None:
             raise FileExistsError("Could not allocate a unique dataset temporary file.")
@@ -112,6 +115,8 @@ def _atomic_write_text(destination: Path, content: str) -> None:
         os.replace(temporary, destination)
         temporary = None
     finally:
+        if descriptor is not None:
+            os.close(descriptor)
         if output is not None and not output.closed:
             output.close()
         if temporary is not None:
