@@ -88,27 +88,30 @@ def _verified_path(
     adjacency: dict[str, list[tuple[str, Decimal, str]]],
     start: str,
     end: str,
-) -> list[str]:
-    """Return one deterministic verified path between two graph nodes."""
-    parents: dict[str, tuple[str, str] | None] = {start: None}
+) -> tuple[list[str], Decimal] | None:
+    """Return one deterministic verified path and its signed start-to-end sum."""
+    parents: dict[str, tuple[str, str, Decimal] | None] = {start: None}
     queue: deque[str] = deque([start])
     while queue and end not in parents:
         current = queue.popleft()
-        for neighbour, _delta, constraint_id in adjacency[current]:
+        for neighbour, delta, constraint_id in adjacency[current]:
             if neighbour in parents:
                 continue
-            parents[neighbour] = (current, constraint_id)
+            parents[neighbour] = (current, constraint_id, delta)
             queue.append(neighbour)
     if end not in parents:
-        return []
+        return None
+
     path: list[str] = []
+    path_value = Decimal(0)
     current = end
     while parents[current] is not None:
-        previous, constraint_id = parents[current]
+        previous, constraint_id, delta = parents[current]
         path.append(constraint_id)
+        path_value += delta
         current = previous
     path.reverse()
-    return path
+    return path, path_value
 
 
 def _solve_axis(
@@ -208,34 +211,43 @@ def _solve_axis(
         elif start_component is None or end_component is None or start_component != end_component:
             proposal["reason"] = "The endpoints are not connected by an independent verified path."
         else:
-            signed_value = coordinates[item.end_node] - coordinates[item.start_node]
-            directed_value = signed_value if item.direction == "forward" else -signed_value
-            if directed_value <= tolerance:
-                proposal["reason"] = (
-                    "The verified path does not establish a positive span in the selected direction."
-                )
+            evidence_path = _verified_path(adjacency, item.start_node, item.end_node)
+            if evidence_path is None:
+                proposal["reason"] = "No verified path could be reconstructed between the endpoints."
             else:
-                supporting_ids = _verified_path(adjacency, item.start_node, item.end_node)
-                if not supporting_ids:
-                    proposal["reason"] = "No verified path could be reconstructed between the endpoints."
-                    proposals.append(proposal)
-                    continue
-                proposal["candidate_value_mm"] = _decimal_text(directed_value)
-                proposal["supporting_constraint_ids"] = supporting_ids
-                proposal["available"] = True
-                proposal["reason"] = (
-                    "Calculated from an independent path of verified dimensions; "
-                    "confirm it against the source drawing before use."
-                )
+                supporting_ids, path_value = evidence_path
+                directed_value = path_value if item.direction == "forward" else -path_value
+                if directed_value <= 0:
+                    proposal["reason"] = (
+                        "The verified path does not establish a positive span in the selected direction."
+                    )
+                else:
+                    # The candidate is calculated from the same ordered path
+                    # whose IDs are reported as its supporting evidence.
+                    proposal["candidate_value_mm"] = _decimal_text(directed_value)
+                    proposal["supporting_constraint_ids"] = supporting_ids
+                    proposal["available"] = True
+                    proposal["reason"] = (
+                        "Calculated from an independent path of verified dimensions; "
+                        "confirm it against the source drawing before use."
+                    )
         proposals.append(proposal)
 
     conflicts = sorted(
         conflicts_by_key.values(),
         key=lambda item: (item["constraint_id"], item["from_node"], item["to_node"]),
     )
-    underconstrained = len(components) > 1
+    # A lone declared/shared point with no measurement on this axis is
+    # also under-constrained: its arbitrary origin is not evidence of a
+    # measured coordinate.
+    evaluated = bool(nodes)
+    underconstrained = evaluated and (
+        len(components) > 1 or any(len(component) == 1 for component in components)
+    )
     if conflicts:
         status = "contradiction"
+    elif not evaluated:
+        status = "not_evaluated"
     elif underconstrained or unresolved_ids:
         status = "needs_review"
     else:
@@ -256,6 +268,7 @@ def _solve_axis(
             {"id": f"{axis}-{index + 1:03d}", "nodes": component}
             for index, component in enumerate(components)
         ],
+        "evaluated": evaluated,
         "underconstrained": underconstrained,
         "unresolved_constraint_ids": sorted(unresolved_ids),
         "unverified_constraint_ids": sorted(unverified_ids),
@@ -268,6 +281,9 @@ def solve_dimension_constraints(
     request: DimensionConstraintGraphRequest,
 ) -> dict[str, Any]:
     """Solve independent X/Y measurement graphs without guessing missing data."""
+    # Only explicitly shared nodes are projected onto both axes. The
+    # endpoint IDs of axis-specific imported wall-face dimensions remain
+    # confined to the axis in which they were defined.
     axes = {
         axis: _solve_axis(
             axis, request.constraints, request.tolerance_mm, request.nodes
@@ -287,6 +303,9 @@ def solve_dimension_constraints(
     underconstrained_axes = [
         axis for axis, result in axes.items() if result["underconstrained"]
     ]
+    not_evaluated_axes = [
+        axis for axis, result in axes.items() if not result["evaluated"]
+    ]
     proposals = [
         proposal
         for result in axes.values()
@@ -296,7 +315,7 @@ def solve_dimension_constraints(
 
     if conflicts:
         status = "contradiction"
-    elif unresolved or underconstrained_axes:
+    elif unresolved or underconstrained_axes or not_evaluated_axes:
         status = "needs_review"
     else:
         status = "consistent"
@@ -312,6 +331,7 @@ def solve_dimension_constraints(
             for identifier in result["unverified_constraint_ids"]
         }),
         "underconstrained_axes": underconstrained_axes,
+        "not_evaluated_axes": not_evaluated_axes,
         "proposals": proposals,
         "available_proposal_count": len(available_proposals),
         "tolerance_mm": _decimal_text(request.tolerance_mm),
