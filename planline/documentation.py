@@ -13,7 +13,7 @@ from urllib.parse import quote, unquote, urlsplit, urlunsplit
 import markdown
 from markdown.extensions.toc import slugify, unique
 
-SUPPORTED_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"}
+SUPPORTED_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 SUPPORTED_CODE_SUFFIXES = {
     ".py", ".js", ".mjs", ".cjs", ".css", ".html", ".htm", ".json", ".jsonl",
     ".yaml", ".yml", ".toml", ".ini", ".cfg", ".txt", ".csv", ".tsv", ".sh",
