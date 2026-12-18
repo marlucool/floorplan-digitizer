@@ -20,6 +20,12 @@ from pathlib import Path
 from typing import Any
 
 from .dataset import export_paddle_rec_dataset
+from .ocr_training_assets import (
+    _paths as _managed_training_asset_paths,
+    ensure_training_assets,
+    training_assets_root,
+    training_assets_usage_lock,
+)
 
 MODEL_CONFIGS = {
     "mobile": "configs/rec/PP-OCRv5/PP-OCRv5_mobile_rec.yml",
@@ -448,7 +454,74 @@ def start_training_job(
             "Fine-tuning starts from the selected pretrained recogniser; a small dataset can overfit.",
         ],
     }
-    return _start_thread(job, _training_worker, (job_id, command, source_dir, config_path, checkpoint_dir, use_gpu))
+    managed_paths = _managed_training_asset_paths(training_assets_root(), model_variant)
+    managed_assets = (
+        source_dir == managed_paths["source_dir"].resolve()
+        and checkpoint == managed_paths["weights_path"].resolve()
+    )
+    return _start_thread(
+        job,
+        _training_worker_with_asset_lock,
+        (
+            job_id,
+            command,
+            source_dir,
+            checkpoint,
+            config_path,
+            checkpoint_dir,
+            use_gpu,
+            model_variant,
+            managed_assets,
+        ),
+    )
+
+
+def _training_worker_with_asset_lock(
+    job_id: str,
+    command: list[str],
+    paddleocr_dir: Path,
+    pretrained_model: Path,
+    config_path: Path,
+    checkpoint_dir: Path,
+    use_gpu: bool,
+    model_variant: str,
+    managed_assets: bool,
+) -> None:
+    """Keep managed assets stable for the full training and export lifecycle."""
+    try:
+        if managed_assets:
+            with training_assets_usage_lock():
+                # The API provisions before queueing, but another repair could
+                # win the race before this worker starts. Reverify after taking
+                # the usage lock, then hold it until both training and export end.
+                assets = ensure_training_assets(model_variant)
+                if (
+                    Path(assets["paddleocr_dir"]).resolve() != paddleocr_dir.resolve()
+                    or Path(assets["pretrained_model"]).resolve() != pretrained_model.resolve()
+                ):
+                    raise RuntimeError(
+                        "The verified managed OCR assets do not match the queued training paths."
+                    )
+                _training_worker(
+                    job_id,
+                    command,
+                    paddleocr_dir,
+                    config_path,
+                    checkpoint_dir,
+                    use_gpu,
+                )
+        else:
+            _training_worker(
+                job_id,
+                command,
+                paddleocr_dir,
+                config_path,
+                checkpoint_dir,
+                use_gpu,
+            )
+    except Exception as exc:
+        _append_log(job_id, f"ERROR: {type(exc).__name__}: {exc}")
+        _finish(job_id, "failed", error=str(exc))
 
 
 def _training_worker(
