@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import csv
 import io
-from concurrent.futures import ThreadPoolExecutor
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -543,13 +543,13 @@ def test_atomic_text_writer_uses_unique_temporary_files_and_cleans_up(tmp_path: 
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         futures = [
-            executor.submit(_atomic_write_text, destination, "first\\n"),
-            executor.submit(_atomic_write_text, destination, "second\\n"),
+            executor.submit(_atomic_write_text, destination, "first\n"),
+            executor.submit(_atomic_write_text, destination, "second\n"),
         ]
         for future in futures:
             future.result()
 
-    assert destination.read_text(encoding="utf-8") in {"first\\n", "second\\n"}
+    assert destination.read_text(encoding="utf-8") in {"first\n", "second\n"}
     assert not list(tmp_path.glob(".manifest.jsonl.*.tmp"))
 
 
@@ -599,7 +599,7 @@ def test_deleting_sample_keeps_image_referenced_by_another_manifest_entry(tmp_pa
     survivor["crop_sha256"] = shared["crop_sha256"]
     survivor["text"] = shared["text"]
     manifest_path.write_text(
-        "".join(json.dumps(item, sort_keys=True) + "\\n" for item in entries),
+        "".join(json.dumps(item, sort_keys=True) + "\n" for item in entries),
         encoding="utf-8",
     )
     shared_path = dataset_dir / shared["image_path"]
