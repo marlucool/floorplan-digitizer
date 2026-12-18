@@ -849,7 +849,6 @@ def test_async_crop_import_keeps_event_loop_responsive_while_dataset_lock_is_con
     import asyncio
     import threading
     import time
-    from concurrent.futures import Future
     from io import BytesIO
 
     from fastapi import UploadFile
@@ -890,15 +889,19 @@ def test_async_crop_import_keeps_event_loop_responsive_while_dataset_lock_is_con
                 verified=True,
             )
         )
+        started_at = time.monotonic()
         try:
-            await asyncio.wait_for(asyncio.to_thread(started.wait, 1.0), timeout=1.5)
-            probe_started = time.monotonic()
+            worker_started = await asyncio.wait_for(
+                asyncio.to_thread(started.wait, 1.0),
+                timeout=1.5,
+            )
+            assert worker_started, "The simulated dataset operation did not start."
             await asyncio.wait_for(asyncio.sleep(0.01), timeout=0.2)
-            probe_elapsed = time.monotonic() - probe_started
+            responsive_elapsed = time.monotonic() - started_at
         finally:
             release.set()
             fallback_release.cancel()
-        return probe_elapsed, await request
+        return responsive_elapsed, await request
 
     elapsed, result = asyncio.run(exercise())
 
