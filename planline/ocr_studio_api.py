@@ -18,6 +18,7 @@ from typing import Any
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -697,11 +698,17 @@ async def import_ocr_dataset_archive(
                     resolved_image = (csv_path.parent / image_path).resolve()
                     if not resolved_image.is_relative_to(extract_root) or not resolved_image.is_file():
                         raise ValueError(f"CSV image on row {row_number} is missing or outside the archive.")
-            result = import_crop_csv(csv_path, dataset_dir, text_style=text_style)
+            result = await run_in_threadpool(
+                import_crop_csv,
+                csv_path,
+                dataset_dir,
+                text_style=text_style,
+            )
     except (OSError, ValueError, zipfile.BadZipFile, csv.Error) as exc:
         raise HTTPException(status_code=422, detail=f"Dataset archive could not be imported: {exc}") from exc
 
-    return {**result, "dataset": _dataset_payload(dataset_id, dataset_dir)}
+    payload = await run_in_threadpool(_dataset_payload, dataset_id, dataset_dir)
+    return {**result, "dataset": payload}
 
 
 @router.post("/datasets/{dataset_id}/import-review", status_code=201)
@@ -740,7 +747,8 @@ async def import_verified_review_crops(
             review_path = temporary_dir / "review.json"
             image_path.write_bytes(image_bytes)
             review_path.write_text(review_json, encoding="utf-8")
-            result = export_review_crops(
+            result = await run_in_threadpool(
+                export_review_crops,
                 review_path,
                 image_path,
                 dataset_dir,
@@ -750,7 +758,8 @@ async def import_verified_review_crops(
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=f"Review crops could not be imported: {exc}") from exc
 
-    return {**result, "dataset": _dataset_payload(dataset_id, dataset_dir)}
+    payload = await run_in_threadpool(_dataset_payload, dataset_id, dataset_dir)
+    return {**result, "dataset": payload}
 
 
 @router.get("/datasets/{dataset_id}/samples/{crop_id}/image")
@@ -792,7 +801,8 @@ async def add_ocr_crop(
     if len(image_bytes) > MAX_CROP_BYTES:
         raise HTTPException(status_code=413, detail="Crop image limit is 25 MB.")
     try:
-        result = add_crop_sample(
+        result = await run_in_threadpool(
+            add_crop_sample,
             dataset_dir,
             image_bytes,
             filename,
@@ -803,7 +813,8 @@ async def add_ocr_crop(
         )
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return {**result, "dataset": _dataset_payload(dataset_id, dataset_dir)}
+    payload = await run_in_threadpool(_dataset_payload, dataset_id, dataset_dir)
+    return {**result, "dataset": payload}
 
 
 @router.patch("/datasets/{dataset_id}/samples/{crop_id}")
