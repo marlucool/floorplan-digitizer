@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import pytest
 import zipfile
 from pathlib import Path
@@ -396,3 +397,102 @@ def test_cached_checkpoint_is_rejected_when_hash_does_not_match(
 def test_training_asset_variant_is_validated(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="mobile or server"):
         ocr_training_assets.training_assets_status("invalid", root=tmp_path)
+
+@pytest.mark.skipif(os.name != "posix", reason="Creating dangling symlinks is not consistently available on Windows.")
+@pytest.mark.parametrize("symlink_kind", ["train.py", "__pycache__", "pyc"])
+def test_pinned_source_preparation_repairs_cached_symlink_as_cache_miss(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    symlink_kind: str,
+) -> None:
+    import os
+
+    paths = ocr_training_assets._paths(tmp_path / "assets", "mobile")
+    paths["root"].mkdir(parents=True, exist_ok=True)
+
+    expected_root = tmp_path / "expected"
+    (expected_root / "tools").mkdir(parents=True)
+    (expected_root / "tools" / "train.py").write_text(
+        "print('pinned')\\n",
+        encoding="utf-8",
+    )
+    expected_digest = ocr_training_assets._source_tree_sha256(expected_root)
+    assert expected_digest is not None
+    monkeypatch.setattr(
+        ocr_training_assets,
+        "EXPECTED_SOURCE_TREE_MANIFEST_SHA256",
+        expected_digest,
+    )
+
+    paths["source_dir"].mkdir(parents=True)
+    if symlink_kind == "train.py":
+        (paths["source_dir"] / "tools").mkdir()
+        link = paths["source_dir"] / "tools" / "train.py"
+        link.symlink_to(tmp_path / "missing-train.py")
+    elif symlink_kind == "__pycache__":
+        link = paths["source_dir"] / "__pycache__"
+        link.symlink_to(tmp_path / "missing-pycache", target_is_directory=True)
+    else:
+        link = paths["source_dir"] / "stale.pyc"
+        link.symlink_to(tmp_path / "missing-bytecode.pyc")
+
+    archive_path = paths["archive_path"]
+    archive_path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        archive.writestr(
+            f"PaddleOCR-{ocr_training_assets.PADDLEOCR_VERSION}/tools/train.py",
+            "print('pinned')\\n",
+        )
+
+    source_digest, tree_digest = ocr_training_assets._prepare_pinned_source(paths)
+
+    assert source_digest == hashlib.sha256(archive_path.read_bytes()).hexdigest()
+    assert tree_digest == expected_digest
+    assert not link.is_symlink()
+    assert (paths["source_dir"] / "tools" / "train.py").read_text(encoding="utf-8") == "print('pinned')\\n"
+
+@pytest.mark.parametrize(
+    ("source_kind", "checkpoint_variant", "selected_variant", "expected"),
+    [
+        ("managed", "mobile", "mobile", True),
+        ("custom", None, "mobile", False),
+        ("managed", "server", "mobile", "reject"),
+        ("custom", "mobile", "mobile", "reject"),
+        ("managed", None, "mobile", "reject"),
+    ],
+)
+def test_managed_training_asset_pair_classification(
+    tmp_path: Path,
+    source_kind: str,
+    checkpoint_variant: str | None,
+    selected_variant: str,
+    expected: bool | str,
+) -> None:
+    root = tmp_path / "managed"
+    selected_paths = ocr_training_assets._paths(root, selected_variant)
+    source = (
+        selected_paths["source_dir"]
+        if source_kind == "managed"
+        else tmp_path / "custom" / "PaddleOCR"
+    )
+    weights = (
+        ocr_training_assets._paths(root, checkpoint_variant)["weights_path"]
+        if checkpoint_variant is not None
+        else tmp_path / "custom" / "weights.pdparams"
+    )
+
+    if expected == "reject":
+        with pytest.raises(ValueError, match="managed asset paths|managed checkpoint"):
+            ocr_training_assets.classify_managed_training_asset_pair(
+                source,
+                weights,
+                selected_variant,
+                root=root,
+            )
+    else:
+        assert ocr_training_assets.classify_managed_training_asset_pair(
+            source,
+            weights,
+            selected_variant,
+            root=root,
+        ) is expected
