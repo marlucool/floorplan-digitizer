@@ -944,3 +944,28 @@ def test_training_route_preserves_fully_custom_asset_path_pairs(
     assert response.status_code == 202
     assert captured["paddleocr_dir"] == Path(custom["paddleocr_dir"])
     assert captured["pretrained_model"] == Path(custom["pretrained_model"])
+
+def test_training_route_rejects_invalid_model_variant_before_custom_path_handling(
+    monkeypatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        ocr_studio_api,
+        "classify_managed_training_asset_pair",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("Invalid model variants must be rejected by request validation.")
+        ),
+    )
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+
+    response = client.post(
+        "/api/ocr/datasets/example/train",
+        json={
+            "paddleocr_dir": str(tmp_path / "custom-source"),
+            "pretrained_model": str(tmp_path / "custom-model.pdparams"),
+            "model_variant": "not-a-model",
+        },
+    )
+
+    assert response.status_code == 422
