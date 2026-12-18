@@ -1,6 +1,8 @@
 """Launch Planline in a native desktop window backed by its local API."""
 from __future__ import annotations
 
+import secrets
+
 import socket
 import sys
 import threading
@@ -36,6 +38,9 @@ def main() -> int:
     import uvicorn
 
     from .api import app
+
+    # A per-launch secret authorizes browser mutations from this desktop session.
+    app.state.local_api_token = secrets.token_urlsafe(32)
 
     port = _available_local_port()
     server = uvicorn.Server(

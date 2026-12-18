@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import cv2
 import numpy as np
 import pytest
@@ -559,3 +560,472 @@ def test_all_api_routes_are_documented_in_architecture() -> None:
 
     assert not missing, "Undocumented API routes: " + ", ".join(missing)
 
+
+def _local_request_scope(
+    *,
+    host: str = "localhost",
+    client: str = "127.0.0.1",
+    scheme: str = "http",
+    method: str = "GET",
+) -> dict:
+    return {
+        "type": "http",
+        "method": method,
+        "scheme": scheme,
+        "path": "/api/health",
+        "headers": [],
+        "client": (client, 8000),
+        "server": ("localhost", 8000),
+        "http_version": "1.1",
+    }
+
+
+def test_local_api_rejects_untrusted_host_header_from_loopback_client() -> None:
+    rejection = api.LocalApiRequestGuardMiddleware._request_rejection(
+        _local_request_scope(),
+        {"host": "attacker.example"},
+    )
+    assert rejection is not None
+    assert rejection[0] == 400
+
+
+def test_local_api_rejects_non_loopback_peers_even_with_local_host() -> None:
+    rejection = api.LocalApiRequestGuardMiddleware._request_rejection(
+        _local_request_scope(client="192.0.2.10"),
+        {"host": "localhost"},
+    )
+    assert rejection is not None
+    assert rejection[0] == 403
+
+
+def test_local_api_rejects_cross_origin_and_cross_site_requests() -> None:
+    middleware = api.LocalApiRequestGuardMiddleware
+    scope = _local_request_scope()
+    assert middleware._request_rejection(
+        scope,
+        {"host": "localhost", "origin": "https://attacker.example"},
+    )[0] == 403
+    assert middleware._request_rejection(
+        scope,
+        {"host": "localhost", "sec-fetch-site": "cross-site"},
+    )[0] == 403
+
+
+def test_local_api_rejects_state_changing_requests_without_origin() -> None:
+    rejection = api.LocalApiRequestGuardMiddleware._request_rejection(
+        _local_request_scope(method="POST"),
+        {"host": "localhost"},
+    )
+    assert rejection is not None
+    assert rejection[0] == 403
+
+
+def test_local_api_accepts_same_origin_requests_from_loopback_peer() -> None:
+    scope = _local_request_scope()
+    assert api.LocalApiRequestGuardMiddleware._request_rejection(
+        scope,
+        {
+            "host": "localhost",
+            "origin": "http://localhost",
+            "sec-fetch-site": "same-origin",
+        },
+    ) is None
+
+
+
+
+
+
+def test_import_review_body_limit_includes_source_metadata_and_multipart_overhead(
+    monkeypatch,
+) -> None:
+    # Keep this test small while exercising the same combined limit used by
+    # a maximum-size 25 MiB source, 2 MiB review JSON, and multipart framing.
+    monkeypatch.setattr(api, "_MAX_OCR_REVIEW_SOURCE_BYTES", 32)
+    monkeypatch.setattr(api, "_MAX_OCR_REVIEW_METADATA_BYTES", 16)
+    monkeypatch.setattr(api, "_MULTIPART_BODY_OVERHEAD_BYTES", 8)
+    monkeypatch.setattr(api, "MAX_UPLOAD_BYTES", 32)
+
+    body = b"x" * (32 + 16 + 8)
+    scope = _local_request_scope()
+    scope.update({
+        "method": "POST",
+        "path": "/api/ocr/datasets/handwriting/import-review",
+        "headers": [
+            (b"host", b"localhost"),
+            (b"origin", b"http://localhost"),
+            (b"content-length", str(len(body)).encode("ascii")),
+        ],
+    })
+    sent = []
+    reached_app = False
+
+    async def receive():
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(_scope, _receive, _send):
+        nonlocal reached_app
+        reached_app = True
+
+    async def exercise():
+        middleware = api.LocalApiRequestGuardMiddleware(downstream)
+        await middleware(scope, receive, send)
+
+    asyncio.run(exercise())
+
+    assert reached_app is True
+    assert not sent
+    assert api.LocalApiRequestGuardMiddleware._body_limit(
+        "POST", "/api/ocr/datasets/handwriting/import-review"
+    ) == len(body)
+
+
+def test_chunked_upload_is_capped_before_multipart_parsing(monkeypatch) -> None:
+    monkeypatch.setattr(api, "MAX_UPLOAD_BYTES", 32)
+    monkeypatch.setattr(api, "_MULTIPART_BODY_OVERHEAD_BYTES", 0)
+    middleware = next(
+        item.cls for item in api.app.user_middleware
+        if item.cls is api.LocalApiRequestGuardMiddleware
+    )
+    reached_app = False
+    messages = [
+        {"type": "http.request", "body": b"x" * 20, "more_body": True},
+        {"type": "http.request", "body": b"y" * 20, "more_body": False},
+    ]
+    sent = []
+
+    async def receive():
+        return messages.pop(0)
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        nonlocal reached_app
+        reached_app = True
+
+    async def run():
+        guard = middleware(downstream)
+        await guard(
+            {
+                "type": "http",
+                "method": "POST",
+                "scheme": "http",
+                "path": "/api/analyze",
+                "headers": [(b"host", b"localhost"), (b"origin", b"http://localhost")],
+                "client": ("127.0.0.1", 8000),
+                "server": ("localhost", 8000),
+                "http_version": "1.1",
+            },
+            receive,
+            send,
+        )
+
+    asyncio.run(run())
+    assert reached_app is False
+    assert sent[0]["status"] == 413, sent
+
+
+def test_local_api_middleware_decodes_and_rejects_cross_origin_asgi_headers() -> None:
+    middleware = next(
+        item.cls for item in api.app.user_middleware
+        if item.cls is api.LocalApiRequestGuardMiddleware
+    )
+    sent = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        raise AssertionError("Cross-origin request reached the application.")
+
+    async def run():
+        guard = middleware(downstream)
+        await guard(
+            {
+                "type": "http",
+                "method": "POST",
+                "scheme": "http",
+                "path": "/api/analyze",
+                "headers": [
+                    (b"host", b"localhost"),
+                    (b"origin", b"https://attacker.example"),
+                ],
+                "client": ("127.0.0.1", 8000),
+                "server": ("localhost", 8000),
+                "http_version": "1.1",
+            },
+            receive,
+            send,
+        )
+
+    asyncio.run(run())
+    assert sent[0]["status"] == 403
+
+
+def test_local_api_middleware_rejects_duplicate_host_headers() -> None:
+    middleware = next(
+        item.cls for item in api.app.user_middleware
+        if item.cls is api.LocalApiRequestGuardMiddleware
+    )
+    sent = []
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        raise AssertionError("Ambiguous Host request reached the application.")
+
+    async def run():
+        guard = middleware(downstream)
+        await guard(
+            {
+                "type": "http",
+                "method": "GET",
+                "scheme": "http",
+                "path": "/api/health",
+                "headers": [
+                    (b"host", b"localhost"),
+                    (b"host", b"attacker.example"),
+                ],
+                "client": ("127.0.0.1", 8000),
+                "server": ("localhost", 8000),
+                "http_version": "1.1",
+            },
+            receive,
+            send,
+        )
+
+    asyncio.run(run())
+    assert sent[0]["status"] == 400
+
+
+def test_local_api_mutations_require_the_per_launch_session_cookie() -> None:
+    middleware = api.LocalApiRequestGuardMiddleware
+    token = "test-session-secret"
+    assert middleware._session_rejection("POST", {}, token) == (
+        403, "The local Planline session is missing or invalid."
+    )
+    assert middleware._session_rejection(
+        "POST", {"cookie": "planline_local_session=wrong"}, token
+    ) == (403, "The local Planline session is missing or invalid.")
+    assert middleware._session_rejection(
+        "POST", {"cookie": f"planline_local_session={token}"}, token
+    ) is None
+    assert middleware._session_rejection(
+        "POST", {"cookie": f'planline_local_session="{token}"'}, token
+    ) is None
+    assert middleware._session_rejection(
+        "POST", {"cookie": 'planline_local_session="\\351"'}, token
+    ) == (403, "The local Planline session is missing or invalid.")
+    assert middleware._session_rejection("GET", {}, token) is None
+
+
+def test_local_api_issues_session_cookie_on_initial_document_request() -> None:
+    from types import SimpleNamespace
+
+    middleware = api.LocalApiRequestGuardMiddleware
+    sent = []
+    scope = _local_request_scope(method="GET")
+    scope["path"] = "/"
+    scope["app"] = SimpleNamespace(state=SimpleNamespace(local_api_token="test-session-secret"))
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok", "more_body": False})
+
+    async def run():
+        await middleware(downstream)(scope, receive, send)
+
+    asyncio.run(run())
+    response_headers = dict(sent[0]["headers"])
+    cookie = response_headers[b"set-cookie"].decode("ascii")
+    assert cookie.startswith("planline_local_session=test-session-secret;")
+    assert "HttpOnly" in cookie
+    assert "SameSite=Strict" in cookie
+    assert "Path=/" in cookie
+
+
+def test_local_api_middleware_rejects_mutation_without_current_session_cookie() -> None:
+    from types import SimpleNamespace
+
+    middleware = next(
+        item.cls for item in api.app.user_middleware
+        if item.cls is api.LocalApiRequestGuardMiddleware
+    )
+    reached_app = False
+    sent = []
+    scope = _local_request_scope(method="POST")
+    scope["path"] = "/api/validate-dimension-chain"
+    scope["headers"] = [
+        (b"host", b"localhost"),
+        (b"origin", b"http://localhost"),
+    ]
+    scope["app"] = SimpleNamespace(state=SimpleNamespace(local_api_token="launch-secret"))
+
+    async def receive():
+        return {"type": "http.request", "body": b"{}", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        nonlocal reached_app
+        reached_app = True
+
+    async def run():
+        await middleware(downstream)(scope, receive, send)
+
+    asyncio.run(run())
+    assert reached_app is False
+    assert sent[0]["status"] == 403
+
+
+def test_local_api_middleware_accepts_mutation_with_current_session_cookie() -> None:
+    from types import SimpleNamespace
+
+    middleware = next(
+        item.cls for item in api.app.user_middleware
+        if item.cls is api.LocalApiRequestGuardMiddleware
+    )
+    reached_app = False
+    sent = []
+    scope = _local_request_scope(method="POST")
+    scope["path"] = "/api/validate-dimension-chain"
+    scope["headers"] = [
+        (b"host", b"localhost"),
+        (b"origin", b"http://localhost"),
+        (b"cookie", b"planline_local_session=launch-secret"),
+    ]
+    scope["app"] = SimpleNamespace(state=SimpleNamespace(local_api_token="launch-secret"))
+
+    async def receive():
+        return {"type": "http.request", "body": b"{}", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        nonlocal reached_app
+        reached_app = True
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok", "more_body": False})
+
+    async def run():
+        await middleware(downstream)(scope, receive, send)
+
+    asyncio.run(run())
+    assert reached_app is True
+    assert sent[0]["status"] == 200
+
+
+def test_local_api_accepts_same_origin_browser_requests() -> None:
+    client = TestClient(api.app)
+    response = client.get(
+        "/api/health",
+        headers={"origin": "http://testserver", "sec-fetch-site": "same-origin"},
+    )
+    assert response.status_code == 200
+
+
+
+def test_desktop_session_cookie_round_trips_through_the_real_app(monkeypatch) -> None:
+    token = "planline-test-session-123"
+    monkeypatch.setattr(api.app.state, "local_api_token", token, raising=False)
+    payload = {
+        "segment_values": ["3000"],
+        "segment_verified": [True],
+        "overall_value": "3000",
+        "overall_verified": True,
+        "unit": "mm",
+    }
+
+    without_session = TestClient(api.app)
+    rejected = without_session.post("/api/validate-dimension-chain", json=payload)
+    assert rejected.status_code == 403
+
+    desktop_client = TestClient(api.app)
+    home = desktop_client.get("/")
+    assert home.status_code == 200
+    cookie = home.headers["set-cookie"]
+    assert "planline_local_session=" + token in cookie
+    assert "HttpOnly" in cookie
+    assert "SameSite=Strict" in cookie
+
+    accepted = desktop_client.post("/api/validate-dimension-chain", json=payload)
+    assert accepted.status_code == 200
+
+
+def test_local_api_upload_body_limits_match_upload_endpoints() -> None:
+    guard = api.LocalApiRequestGuardMiddleware
+    overhead = api._MULTIPART_BODY_OVERHEAD_BYTES
+    assert guard._body_limit("POST", "/api/analyze") == api.MAX_UPLOAD_BYTES + overhead
+    assert guard._body_limit("POST", "/api/ocr/datasets/example/import-archive") == (
+        api._MAX_OCR_ARCHIVE_UPLOAD_BYTES + overhead
+    )
+    assert guard._body_limit("POST", "/api/ocr/recognize-review") == (
+        api._MAX_OCR_REVIEW_SOURCE_BYTES
+        + api._MAX_OCR_REVIEW_METADATA_BYTES
+        + overhead
+    )
+    assert guard._body_limit("POST", "/api/validate-dimension-chain") == (
+        api._DEFAULT_REQUEST_BODY_LIMIT
+    )
+
+
+def test_local_api_allows_recognize_review_bodies_above_default_limit() -> None:
+    from types import SimpleNamespace
+
+    middleware = api.LocalApiRequestGuardMiddleware
+    payload = b"x" * (16 * 1024 * 1024 + 1)
+    sent = []
+    received_size = 0
+    scope = _local_request_scope(method="POST")
+    scope["path"] = "/api/ocr/recognize-review"
+    scope["headers"] = [
+        (b"host", b"localhost"),
+        (b"origin", b"http://localhost"),
+        (b"cookie", b"planline_local_session=large-upload-session"),
+        (b"content-length", str(len(payload)).encode("ascii")),
+    ]
+    scope["app"] = SimpleNamespace(
+        state=SimpleNamespace(local_api_token="large-upload-session")
+    )
+
+    async def receive():
+        return {"type": "http.request", "body": payload, "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        nonlocal received_size
+        while True:
+            message = await receive()
+            received_size += len(message.get("body", b""))
+            if not message.get("more_body", False):
+                break
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok", "more_body": False})
+
+    async def run():
+        await middleware(downstream)(scope, receive, send)
+
+    asyncio.run(run())
+    assert received_size == len(payload)
+    assert sent[0]["status"] == 200
