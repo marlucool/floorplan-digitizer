@@ -18,9 +18,13 @@ from .dxf_export import (
 
 
 def assess_geometry_quality(request: ManualGeometryDXFRequest) -> dict[str, Any]:
-    """Return a QA report for the same request the DXF exporter would receive.
+    """Return a QA report for a request that already passed model validation.
 
-    The report records, without changing anything:
+    Callers must hand this function a fully constructed request: pydantic
+    rejects malformed geometry (zero-length walls, non-finite points, ...)
+    before this function is ever called, so the exporter_validation check
+    only ever sees model-valid input. The report records, without changing
+    anything:
     - whether the request passes the exporter's own validation,
     - the calibration state and the derived millimetre-per-pixel scales,
     - per-collection counts (walls, rooms, openings, dimension annotations),
@@ -31,6 +35,7 @@ def assess_geometry_quality(request: ManualGeometryDXFRequest) -> dict[str, Any]
     summary: dict[str, int] = {}
 
     # 1. Exporter validation: the same gate export_manual_geometry_dxf applies.
+    # Only model-valid requests reach here (see the docstring above).
     try:
         export_manual_geometry_dxf(request)
         checks.append({
