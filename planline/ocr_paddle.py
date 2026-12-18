@@ -19,9 +19,17 @@ MODEL_DEFAULT = "PP-OCRv5_mobile_rec"
 def _result_payload(result: Any) -> dict[str, Any]:
     payload = getattr(result, "json", None)
     if callable(payload):
-        payload = payload()
+        try:
+            payload = payload()
+        except (TypeError, ValueError, RuntimeError):
+            return {}
     if isinstance(payload, str):
-        payload = json.loads(payload)
+        try:
+            payload = json.loads(payload)
+        except json.JSONDecodeError:
+            # A malformed result string must not abort recognition of the
+            # remaining crops; treat it as an unreadable result instead.
+            return {}
     if isinstance(payload, dict) and isinstance(payload.get("res"), dict):
         payload = payload["res"]
     if not isinstance(payload, dict):
