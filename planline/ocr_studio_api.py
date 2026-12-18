@@ -47,6 +47,7 @@ from .ocr_training_assets import (
     classify_managed_training_asset_pair,
     ensure_training_assets,
     training_assets_root,
+    training_assets_usage_lock,
     training_assets_status,
 )
 from .ocr_quality import audit_dataset
@@ -880,10 +881,19 @@ def start_ocr_training(dataset_id: str, request: StartTrainingRequest) -> dict[s
             use_managed_assets = True
 
         if use_managed_assets:
-            # UI fields are pre-filled from the local asset-status endpoint.
-            # Never trust those paths as proof that cached contents still match
-            # their pinned source/checkpoint digests.
-            assets = ensure_training_assets(request.model_variant)
+            # Asset provisioning must not make a second request wait behind an
+            # active training/export job before it receives a job ID or response.
+            # The worker re-verifies and holds this same re-entrant lock later.
+            with training_assets_usage_lock(wait=False) as acquired:
+                if not acquired:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            "Official OCR training assets are currently in use by another job. "
+                            "Retry after that job finishes."
+                        ),
+                    )
+                assets = ensure_training_assets(request.model_variant)
             paddleocr_dir = Path(assets["paddleocr_dir"])
             pretrained_model = Path(assets["pretrained_model"])
         else:
