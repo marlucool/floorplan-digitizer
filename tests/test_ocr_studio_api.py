@@ -841,3 +841,153 @@ def test_dataset_initialisation_failure_cleans_only_staging_directory(
     assert not (root / "handwriting").exists()
     assert len(staging_paths) == 1
     assert not staging_paths[0].exists()
+
+
+def test_training_route_reverifies_explicit_official_cache_paths(
+    monkeypatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(ocr_studio_api, "_require_supported_paddle_python", lambda: None)
+    monkeypatch.setattr(ocr_studio_api, "_paddle_gpu_available", lambda: False)
+    monkeypatch.setattr(ocr_studio_api, "_dataset_dir", lambda dataset_id: tmp_path)
+    from planline.ocr_training_assets import _paths
+
+    managed_paths = _paths(tmp_path / "managed", "mobile")
+    managed = {
+        "source_dir": managed_paths["source_dir"],
+        "weights_path": managed_paths["weights_path"],
+    }
+    monkeypatch.setattr(ocr_studio_api, "training_assets_root", lambda: tmp_path / "managed")
+    prepared = {
+        "paddleocr_dir": str(tmp_path / "verified" / "PaddleOCR"),
+        "pretrained_model": str(tmp_path / "verified" / "model.pdparams"),
+    }
+    ensured: list[str] = []
+
+    def fake_ensure(variant: str):
+        ensured.append(variant)
+        return prepared
+
+    monkeypatch.setattr(ocr_studio_api, "ensure_training_assets", fake_ensure)
+    captured: dict[str, object] = {}
+
+    def fake_start_training(dataset_dir, paddleocr_dir, pretrained_model, **kwargs):
+        captured.update({
+            "paddleocr_dir": paddleocr_dir,
+            "pretrained_model": pretrained_model,
+            **kwargs,
+        })
+        return {"job_id": "verified-managed-training"}
+
+    monkeypatch.setattr(ocr_studio_api, "start_training_job", fake_start_training)
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+
+    response = client.post(
+        "/api/ocr/datasets/example/train",
+        json={
+            "paddleocr_dir": str(managed["source_dir"]),
+            "pretrained_model": str(managed["weights_path"]),
+            "model_variant": "mobile",
+        },
+    )
+
+    assert response.status_code == 202
+    assert ensured == ["mobile"]
+    assert captured["paddleocr_dir"] == Path(prepared["paddleocr_dir"])
+    assert captured["pretrained_model"] == Path(prepared["pretrained_model"])
+
+
+def test_training_route_preserves_fully_custom_asset_path_pairs(
+    monkeypatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(ocr_studio_api, "_require_supported_paddle_python", lambda: None)
+    monkeypatch.setattr(ocr_studio_api, "_paddle_gpu_available", lambda: False)
+    monkeypatch.setattr(ocr_studio_api, "_dataset_dir", lambda dataset_id: tmp_path)
+    monkeypatch.setattr(ocr_studio_api, "training_assets_root", lambda: tmp_path / "managed")
+    monkeypatch.setattr(
+        ocr_studio_api,
+        "ensure_training_assets",
+        lambda _variant: (_ for _ in ()).throw(AssertionError("Custom assets must not be reprovisioned.")),
+    )
+    custom = {
+        "paddleocr_dir": str(tmp_path / "custom-source"),
+        "pretrained_model": str(tmp_path / "custom-model.pdparams"),
+    }
+    captured: dict[str, object] = {}
+
+    def fake_start_training(dataset_dir, paddleocr_dir, pretrained_model, **kwargs):
+        captured["paddleocr_dir"] = paddleocr_dir
+        captured["pretrained_model"] = pretrained_model
+        return {"job_id": "custom-training"}
+
+    monkeypatch.setattr(ocr_studio_api, "start_training_job", fake_start_training)
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+
+    response = client.post(
+        "/api/ocr/datasets/example/train",
+        json=custom,
+    )
+
+    assert response.status_code == 202
+    assert captured["paddleocr_dir"] == Path(custom["paddleocr_dir"])
+    assert captured["pretrained_model"] == Path(custom["pretrained_model"])
+
+def test_training_route_rejects_invalid_model_variant_before_custom_path_handling(
+    monkeypatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(
+        ocr_studio_api,
+        "classify_managed_training_asset_pair",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("Invalid model variants must be rejected by request validation.")
+        ),
+    )
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+
+    response = client.post(
+        "/api/ocr/datasets/example/train",
+        json={
+            "paddleocr_dir": str(tmp_path / "custom-source"),
+            "pretrained_model": str(tmp_path / "custom-model.pdparams"),
+            "model_variant": "not-a-model",
+        },
+    )
+
+    assert response.status_code == 422
+
+def test_training_route_returns_actionable_conflict_when_managed_assets_are_busy(
+    monkeypatch, tmp_path: Path
+) -> None:
+    from planline.ocr_training_assets import _ASSET_USE_LOCK
+
+    monkeypatch.setattr(ocr_studio_api, "_require_supported_paddle_python", lambda: None)
+    monkeypatch.setattr(ocr_studio_api, "_paddle_gpu_available", lambda: False)
+    monkeypatch.setattr(ocr_studio_api, "training_assets_root", lambda: tmp_path / "managed")
+    monkeypatch.setattr(ocr_studio_api, "_dataset_dir", lambda _dataset_id: tmp_path)
+    monkeypatch.setattr(
+        ocr_studio_api,
+        "ensure_training_assets",
+        lambda *_args: (_ for _ in ()).throw(
+            AssertionError("Busy managed assets must be rejected before provisioning.")
+        ),
+    )
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+
+    _ASSET_USE_LOCK.acquire()
+    try:
+        response = client.post(
+            "/api/ocr/datasets/example/train",
+            json={"model_variant": "mobile"},
+        )
+    finally:
+        _ASSET_USE_LOCK.release()
+
+    assert response.status_code == 409
+    assert "currently in use by another job" in response.json()["detail"]

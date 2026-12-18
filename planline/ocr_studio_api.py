@@ -14,7 +14,7 @@ import threading
 import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from starlette.background import BackgroundTask
@@ -43,7 +43,13 @@ from .ocr_training import (
     start_benchmark_job,
     start_training_job,
 )
-from .ocr_training_assets import ensure_training_assets, training_assets_status
+from .ocr_training_assets import (
+    classify_managed_training_asset_pair,
+    ensure_training_assets,
+    training_assets_root,
+    training_assets_usage_lock,
+    training_assets_status,
+)
 from .ocr_quality import audit_dataset
 
 _OCR_INFERENCE_LOCK = threading.Lock()
@@ -85,13 +91,13 @@ class CreateSplitsRequest(BaseModel):
 
 
 class TrainingAssetsRequest(BaseModel):
-    model_variant: str = "mobile"
+    model_variant: Literal["mobile", "server"] = "mobile"
 
 
 class StartTrainingRequest(BaseModel):
     paddleocr_dir: str | None = Field(default=None, min_length=1, max_length=2048)
     pretrained_model: str | None = Field(default=None, min_length=1, max_length=2048)
-    model_variant: str = "mobile"
+    model_variant: Literal["mobile", "server"] = "mobile"
     epochs: int = Field(default=30, ge=1, le=500)
     batch_size: int = Field(default=8, ge=1, le=32)
     use_gpu: bool = False
@@ -865,12 +871,37 @@ def start_ocr_training(dataset_id: str, request: StartTrainingRequest) -> dict[s
         raise HTTPException(status_code=422, detail="Provide both training asset paths or leave both empty for automatic setup.")
     try:
         if request.paddleocr_dir and request.pretrained_model:
-            paddleocr_dir = Path(request.paddleocr_dir)
-            pretrained_model = Path(request.pretrained_model)
+            use_managed_assets = classify_managed_training_asset_pair(
+                request.paddleocr_dir,
+                request.pretrained_model,
+                request.model_variant,
+                root=training_assets_root(),
+            )
         else:
-            assets = ensure_training_assets(request.model_variant)
+            use_managed_assets = True
+
+        if use_managed_assets:
+            # Asset provisioning must not make a second request wait behind an
+            # active training/export job before it receives a job ID or response.
+            # The worker re-verifies and holds this same re-entrant lock later.
+            with training_assets_usage_lock(wait=False) as acquired:
+                if not acquired:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            "Official OCR training assets are currently in use by another job. "
+                            "Retry after that job finishes."
+                        ),
+                    )
+                assets = ensure_training_assets(request.model_variant)
             paddleocr_dir = Path(assets["paddleocr_dir"])
             pretrained_model = Path(assets["pretrained_model"])
+        else:
+            # Explicit user-selected custom pairs remain supported.
+            paddleocr_dir = Path(request.paddleocr_dir)
+            pretrained_model = Path(request.pretrained_model)
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Could not prepare official PaddleOCR training assets: {exc}") from exc
 

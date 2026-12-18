@@ -20,6 +20,12 @@ from pathlib import Path
 from typing import Any
 
 from .dataset import export_paddle_rec_dataset
+from .ocr_training_assets import (
+    classify_managed_training_asset_pair,
+    ensure_training_assets,
+    training_assets_root,
+    training_assets_usage_lock,
+)
 
 MODEL_CONFIGS = {
     "mobile": "configs/rec/PP-OCRv5/PP-OCRv5_mobile_rec.yml",
@@ -448,7 +454,88 @@ def start_training_job(
             "Fine-tuning starts from the selected pretrained recogniser; a small dataset can overfit.",
         ],
     }
-    return _start_thread(job, _training_worker, (job_id, command, source_dir, config_path, checkpoint_dir, use_gpu))
+    managed_assets = classify_managed_training_asset_pair(
+        source_dir,
+        checkpoint,
+        model_variant,
+        root=training_assets_root(),
+    )
+    return _start_thread(
+        job,
+        _training_worker_with_asset_lock,
+        (
+            job_id,
+            command,
+            source_dir,
+            checkpoint,
+            config_path,
+            checkpoint_dir,
+            use_gpu,
+            model_variant,
+            managed_assets,
+        ),
+    )
+
+
+def _training_worker_with_asset_lock(
+    job_id: str,
+    command: list[str],
+    paddleocr_dir: Path,
+    pretrained_model: Path,
+    config_path: Path,
+    checkpoint_dir: Path,
+    use_gpu: bool,
+    model_variant: str,
+    managed_assets: bool,
+) -> None:
+    """Keep managed assets stable for the full training and export lifecycle."""
+    try:
+        with _JOB_LOCK:
+            job = _JOBS.get(job_id)
+            cancel_event = job.get("cancel_event") if job is not None else None
+        if cancel_event is not None and cancel_event.is_set():
+            _finish(job_id, "cancelled")
+            return
+
+        if managed_assets:
+            with training_assets_usage_lock(cancel_event) as acquired:
+                if not acquired or (cancel_event is not None and cancel_event.is_set()):
+                    _finish(job_id, "cancelled")
+                    return
+                # The API provisions before queueing, but another repair could
+                # win the race before this worker starts. Reverify after taking
+                # the usage lock, then hold it until both training and export end.
+                assets = ensure_training_assets(model_variant)
+                if cancel_event is not None and cancel_event.is_set():
+                    _finish(job_id, "cancelled")
+                    return
+                if (
+                    Path(assets["paddleocr_dir"]).resolve() != paddleocr_dir.resolve()
+                    or Path(assets["pretrained_model"]).resolve() != pretrained_model.resolve()
+                ):
+                    raise RuntimeError(
+                        "The verified managed OCR assets do not match the queued training paths."
+                    )
+                _training_worker(
+                    job_id,
+                    command,
+                    paddleocr_dir,
+                    config_path,
+                    checkpoint_dir,
+                    use_gpu,
+                )
+        else:
+            _training_worker(
+                job_id,
+                command,
+                paddleocr_dir,
+                config_path,
+                checkpoint_dir,
+                use_gpu,
+            )
+    except Exception as exc:
+        _append_log(job_id, f"ERROR: {type(exc).__name__}: {exc}")
+        _finish(job_id, "failed", error=str(exc))
 
 
 def _training_worker(

@@ -253,3 +253,134 @@ def test_persisted_running_job_is_restored_as_interrupted_after_restart(
     assert "application restarted" in restored["error"]
     assert restored["logs"].splitlines() == ["training started", "epoch 1/10"]
     assert json.loads(state_path.read_text(encoding="utf-8"))["status"] == "interrupted"
+
+
+def test_managed_training_worker_holds_asset_usage_lock_and_reverifies(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import threading
+
+    from planline import ocr_training
+    from planline.ocr_training_assets import _ASSET_USE_LOCK
+
+    calls: list[tuple[str, bool]] = []
+
+    def probe_lock_from_another_thread() -> bool:
+        acquired = _ASSET_USE_LOCK.acquire(blocking=False)
+        if acquired:
+            _ASSET_USE_LOCK.release()
+        return acquired
+
+    def fake_ensure(model_variant: str):
+        assert model_variant == "mobile"
+        unlocked = threading.Thread(
+            target=lambda: calls.append(("ensure_probe", probe_lock_from_another_thread()))
+        )
+        unlocked.start()
+        unlocked.join(timeout=1)
+        assert not unlocked.is_alive()
+        assert calls[-1] == ("ensure_probe", False)
+        calls.append(("ensure", True))
+        return {
+            "paddleocr_dir": "/managed/PaddleOCR",
+            "pretrained_model": "/managed/mobile.pdparams",
+        }
+
+    def fake_worker(*_args) -> None:
+        unlocked = threading.Thread(
+            target=lambda: calls.append(("worker_probe", probe_lock_from_another_thread()))
+        )
+        unlocked.start()
+        unlocked.join(timeout=1)
+        assert not unlocked.is_alive()
+        assert calls[-1] == ("worker_probe", False)
+        calls.append(("worker", True))
+
+    monkeypatch.setattr(ocr_training, "ensure_training_assets", fake_ensure)
+    monkeypatch.setattr(ocr_training, "_training_worker", fake_worker)
+
+    ocr_training._training_worker_with_asset_lock(
+        "job-id",
+        ["python", "train.py"],
+        Path("/managed/PaddleOCR"),
+        Path("/managed/mobile.pdparams"),
+        Path("/managed/PaddleOCR/config.yml"),
+        Path("/dataset/training_runs/job/checkpoints"),
+        False,
+        "mobile",
+        True,
+    )
+
+    assert [name for name, _locked in calls if name in {"ensure", "worker"}] == [
+        "ensure",
+        "worker",
+    ]
+    assert calls == [
+        ("ensure_probe", False),
+        ("ensure", True),
+        ("worker_probe", False),
+        ("worker", True),
+    ]
+
+def test_managed_training_worker_can_cancel_while_waiting_for_asset_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import threading
+    import time
+
+    from planline import ocr_training
+    from planline.ocr_training_assets import _ASSET_USE_LOCK
+
+    job_id = "cancel-waiting-managed-job"
+    cancel_event = threading.Event()
+    _ASSET_USE_LOCK.acquire()
+    ocr_training._JOBS[job_id] = {"cancel_event": cancel_event}
+    waiting = threading.Event()
+    finished: list[tuple[str, str]] = []
+    original_lock = ocr_training.training_assets_usage_lock
+
+    def observed_lock(event=None):
+        waiting.set()
+        return original_lock(event, poll_interval=0.02)
+
+    monkeypatch.setattr(ocr_training, "training_assets_usage_lock", observed_lock)
+    monkeypatch.setattr(
+        ocr_training,
+        "ensure_training_assets",
+        lambda *_args: (_ for _ in ()).throw(
+            AssertionError("Cancelled queued jobs must not verify or provision assets.")
+        ),
+    )
+    monkeypatch.setattr(
+        ocr_training,
+        "_finish",
+        lambda identifier, status, **_fields: finished.append((identifier, status)),
+    )
+
+    def run_worker() -> None:
+        ocr_training._training_worker_with_asset_lock(
+            job_id,
+            ["python", "train.py"],
+            Path("/managed/PaddleOCR"),
+            Path("/managed/mobile.pdparams"),
+            Path("/managed/PaddleOCR/config.yml"),
+            Path("/dataset/training_runs/job/checkpoints"),
+            False,
+            "mobile",
+            True,
+        )
+
+    worker = threading.Thread(target=run_worker)
+    try:
+        worker.start()
+        assert waiting.wait(timeout=1.0)
+        cancel_event.set()
+        worker.join(timeout=0.75)
+        assert not worker.is_alive(), "Cancelled job remained blocked on the asset-use lock."
+        assert finished == [(job_id, "cancelled")]
+    finally:
+        cancel_event.set()
+        _ASSET_USE_LOCK.release()
+        ocr_training._JOBS.pop(job_id, None)
+        if worker.is_alive():
+            worker.join(timeout=1.0)
