@@ -19,6 +19,7 @@ import secrets
 import stat
 import shutil
 import sys
+import tempfile
 import threading
 import warnings
 from collections import Counter
@@ -631,6 +632,86 @@ def validate_dataset(dataset_dir: Path, *, validate_splits: bool = True) -> dict
         "dataset_dir": str(dataset_dir),
         "splits_present": split_path.exists(),
     }
+
+
+@_serialize_dataset_mutation
+def snapshot_dataset(dataset_dir: Path, destination: Path) -> dict[str, Any]:
+    """Create a validated, immutable copy of a dataset manifest, splits and crops."""
+    source_root = dataset_dir.resolve()
+    snapshot_dir = destination.expanduser().resolve()
+    if snapshot_dir == source_root or source_root.is_relative_to(snapshot_dir):
+        raise ValueError("Dataset snapshot destination cannot contain or replace the source dataset.")
+    if snapshot_dir.exists():
+        raise FileExistsError(f"Dataset snapshot destination already exists: {snapshot_dir}")
+
+    # Validate and copy while holding the source dataset's re-entrant lock. This
+    # makes the manifest, split plan and all referenced crops one consistent view.
+    validation = validate_dataset(source_root)
+    if not (source_root / SPLITS_NAME).is_file():
+        raise ValueError("Build source/writer-grouped train/validation/test splits before creating a snapshot.")
+    entries = _read_manifest_unlocked(source_root)
+
+    snapshot_relative: tuple[str, ...] | None = None
+    try:
+        snapshot_relative = snapshot_dir.relative_to(source_root).parts
+    except ValueError:
+        pass
+
+    copied_paths: set[str] = set()
+    if snapshot_relative:
+        for item in entries:
+            image_rel = item.get("image_path")
+            if not isinstance(image_rel, str):
+                raise ValueError(f"Sample {item.get('crop_id', '<unknown>')} has no image path.")
+            parts = PurePosixPath(image_rel).parts
+            if (
+                parts[: len(snapshot_relative)] == snapshot_relative
+                or snapshot_relative[: len(parts)] == parts
+            ):
+                raise ValueError("Dataset snapshot directory overlaps a referenced crop image path.")
+
+    snapshot_dir.parent.mkdir(parents=True, exist_ok=True)
+    staging_dir = Path(
+        tempfile.mkdtemp(
+            prefix=f".{snapshot_dir.name}.",
+            dir=snapshot_dir.parent,
+        )
+    )
+    try:
+        shutil.copy2(source_root / MANIFEST_NAME, staging_dir / MANIFEST_NAME)
+        shutil.copy2(source_root / SPLITS_NAME, staging_dir / SPLITS_NAME)
+
+        for item in entries:
+            image_rel = item["image_path"]
+            pure = PurePosixPath(image_rel)
+            if pure.is_absolute() or not pure.parts or ".." in pure.parts:
+                raise ValueError(f"Sample {item['crop_id']} has an unsafe image_path.")
+            relative = Path(*pure.parts)
+            relative_name = relative.as_posix()
+            if relative_name in copied_paths:
+                continue
+
+            source_image = (source_root / relative).resolve()
+            if not source_image.is_relative_to(source_root) or not source_image.is_file():
+                raise ValueError(f"Image file is missing or unsafe for sample {item['crop_id']}: {image_rel}")
+            target_image = staging_dir / relative
+            target_image.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source_image, target_image)
+            copied_paths.add(relative_name)
+
+        validate_dataset(staging_dir)
+        os.replace(staging_dir, snapshot_dir)
+        staging_dir = None
+        return {
+            "snapshot_dir": str(snapshot_dir),
+            "samples": validation["samples"],
+            "images": len(copied_paths),
+            "manifest_sha256": _sha256_file(snapshot_dir / MANIFEST_NAME),
+            "splits_sha256": _sha256_file(snapshot_dir / SPLITS_NAME),
+        }
+    finally:
+        if staging_dir is not None:
+            shutil.rmtree(staging_dir, ignore_errors=True)
 
 
 def _connected_group_ids(
