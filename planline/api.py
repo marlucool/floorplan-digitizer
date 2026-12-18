@@ -28,6 +28,7 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 try:
     from ezdxf.addons import odafc
@@ -83,6 +84,25 @@ def get_detector() -> Any:
             "Ultralytics is unavailable. Install the project requirements."
         ) from exc
     return YOLO(str(DETECTOR_PATH))
+
+
+def _detect_regions_serialized(
+    image: np.ndarray,
+    confidence_threshold: float,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Load the detector and run inference under the model lock.
+
+    The caller runs this synchronous function in Starlette's worker pool so
+    model construction and inference cannot block the ASGI event loop.
+    """
+    with _model_lock:
+        detector = get_detector()
+        return detect_regions(
+            detector,
+            image,
+            confidence_threshold,
+            serialise_detections,
+        )
 
 
 def _check_dimensions(width: int, height: int) -> None:
@@ -583,7 +603,12 @@ async def analyze_drawing(
         raise HTTPException(status_code=413, detail="Upload limit is 25 MB.")
 
     try:
-        image, source_info = decode_upload(data, filename, page_index=page_index)
+        image, source_info = await run_in_threadpool(
+            decode_upload,
+            data,
+            filename,
+            page_index=page_index,
+        )
     except OverflowError as exc:
         raise HTTPException(status_code=413, detail=str(exc)) from exc
     except ValueError as exc:
@@ -591,20 +616,19 @@ async def analyze_drawing(
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    processed_image = apply_image_adjustments(image, brightness=brightness, contrast=contrast)
+    processed_image = await run_in_threadpool(
+        apply_image_adjustments,
+        image,
+        brightness=brightness,
+        contrast=contrast,
+    )
 
     try:
-        # Serialize lazy model construction as well as inference. lru_cache
-        # protects its cache bookkeeping, but concurrent first calls can still
-        # execute the wrapped loader more than once.
-        with _model_lock:
-            detector = get_detector()
-            detections, inference_info = detect_regions(
-                detector,
-                processed_image,
-                confidence_threshold,
-                serialise_detections,
-            )
+        detections, inference_info = await run_in_threadpool(
+            _detect_regions_serialized,
+            processed_image,
+            confidence_threshold,
+        )
     except HTTPException:
         raise
     except FileNotFoundError as exc:
@@ -665,6 +689,10 @@ async def analyze_drawing(
         notes.append(
             f"Only the first {MAX_DIMENSION_CROPS} dimension-value candidates include review crops."
         )
+    preview_data_url = await run_in_threadpool(
+        make_preview_data_url,
+        processed_image,
+    )
     if source_info.get("note"):
         notes.append(source_info["note"])
 
@@ -673,7 +701,7 @@ async def analyze_drawing(
         "source": source_info,
         "image": {"width": width, "height": height},
         "preprocessing": {"brightness": brightness, "contrast": contrast, "method": "linear_intensity_only"},
-        "preview_data_url": make_preview_data_url(processed_image),
+        "preview_data_url": preview_data_url,
         "counts": counts,
         "confidence_threshold": confidence_threshold,
         "inference": inference_info,
