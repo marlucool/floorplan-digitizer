@@ -148,3 +148,150 @@ def test_installer_download_uses_unique_temporary_files(
     assert temporary_sources[0] != temporary_sources[1]
     assert all(not path.exists() for path in temporary_sources)
     assert destination.read_bytes() == payload
+
+def test_release_metadata_parser_rejects_invalid_utf8_and_non_object_payloads() -> None:
+    for payload in (b"\\xff", b"[]", b"null"):
+        with pytest.raises(updater.UpdateError, match="invalid release metadata"):
+            updater._parse_release_metadata(payload)
+
+
+def test_release_page_url_is_pinned_to_planline_github_releases() -> None:
+    expected = "https://github.com/marlucool/floorplan-digitizer/releases"
+    assert updater._safe_release_page_url(
+        "https://github.com/marlucool/floorplan-digitizer/releases/tag/planline-v0.1.4"
+    ).endswith("/releases/tag/planline-v0.1.4")
+    for supplied in (
+        "https://evil.example/release",
+        "http://github.com/marlucool/floorplan-digitizer/releases/tag/x",
+        "https://github.com.evil.example/marlucool/floorplan-digitizer/releases/tag/x",
+        "https://github.com/marlucool/floorplan-digitizer/releases/tag/x?redirect=https://evil.example",
+        "javascript:alert(1)",
+    ):
+        assert updater._safe_release_page_url(supplied) == expected
+
+
+def test_read_url_rejects_invalid_negative_and_oversized_content_length(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeResponse:
+        def __init__(self, length: str) -> None:
+            self.headers = {"Content-Length": length}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self, _size: int) -> bytes:
+            raise AssertionError("The body should not be read after an invalid length.")
+
+    for length in ("not-a-number", "-1"):
+        monkeypatch.setattr(
+            updater.urllib.request,
+            "urlopen",
+            lambda *_args, _length=length, **_kwargs: FakeResponse(_length),
+        )
+        with pytest.raises(updater.UpdateError, match="invalid Content-Length"):
+            updater._read_url("https://api.github.com/example", limit=10)
+
+    monkeypatch.setattr(
+        updater.urllib.request,
+        "urlopen",
+        lambda *_args, **_kwargs: FakeResponse("11"),
+    )
+    with pytest.raises(updater.UpdateError, match="larger than expected"):
+        updater._read_url("https://api.github.com/example", limit=10)
+
+
+def test_checksum_parser_rejects_duplicate_entries_and_invalid_utf8() -> None:
+    digest = "b" * 64
+    duplicate = (
+        f"{digest}  Planline-Setup.exe\\n"
+        f"{digest}  Planline-Setup.exe\\n"
+    ).encode("utf-8")
+    with pytest.raises(updater.UpdateError, match="exactly one"):
+        updater._checksum_for_installer(duplicate)
+    with pytest.raises(updater.UpdateError, match="not valid UTF-8"):
+        updater._checksum_for_installer(b"\\xff")
+
+
+def test_installer_download_rejects_malformed_content_length_and_cleans_temporary_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeResponse:
+        headers = {"Content-Length": "NaN"}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self, _size: int) -> bytes:
+            raise AssertionError("Installer body must not be read.")
+
+    monkeypatch.setattr(
+        updater.urllib.request,
+        "urlopen",
+        lambda *_args, **_kwargs: FakeResponse(),
+    )
+    destination = tmp_path / "Planline-Setup.exe"
+    with pytest.raises(updater.UpdateError, match="invalid Content-Length"):
+        updater._download_asset(
+            "https://github.com/marlucool/floorplan-digitizer/releases/download/"
+            "planline-v0.1.4/Planline-Setup.exe",
+            destination,
+        )
+    assert not destination.exists()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_update_installation_uses_a_single_release_metadata_snapshot(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    release_payload = json.dumps(release("99.0.0")).encode("utf-8")
+    checksum = "c" * 64
+    release_fetches = 0
+    download_urls: list[str] = []
+    launches: list[list[str]] = []
+
+    def read_url(url: str, **_kwargs: object) -> bytes:
+        nonlocal release_fetches
+        if url == updater.RELEASES_API:
+            release_fetches += 1
+            return release_payload
+        if url.endswith("/checksums.txt"):
+            return f"{checksum}  Planline-Setup.exe\\n".encode("utf-8")
+        raise AssertionError(f"Unexpected update URL: {url}")
+
+    monkeypatch.setattr(updater, "_read_url", read_url)
+    monkeypatch.setattr(
+        updater,
+        "_download_asset",
+        lambda url, _destination: download_urls.append(url) or checksum,
+    )
+    monkeypatch.setattr(updater.os, "name", "nt")
+    monkeypatch.setenv("PLANLINE_INSTALL_DIR", str(tmp_path / "installed"))
+    monkeypatch.setenv("PLANLINE_LAUNCHER_PID", "1234")
+    monkeypatch.setenv("PLANLINE_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("SystemRoot", str(tmp_path / "windows"))
+    monkeypatch.setattr(updater.Path, "is_file", lambda path: path.name == "powershell.exe")
+    monkeypatch.setattr(updater.subprocess, "DETACHED_PROCESS", 0, raising=False)
+    monkeypatch.setattr(updater.subprocess, "CREATE_NEW_PROCESS_GROUP", 0, raising=False)
+    monkeypatch.setattr(
+        updater.subprocess,
+        "Popen",
+        lambda args, **_kwargs: launches.append(args),
+    )
+
+    result = updater.stage_and_launch_update()
+
+    assert result["version"] == "99.0.0"
+    assert release_fetches == 1
+    assert len(download_urls) == 1
+    assert "/planline-v99.0.0/" in download_urls[0]
+    assert len(launches) == 1
+
