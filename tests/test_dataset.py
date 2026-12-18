@@ -601,10 +601,16 @@ def test_atomic_text_writer_preserves_destination_and_cleans_up_on_failure(
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits are not portable to Windows.")
-def test_new_dataset_manifest_and_splits_respect_restrictive_process_umask(
+@pytest.mark.parametrize(
+    ("process_umask", "expected_file_mode"),
+    [(0o022, 0o644), (0o077, 0o600)],
+)
+def test_new_dataset_manifest_and_splits_respect_process_umask(
     tmp_path: Path,
+    process_umask: int,
+    expected_file_mode: int,
 ) -> None:
-    original_umask = os.umask(0o077)
+    original_umask = os.umask(process_umask)
     try:
         dataset_dir = _three_group_dataset(tmp_path)
     finally:
@@ -612,8 +618,8 @@ def test_new_dataset_manifest_and_splits_respect_restrictive_process_umask(
 
     manifest_mode = stat.S_IMODE((dataset_dir / "manifest.jsonl").stat().st_mode)
     splits_mode = stat.S_IMODE((dataset_dir / "splits.json").stat().st_mode)
-    assert manifest_mode == 0o600
-    assert splits_mode == 0o600
+    assert manifest_mode == expected_file_mode
+    assert splits_mode == expected_file_mode
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits are not portable to Windows.")
