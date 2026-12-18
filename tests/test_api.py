@@ -886,3 +886,43 @@ def test_local_api_accepts_same_origin_browser_requests() -> None:
         headers={"origin": "http://testserver", "sec-fetch-site": "same-origin"},
     )
     assert response.status_code == 200
+
+
+
+def test_desktop_session_cookie_round_trips_through_the_real_app(monkeypatch) -> None:
+    token = "planline-test-session-123"
+    monkeypatch.setattr(api.app.state, "local_api_token", token, raising=False)
+    payload = {
+        "segment_values": ["3000"],
+        "segment_verified": [True],
+        "overall_value": "3000",
+        "overall_verified": True,
+        "unit": "mm",
+    }
+
+    without_session = TestClient(api.app)
+    rejected = without_session.post("/api/validate-dimension-chain", json=payload)
+    assert rejected.status_code == 403
+
+    desktop_client = TestClient(api.app)
+    home = desktop_client.get("/")
+    assert home.status_code == 200
+    cookie = home.headers["set-cookie"]
+    assert "planline_local_session=" + token in cookie
+    assert "HttpOnly" in cookie
+    assert "SameSite=Strict" in cookie
+
+    accepted = desktop_client.post("/api/validate-dimension-chain", json=payload)
+    assert accepted.status_code == 200
+
+
+def test_local_api_upload_body_limits_match_upload_endpoints() -> None:
+    guard = api.LocalApiRequestGuardMiddleware
+    overhead = api._MULTIPART_BODY_OVERHEAD_BYTES
+    assert guard._body_limit("POST", "/api/analyze") == api.MAX_UPLOAD_BYTES + overhead
+    assert guard._body_limit("POST", "/api/ocr/datasets/example/import-archive") == (
+        api._MAX_OCR_ARCHIVE_UPLOAD_BYTES + overhead
+    )
+    assert guard._body_limit("POST", "/api/validate-dimension-chain") == (
+        api._DEFAULT_REQUEST_BODY_LIMIT
+    )
