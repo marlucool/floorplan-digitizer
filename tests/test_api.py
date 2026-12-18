@@ -559,3 +559,70 @@ def test_all_api_routes_are_documented_in_architecture() -> None:
 
     assert not missing, "Undocumented API routes: " + ", ".join(missing)
 
+
+
+
+def test_analyse_offloads_blocking_detection_from_the_event_loop(monkeypatch) -> None:
+    import asyncio
+    import threading
+    import time
+    from io import BytesIO
+
+    from fastapi import UploadFile
+
+    started = threading.Event()
+    release = threading.Event()
+    image = np.full((16, 16, 3), 255, dtype=np.uint8)
+
+    monkeypatch.setattr(
+        api,
+        "decode_upload",
+        lambda _data, _filename, page_index=0: (image, {"source_type": "raster", "page_index": page_index}),
+    )
+    monkeypatch.setattr(
+        api,
+        "apply_image_adjustments",
+        lambda source, **_kwargs: source,
+    )
+    monkeypatch.setattr(api, "get_detector", lambda: object())
+    monkeypatch.setattr(
+        api,
+        "make_preview_data_url",
+        lambda _image: "data:image/jpeg;base64,",
+    )
+
+    def blocking_detection(_detector, _image, _threshold, _serializer):
+        started.set()
+        if not release.wait(timeout=2):
+            raise TimeoutError("The test did not release the simulated inference.")
+        return [], {"strategy": "full_page"}
+
+    monkeypatch.setattr(api, "detect_regions", blocking_detection)
+
+    async def exercise() -> float:
+        timer = threading.Timer(1.0, release.set)
+        timer.start()
+        start = time.monotonic()
+        analysis = asyncio.create_task(
+            api.analyze_drawing(
+                UploadFile(filename="plan.png", file=BytesIO(b"image")),
+                confidence_threshold=0.25,
+                page_index=0,
+                brightness=0.0,
+                contrast=1.0,
+            )
+        )
+        try:
+            await asyncio.wait_for(asyncio.to_thread(started.wait, 1.5), timeout=2.0)
+            responsive_after = time.monotonic() - start
+        finally:
+            release.set()
+            timer.cancel()
+        await analysis
+        return responsive_after
+
+    responsive_after = asyncio.run(exercise())
+    assert responsive_after < 0.5, (
+        "The event loop could not resume while detector inference was blocked "
+        f"({responsive_after:.2f}s)."
+    )
