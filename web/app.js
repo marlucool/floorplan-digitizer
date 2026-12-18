@@ -1307,6 +1307,13 @@ function addOpeningCandidate(candidateId, openingType) {
   const allocation = allocateProjectId(
     "manual-opening", state.geometry.openings, state.geometry.nextOpeningId
   );
+  if (!allocation) {
+    showNotice(
+      "Geometry ID limit reached",
+      "Planline cannot safely allocate another opening marker ID for this project. Remove older geometry or start a new project before adding more."
+    );
+    return;
+  }
   const id = allocation.id;
   state.geometry.nextOpeningId = allocation.nextCounter;
   state.geometry.openings.push({
@@ -1483,22 +1490,31 @@ function snapPointToGeometry(point) {
 }
 
 function nextProjectIdCounter(savedCounter, items, prefix) {
-  const requested = Number.isSafeInteger(savedCounter) && savedCounter >= 1
+  const exhausted = Number.MAX_SAFE_INTEGER;
+  let next = Number.isSafeInteger(savedCounter) && savedCounter >= 1
     ? savedCounter
     : 1;
   const pattern = new RegExp("^" + prefix + "-([0-9]+)$");
-  let next = requested;
   for (const item of Array.isArray(items) ? items : []) {
     const match = pattern.exec(item?.id || "");
     if (!match) continue;
     const existing = Number(match[1]);
-    if (Number.isSafeInteger(existing)) next = Math.max(next, existing + 1);
+    if (!Number.isSafeInteger(existing) || existing < 1 || existing >= exhausted - 1) {
+      next = exhausted;
+      continue;
+    }
+    next = Math.max(next, existing + 1);
   }
-  return next;
+  return Number.isSafeInteger(next) ? next : exhausted;
 }
 
 function allocateProjectId(prefix, items, savedCounter) {
   const next = nextProjectIdCounter(savedCounter, items, prefix);
+  // Reserve Number.MAX_SAFE_INTEGER as an exhausted sentinel. This ensures
+  // the saved next-counter remains safe and no future allocation can wrap.
+  if (!Number.isSafeInteger(next) || next < 1 || next >= Number.MAX_SAFE_INTEGER) {
+    return null;
+  }
   return {
     id: prefix + "-" + String(next).padStart(3, "0"),
     nextCounter: next + 1
@@ -1520,6 +1536,13 @@ function addManualWallPoint(point) {
     const allocation = allocateProjectId(
       "manual-wall", state.geometry.segments, state.geometry.nextId
     );
+    if (!allocation) {
+      showNotice(
+        "Geometry ID limit reached",
+        "Planline cannot safely allocate another manual wall ID for this project. Remove older geometry or start a new project before adding more."
+      );
+      return;
+    }
     const id = allocation.id;
     state.geometry.nextId = allocation.nextCounter;
     state.geometry.segments.push({
@@ -1612,6 +1635,13 @@ function finishManualRoom() {
   const allocation = allocateProjectId(
     "manual-room", state.geometry.rooms, state.geometry.nextRoomId
   );
+  if (!allocation) {
+    showNotice(
+      "Geometry ID limit reached",
+      "Planline cannot safely allocate another room ID for this project. Remove older geometry or start a new project before adding more."
+    );
+    return;
+  }
   const id = allocation.id;
   state.geometry.nextRoomId = allocation.nextCounter;
   state.geometry.rooms.push({
@@ -3803,11 +3833,17 @@ function isValidProjectGeometry(project) {
   const openings = project.openings ?? [];
   if (!Array.isArray(segments) || !Array.isArray(rooms) || !Array.isArray(openings)) return false;
   if (project.geometry_next_id !== undefined &&
-      (!Number.isInteger(project.geometry_next_id) || project.geometry_next_id < 1)) return false;
+      (!Number.isSafeInteger(project.geometry_next_id) || project.geometry_next_id < 1)) return false;
   if (project.room_next_id !== undefined &&
-      (!Number.isInteger(project.room_next_id) || project.room_next_id < 1)) return false;
+      (!Number.isSafeInteger(project.room_next_id) || project.room_next_id < 1)) return false;
   if (project.opening_next_id !== undefined &&
-      (!Number.isInteger(project.opening_next_id) || project.opening_next_id < 1)) return false;
+      (!Number.isSafeInteger(project.opening_next_id) || project.opening_next_id < 1)) return false;
+  const hasSafeNumericSuffix = (id, prefix) => {
+    const match = new RegExp("^" + prefix + "-([0-9]+)$").exec(id || "");
+    if (!match) return false;
+    const suffix = Number(match[1]);
+    return Number.isSafeInteger(suffix) && suffix >= 1;
+  };
   const ids = new Set();
   const pageIndex = project.analysis_result.source?.page_index ?? 0;
   const inBounds = (point) => point && Number.isFinite(point.x) && Number.isFinite(point.y) &&
@@ -3815,7 +3851,7 @@ function isValidProjectGeometry(project) {
     point.x <= project.analysis_result.image.width &&
     point.y <= project.analysis_result.image.height;
   const validSegments = segments.every((segment) => {
-    const manual = segment?.created_by_user === true && /^manual-wall-[0-9]{3,}$/.test(segment.id || "");
+    const manual = segment?.created_by_user === true && hasSafeNumericSuffix(segment.id, "manual-wall");
     const reconstructed = segment?.created_by_reconstruction === true &&
       /^reconstructed-wall-[0-9]{4,}$/.test(segment.id || "") &&
       typeof segment.source_detection_id === "string" &&
@@ -3831,7 +3867,7 @@ function isValidProjectGeometry(project) {
   });
   if (!validSegments) return false;
   const validRooms = rooms.every((room) => {
-    if (!room || typeof room.id !== "string" || !/^manual-room-[0-9]{3,}$/.test(room.id) ||
+    if (!room || typeof room.id !== "string" || !hasSafeNumericSuffix(room.id, "manual-room") ||
         ids.has(room.id) || room.type !== "room_polygon" || room.created_by_user !== true ||
         !Number.isInteger(room.source_page_index) || room.source_page_index !== pageIndex ||
         !Array.isArray(room.vertices_px) || room.vertices_px.length < 3 ||
@@ -3841,7 +3877,7 @@ function isValidProjectGeometry(project) {
   });
   if (!validRooms) return false;
   return openings.every((opening) => {
-    if (!opening || typeof opening.id !== "string" || !/^manual-opening-[0-9]{3,}$/.test(opening.id) ||
+    if (!opening || typeof opening.id !== "string" || !hasSafeNumericSuffix(opening.id, "manual-opening") ||
         ids.has(opening.id) || opening.type !== "opening_marker" || opening.created_by_user !== true ||
         !["door", "window", "unknown"].includes(opening.opening_type) ||
         !["x", "y"].includes(opening.axis) ||
