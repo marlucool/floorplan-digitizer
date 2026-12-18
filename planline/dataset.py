@@ -63,38 +63,34 @@ def _serialize_dataset_mutation(function: Any) -> Any:
 
 
 def _atomic_write_text(destination: Path, content: str) -> None:
-    """Atomically replace UTF-8 text without widening existing access."""
+    """Atomically replace text while respecting umask and existing permissions."""
     try:
         existing_mode = stat.S_IMODE(destination.stat().st_mode)
     except FileNotFoundError:
         existing_mode = None
+
     temporary: Path | None = None
-    descriptor: int | None = None
+    output = None
     try:
-        # Start private. Existing destination modes are restored below; a new
-        # file keeps the mode filtered by the process umask.
         for _ in range(100):
             candidate = destination.parent / (
                 f".{destination.name}.{secrets.token_hex(8)}.tmp"
             )
             try:
-                descriptor = os.open(
-                    candidate,
-                    os.O_WRONLY | os.O_CREAT | os.O_EXCL,
-                    0o600,
-                )
+                # Exclusive creation gives a unique path. Path.open applies the
+                # platform's normal file-creation permissions and process umask.
+                output = candidate.open("x", encoding="utf-8", newline="\\n")
             except FileExistsError:
                 continue
             temporary = candidate
             break
-        if descriptor is None or temporary is None:
+        if output is None or temporary is None:
             raise FileExistsError("Could not allocate a unique dataset temporary file.")
 
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
-            descriptor = None
-            handle.write(content)
-            handle.flush()
-            os.fsync(handle.fileno())
+        with output:
+            output.write(content)
+            output.flush()
+            os.fsync(output.fileno())
 
         if os.name == "posix" and existing_mode is not None:
             os.chmod(temporary, existing_mode)
@@ -102,8 +98,8 @@ def _atomic_write_text(destination: Path, content: str) -> None:
         os.replace(temporary, destination)
         temporary = None
     finally:
-        if descriptor is not None:
-            os.close(descriptor)
+        if output is not None and not output.closed:
+            output.close()
         if temporary is not None:
             temporary.unlink(missing_ok=True)
 
