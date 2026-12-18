@@ -47,6 +47,46 @@ def _is_release_asset_url(value: Any) -> bool:
     )
 
 
+
+def _is_release_page_url(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    parsed = urllib.parse.urlparse(value)
+    return (
+        parsed.scheme.lower() == "https"
+        and parsed.netloc.lower() == "github.com"
+        and parsed.path.startswith(f"/{REPOSITORY}/releases/")
+        and not parsed.query
+        and not parsed.fragment
+    )
+
+
+def _safe_release_page_url(value: Any) -> str:
+    if _is_release_page_url(value):
+        return str(value)
+    return f"https://github.com/{REPOSITORY}/releases"
+
+
+def _validate_content_length(
+    value: str | None,
+    *,
+    limit: int,
+    too_large_message: str,
+) -> int | None:
+    if value is None or value == "":
+        return None
+    try:
+        declared_length = int(value, 10)
+    except (TypeError, ValueError) as exc:
+        raise UpdateError("GitHub returned an invalid Content-Length header.") from exc
+    if declared_length < 0:
+        raise UpdateError("GitHub returned an invalid Content-Length header.")
+    if declared_length > limit:
+        raise UpdateError(too_large_message)
+    return declared_length
+
+
+
 def _read_url(url: str, *, limit: int = 2 * 1024 * 1024) -> bytes:
     request = urllib.request.Request(
         url,
@@ -57,9 +97,11 @@ def _read_url(url: str, *, limit: int = 2 * 1024 * 1024) -> bytes:
     )
     try:
         with urllib.request.urlopen(request, timeout=25) as response:
-            length = response.headers.get("Content-Length")
-            if length and int(length) > limit:
-                raise UpdateError("The GitHub response is larger than expected.")
+            _validate_content_length(
+                response.headers.get("Content-Length"),
+                limit=limit,
+                too_large_message="The GitHub response is larger than expected.",
+            )
             data = response.read(limit + 1)
     except urllib.error.HTTPError as exc:
         if exc.code == 404 and url == RELEASES_API:
@@ -92,16 +134,27 @@ def _release_version(tag_name: str) -> str:
     return version
 
 
-def fetch_latest_release() -> dict[str, Any]:
-    """Fetch latest stable release metadata, omitting executable URLs from the UI."""
+def _parse_release_metadata(payload: bytes) -> dict[str, Any]:
+    """Decode GitHub's release object and reject malformed or unexpected payloads."""
     try:
-        release = json.loads(_read_url(RELEASES_API))
-    except json.JSONDecodeError as exc:
+        release = json.loads(payload)
+    except (json.JSONDecodeError, UnicodeDecodeError, TypeError) as exc:
         raise UpdateError("GitHub returned invalid release metadata.") from exc
-    if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
-        raise UpdateError("GitHub did not return a stable Planline release.")
+    if not isinstance(release, dict):
+        raise UpdateError("GitHub returned invalid release metadata.")
+    return release
 
+
+def _fetch_latest_release_metadata() -> tuple[dict[str, Any], str]:
+    """Fetch one stable release snapshot for both display and installation."""
+    release = _parse_release_metadata(_read_url(RELEASES_API))
+    if release.get("draft") or release.get("prerelease"):
+        raise UpdateError("GitHub did not return a stable Planline release.")
     latest_version = _release_version(str(release.get("tag_name", "")))
+    return release, latest_version
+
+
+def _release_summary(release: dict[str, Any], latest_version: str) -> dict[str, Any]:
     assets = _asset_map(release)
     installer = assets.get(INSTALLER_NAME)
     checksums = assets.get(CHECKSUMS_NAME)
@@ -117,7 +170,7 @@ def fetch_latest_release() -> dict[str, Any]:
         "latest_version": latest_version,
         "update_available": available,
         "install_available": bool(available and asset_urls_ready),
-        "release_url": release.get("html_url"),
+        "release_url": _safe_release_page_url(release.get("html_url")),
         "release_notes": str(release.get("body") or "")[:20000],
         "published_at": release.get("published_at"),
         "installer_size": installer.get("size") if installer else None,
@@ -129,6 +182,13 @@ def fetch_latest_release() -> dict[str, Any]:
             else "Planline is up to date."
         ),
     }
+
+
+def fetch_latest_release() -> dict[str, Any]:
+    """Fetch a validated release summary with repository-pinned navigation URLs."""
+    release, latest_version = _fetch_latest_release_metadata()
+    return _release_summary(release, latest_version)
+
 
 
 def check_for_updates() -> dict[str, Any]:
@@ -152,15 +212,21 @@ def check_for_updates() -> dict[str, Any]:
 
 
 def _checksum_for_installer(payload: bytes) -> str:
-    text = payload.decode("utf-8", errors="strict")
+    try:
+        text = payload.decode("utf-8", errors="strict")
+    except UnicodeDecodeError as exc:
+        raise UpdateError("GitHub returned a checksum manifest that is not valid UTF-8.") from exc
     pattern = re.compile(
         rf"^([0-9a-fA-F]{{64}})\s+\*?{re.escape(INSTALLER_NAME)}\s*$",
         re.MULTILINE,
     )
-    match = pattern.search(text)
-    if not match:
-        raise UpdateError("The release checksum manifest does not contain Planline-Setup.exe.")
-    return match.group(1).lower()
+    matches = pattern.findall(text)
+    if len(matches) != 1:
+        raise UpdateError(
+            "The release checksum manifest must contain exactly one Planline-Setup.exe entry."
+        )
+    return matches[0].lower()
+
 
 
 def _download_asset(url: str, destination: Path) -> str:
@@ -183,9 +249,11 @@ def _download_asset(url: str, destination: Path) -> str:
         temp_path = Path(temporary_name)
         os.close(descriptor)
         with urllib.request.urlopen(request, timeout=90) as response, temp_path.open("wb") as output:
-            length = response.headers.get("Content-Length")
-            if length and int(length) > MAX_INSTALLER_BYTES:
-                raise UpdateError("The installer is larger than the permitted download limit.")
+            _validate_content_length(
+                response.headers.get("Content-Length"),
+                limit=MAX_INSTALLER_BYTES,
+                too_large_message="The installer is larger than the permitted download limit.",
+            )
             while True:
                 chunk = response.read(1024 * 1024)
                 if not chunk:
@@ -248,10 +316,10 @@ def stage_and_launch_update() -> dict[str, str]:
     if parent_pid <= 0:
         raise UpdateError("Planline's launcher process ID is invalid.")
 
-    release = fetch_latest_release()
+    release_data, latest_version = _fetch_latest_release_metadata()
+    release = _release_summary(release_data, latest_version)
     if not release["update_available"] or not release["install_available"]:
         raise UpdateError(release["message"])
-    release_data = json.loads(_read_url(RELEASES_API))
     assets = _asset_map(release_data)
     installer = assets.get(INSTALLER_NAME) or {}
     checksums = assets.get(CHECKSUMS_NAME) or {}
