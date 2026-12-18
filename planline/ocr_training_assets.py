@@ -53,8 +53,22 @@ def training_assets_usage_lock(
     cancel_event: threading.Event | None = None,
     *,
     poll_interval: float = 0.1,
+    wait: bool = True,
 ) -> Iterator[bool]:
-    """Hold the asset-use lock, optionally returning promptly when a job is cancelled."""
+    """Hold the asset-use lock, optionally supporting cancellation or fail-fast admission."""
+    if cancel_event is not None and cancel_event.is_set():
+        yield False
+        return
+
+    if not wait:
+        acquired = _ASSET_USE_LOCK.acquire(blocking=False)
+        try:
+            yield acquired and not (cancel_event is not None and cancel_event.is_set())
+        finally:
+            if acquired:
+                _ASSET_USE_LOCK.release()
+        return
+
     if cancel_event is None:
         with _ASSET_USE_LOCK:
             yield True
