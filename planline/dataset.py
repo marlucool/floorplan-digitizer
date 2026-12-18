@@ -77,9 +77,23 @@ def _atomic_write_text(destination: Path, content: str) -> None:
                 f".{destination.name}.{secrets.token_hex(8)}.tmp"
             )
             try:
-                # Exclusive creation gives a unique path. Path.open applies the
-                # platform's normal file-creation permissions and process umask.
-                output = candidate.open("x", encoding="utf-8", newline="\n")
+                # Replacements of existing files stay private while contents
+                # are being written. New files use normal OS creation mode and
+                # the process umask.
+                if existing_mode is not None and os.name == "posix":
+                    descriptor = os.open(
+                        candidate,
+                        os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                        0o600,
+                    )
+                    output = os.fdopen(
+                        descriptor,
+                        "w",
+                        encoding="utf-8",
+                        newline="\\n",
+                    )
+                else:
+                    output = candidate.open("x", encoding="utf-8", newline="\\n")
             except FileExistsError:
                 continue
             temporary = candidate
