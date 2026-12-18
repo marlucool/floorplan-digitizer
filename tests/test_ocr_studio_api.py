@@ -959,3 +959,35 @@ def test_training_route_rejects_invalid_model_variant_before_custom_path_handlin
     )
 
     assert response.status_code == 422
+
+def test_training_route_returns_actionable_conflict_when_managed_assets_are_busy(
+    monkeypatch, tmp_path: Path
+) -> None:
+    from planline.ocr_training_assets import _ASSET_USE_LOCK
+
+    monkeypatch.setattr(ocr_studio_api, "_require_supported_paddle_python", lambda: None)
+    monkeypatch.setattr(ocr_studio_api, "_paddle_gpu_available", lambda: False)
+    monkeypatch.setattr(ocr_studio_api, "training_assets_root", lambda: tmp_path / "managed")
+    monkeypatch.setattr(ocr_studio_api, "_dataset_dir", lambda _dataset_id: tmp_path)
+    monkeypatch.setattr(
+        ocr_studio_api,
+        "ensure_training_assets",
+        lambda *_args: (_ for _ in ()).throw(
+            AssertionError("Busy managed assets must be rejected before provisioning.")
+        ),
+    )
+    app = FastAPI()
+    app.include_router(ocr_studio_api.router)
+    client = TestClient(app)
+
+    _ASSET_USE_LOCK.acquire()
+    try:
+        response = client.post(
+            "/api/ocr/datasets/example/train",
+            json={"model_variant": "mobile"},
+        )
+    finally:
+        _ASSET_USE_LOCK.release()
+
+    assert response.status_code == 409
+    assert "currently in use by another job" in response.json()["detail"]
