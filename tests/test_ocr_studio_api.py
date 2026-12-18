@@ -926,7 +926,7 @@ def test_async_archive_import_keeps_event_loop_responsive_during_zip_processing(
     with zipfile.ZipFile(archive_buffer, "w") as archive:
         archive.writestr(
             "annotations.csv",
-            "image,text,source_id,text_style,verified\\nsample.png,4200,plan-1,handwritten,true\\n",
+            "image,text,source_id,text_style,verified\nsample.png,4200,plan-1,handwritten,true\n",
         )
         archive.writestr("sample.png", _png())
     archive_bytes = archive_buffer.getvalue()
@@ -948,9 +948,7 @@ def test_async_archive_import_keeps_event_loop_responsive_during_zip_processing(
         imported.append(csv_path)
         return {"samples": 1, "text_style": text_style}
 
-    monkeypatch.setattr(ocr_studio_api, "zipfile", type("ZipModuleProxy", (), {
-        "ZipFile": staticmethod(slow_zip_file),
-    }))
+    monkeypatch.setattr(ocr_studio_api.zipfile, "ZipFile", slow_zip_file)
     monkeypatch.setattr(ocr_studio_api, "_dataset_dir", lambda _dataset_id: tmp_path)
     monkeypatch.setattr(ocr_studio_api, "_dataset_payload", lambda *_args: {"samples": 1})
     monkeypatch.setattr(ocr_studio_api, "import_crop_csv", fake_import_csv)
