@@ -183,13 +183,19 @@ def _download_atomic(
         raise
 
 
-def _extract_paddleocr_source(archive_path: Path, destination: Path) -> None:
+def _extract_paddleocr_source(
+    archive_path: Path,
+    destination: Path,
+    *,
+    expected_tree_sha256: str | None = None,
+) -> None:
+    """Extract into a staging directory and verify it before replacing the cache."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
     temporary_root = Path(tempfile.mkdtemp(prefix="paddleocr-extract-", dir=destination.parent))
+    backup_root: Path | None = None
     try:
         with zipfile.ZipFile(archive_path) as archive:
-            # Check central-directory metadata before testzip() reads and
-            # decompresses every entry. Compressed-size limits alone do not
-            # stop a ZIP bomb from exhausting disk or CPU during extraction.
+            # Validate central-directory metadata before decompressing entries.
             members = archive.infolist()
             if not members or len(members) > _MAX_SOURCE_ENTRIES:
                 raise zipfile.BadZipFile(
@@ -211,12 +217,12 @@ def _extract_paddleocr_source(archive_path: Path, destination: Path) -> None:
             bad_member = archive.testzip()
             if bad_member is not None:
                 raise zipfile.BadZipFile(f"Corrupt source archive member: {bad_member}")
-            names = [member.filename for member in members]
             prefix = next(
                 (
-                    PurePosixPath(name).parts[0]
-                    for name in names
-                    if name.endswith("tools/train.py") and len(PurePosixPath(name).parts) > 1
+                    PurePosixPath(member.filename).parts[0]
+                    for member in members
+                    if member.filename.endswith("tools/train.py")
+                    and len(PurePosixPath(member.filename).parts) > 1
                 ),
                 None,
             )
@@ -224,7 +230,7 @@ def _extract_paddleocr_source(archive_path: Path, destination: Path) -> None:
                 raise zipfile.BadZipFile("PaddleOCR archive does not contain tools/train.py.")
 
             root = temporary_root.resolve()
-            for member in archive.infolist():
+            for member in members:
                 parts = PurePosixPath(member.filename).parts
                 if not parts or parts[0] != prefix:
                     continue
@@ -238,17 +244,45 @@ def _extract_paddleocr_source(archive_path: Path, destination: Path) -> None:
                     target.mkdir(parents=True, exist_ok=True)
                     continue
                 target.parent.mkdir(parents=True, exist_ok=True)
-                with archive.open(member) as source, target.open("wb") as output:
-                    shutil.copyfileobj(source, output)
+                with archive.open(member) as input_file, target.open("wb") as output:
+                    shutil.copyfileobj(input_file, output)
 
         if not (temporary_root / "tools" / "train.py").is_file():
             raise zipfile.BadZipFile("Extracted PaddleOCR source is missing tools/train.py.")
+        if expected_tree_sha256 is not None:
+            actual_tree_sha256 = _source_tree_sha256(temporary_root)
+            if actual_tree_sha256 is None or not hmac.compare_digest(
+                actual_tree_sha256, expected_tree_sha256
+            ):
+                raise zipfile.BadZipFile(
+                    "Extracted PaddleOCR source does not match the pinned upstream content manifest."
+                )
+
+        # Keep the old cache until the candidate tree has passed its pin.
         if destination.exists():
-            shutil.rmtree(destination)
-        os.replace(temporary_root, destination)
-    except Exception:
+            backup_root = Path(
+                tempfile.mkdtemp(prefix="paddleocr-backup-", dir=destination.parent)
+            )
+            backup_root.rmdir()
+            os.replace(destination, backup_root)
+        try:
+            os.replace(temporary_root, destination)
+        except Exception:
+            if backup_root is not None and backup_root.exists() and not destination.exists():
+                os.replace(backup_root, destination)
+                backup_root = None
+            raise
+        if backup_root is not None:
+            shutil.rmtree(backup_root, ignore_errors=True)
+            backup_root = None
+    finally:
         shutil.rmtree(temporary_root, ignore_errors=True)
-        raise
+        if backup_root is not None and backup_root.exists():
+            if destination.exists():
+                shutil.rmtree(backup_root, ignore_errors=True)
+            else:
+                os.replace(backup_root, destination)
+
 
 
 def _cached_source_manifest_value(paths: dict[str, Path], key: str) -> str | None:
@@ -256,7 +290,7 @@ def _cached_source_manifest_value(paths: dict[str, Path], key: str) -> str | Non
     manifest_path = paths["root"] / "asset_manifest.json"
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeError, json.JSONDecodeError):
         return None
     if not isinstance(manifest, dict) or manifest.get("source_commit") != PADDLEOCR_COMMIT:
         return None
@@ -308,16 +342,36 @@ def _source_tree_sha256(source_dir: Path) -> str | None:
         digest.update(b"\n")
     return digest.hexdigest()
 
-def _prepare_pinned_source(paths: dict[str, Path]) -> tuple[str, str]:
-    """Verify the cached source archive and extracted tree before training."""
+def _prepare_pinned_source(paths: dict[str, Path]) -> tuple[str | None, str]:
+    """Verify the local source tree first; the archive is only needed to repair it."""
     archive_path = paths["archive_path"]
-    expected_archive_digest = _cached_source_manifest_value(paths, "source_archive_sha256")
+    source_tree_sha256 = _source_tree_sha256(paths["source_dir"])
+    source_tree_is_valid = source_tree_sha256 is not None and hmac.compare_digest(
+        source_tree_sha256, EXPECTED_SOURCE_TREE_MANIFEST_SHA256
+    )
+
+    expected_archive_digest = _cached_source_manifest_value(
+        paths, "source_archive_sha256"
+    )
     source_archive_sha256: str | None = None
 
-    if archive_path.is_file() and expected_archive_digest:
-        cached_digest = _sha256_file(archive_path)
-        if hmac.compare_digest(cached_digest, expected_archive_digest):
-            source_archive_sha256 = cached_digest
+    if archive_path.is_file():
+        try:
+            cached_archive_digest = _sha256_file(archive_path)
+        except OSError:
+            cached_archive_digest = None
+        if cached_archive_digest is not None and (
+            expected_archive_digest is None
+            or hmac.compare_digest(cached_archive_digest, expected_archive_digest)
+        ):
+            source_archive_sha256 = cached_archive_digest
+        else:
+            archive_path.unlink(missing_ok=True)
+
+    # A verified extracted tree is the source of truth. Do not require a ZIP
+    # download just because the optional archive cache was cleaned up.
+    if source_tree_is_valid:
+        return source_archive_sha256, source_tree_sha256
 
     if source_archive_sha256 is None:
         archive_path.unlink(missing_ok=True)
@@ -325,30 +379,32 @@ def _prepare_pinned_source(paths: dict[str, Path]) -> tuple[str, str]:
             SOURCE_URL, archive_path, max_bytes=_MAX_SOURCE_BYTES
         )
 
-    source_tree_sha256 = _source_tree_sha256(paths["source_dir"])
-    if source_tree_sha256 and hmac.compare_digest(
-        source_tree_sha256, EXPECTED_SOURCE_TREE_MANIFEST_SHA256
-    ):
-        return source_archive_sha256, source_tree_sha256
-
     try:
-        _extract_paddleocr_source(archive_path, paths["source_dir"])
+        _extract_paddleocr_source(
+            archive_path,
+            paths["source_dir"],
+            expected_tree_sha256=EXPECTED_SOURCE_TREE_MANIFEST_SHA256,
+        )
     except zipfile.BadZipFile:
         archive_path.unlink(missing_ok=True)
         source_archive_sha256 = _download_atomic(
             SOURCE_URL, archive_path, max_bytes=_MAX_SOURCE_BYTES
         )
-        _extract_paddleocr_source(archive_path, paths["source_dir"])
+        _extract_paddleocr_source(
+            archive_path,
+            paths["source_dir"],
+            expected_tree_sha256=EXPECTED_SOURCE_TREE_MANIFEST_SHA256,
+        )
 
     source_tree_sha256 = _source_tree_sha256(paths["source_dir"])
     if source_tree_sha256 is None or not hmac.compare_digest(
         source_tree_sha256, EXPECTED_SOURCE_TREE_MANIFEST_SHA256
     ):
-        shutil.rmtree(paths["source_dir"], ignore_errors=True)
         raise OSError(
             "Downloaded PaddleOCR source does not match the pinned upstream commit content manifest."
         )
     return source_archive_sha256, source_tree_sha256
+
 
 
 def ensure_training_assets(
@@ -386,10 +442,11 @@ def ensure_training_assets(
             "paddleocr_dir": status["paddleocr_dir"],
             "config_path": status["config_path"],
             "pretrained_model": status["pretrained_model"],
-            "source_archive_sha256": source_archive_sha256,
             "source_tree_sha256": source_tree_sha256,
             "weights_sha256": _sha256_file(paths["weights_path"]),
         }
+        if source_archive_sha256 is not None:
+            manifest["source_archive_sha256"] = source_archive_sha256
         manifest_path = paths["root"] / "asset_manifest.json"
         manifest_path.write_text(
             json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
