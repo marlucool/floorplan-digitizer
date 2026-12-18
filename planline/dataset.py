@@ -92,11 +92,11 @@ def _atomic_write_text(destination: Path, content: str) -> None:
                         descriptor,
                         "w",
                         encoding="utf-8",
-                        newline="\\n",
+                        newline="\n",
                     )
                     descriptor = None
                 else:
-                    output = candidate.open("x", encoding="utf-8", newline="\\n")
+                    output = candidate.open("x", encoding="utf-8", newline="\n")
                     temporary = candidate
             except FileExistsError:
                 continue
