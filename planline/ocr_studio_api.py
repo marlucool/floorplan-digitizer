@@ -43,7 +43,12 @@ from .ocr_training import (
     start_benchmark_job,
     start_training_job,
 )
-from .ocr_training_assets import ensure_training_assets, training_assets_status
+from .ocr_training_assets import (
+    _paths,
+    ensure_training_assets,
+    training_assets_root,
+    training_assets_status,
+)
 from .ocr_quality import audit_dataset
 
 _OCR_INFERENCE_LOCK = threading.Lock()
@@ -864,13 +869,34 @@ def start_ocr_training(dataset_id: str, request: StartTrainingRequest) -> dict[s
     if bool(request.paddleocr_dir) != bool(request.pretrained_model):
         raise HTTPException(status_code=422, detail="Provide both training asset paths or leave both empty for automatic setup.")
     try:
+        managed_paths = _paths(training_assets_root(), request.model_variant)
         if request.paddleocr_dir and request.pretrained_model:
-            paddleocr_dir = Path(request.paddleocr_dir)
-            pretrained_model = Path(request.pretrained_model)
+            requested_source = Path(request.paddleocr_dir).expanduser().resolve()
+            requested_weights = Path(request.pretrained_model).expanduser().resolve()
+            source_is_managed = requested_source == managed_paths["source_dir"].resolve()
+            weights_are_managed = requested_weights == managed_paths["weights_path"].resolve()
+            if source_is_managed != weights_are_managed:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Use both official managed asset paths together, or provide a fully custom path pair.",
+                )
+            use_managed_assets = source_is_managed and weights_are_managed
         else:
+            use_managed_assets = True
+
+        if use_managed_assets:
+            # UI fields are pre-filled from the local asset-status endpoint.
+            # Never trust those paths as proof that cached contents still match
+            # their pinned source/checkpoint digests.
             assets = ensure_training_assets(request.model_variant)
             paddleocr_dir = Path(assets["paddleocr_dir"])
             pretrained_model = Path(assets["pretrained_model"])
+        else:
+            # Explicit user-selected custom pairs remain supported.
+            paddleocr_dir = Path(request.paddleocr_dir)
+            pretrained_model = Path(request.pretrained_model)
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Could not prepare official PaddleOCR training assets: {exc}") from exc
 
