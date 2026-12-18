@@ -567,6 +567,7 @@ def test_analyse_offloads_blocking_detection_from_the_event_loop(monkeypatch) ->
     import threading
     import time
     from io import BytesIO
+    from types import SimpleNamespace
 
     import json
 
@@ -586,7 +587,11 @@ def test_analyse_offloads_blocking_detection_from_the_event_loop(monkeypatch) ->
         "apply_image_adjustments",
         lambda source, **_kwargs: source,
     )
-    monkeypatch.setattr(api, "get_detector", lambda: object())
+    def fake_get_detector():
+        return object()
+
+    fake_get_detector.cache_info = lambda: SimpleNamespace(currsize=0)
+    monkeypatch.setattr(api, "get_detector", fake_get_detector)
     monkeypatch.setattr(
         api,
         "make_preview_data_url",
