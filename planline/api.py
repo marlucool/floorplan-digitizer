@@ -7,6 +7,7 @@ automatically; users can explicitly save portable project files. Multipart parsi
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import importlib.util
 import io
@@ -16,7 +17,8 @@ import math
 import sys
 import tempfile
 import warnings
-from functools import lru_cache
+import weakref
+from functools import lru_cache, wraps
 from pathlib import Path
 from threading import Lock
 from typing import Any, Literal
@@ -67,6 +69,36 @@ app = FastAPI(
 )
 logger = logging.getLogger(__name__)
 _model_lock = Lock()
+# PyMuPDF is not thread-safe; this lock covers every PDF open/render/close
+# performed through decode_upload, including the OCR Studio route.
+_pdf_decode_lock = Lock()
+
+# The local API runs one event loop per process. Keying the lock by loop keeps
+# TestClient instances isolated while production analysis remains single-flight.
+_analysis_locks: weakref.WeakKeyDictionary[
+    asyncio.AbstractEventLoop, asyncio.Lock
+] = weakref.WeakKeyDictionary()
+_analysis_locks_guard = Lock()
+
+
+def _analysis_lock_for_current_loop() -> asyncio.Lock:
+    loop = asyncio.get_running_loop()
+    with _analysis_locks_guard:
+        lock = _analysis_locks.get(loop)
+        if lock is None:
+            lock = asyncio.Lock()
+            _analysis_locks[loop] = lock
+        return lock
+
+
+def _single_flight_analysis(function: Any) -> Any:
+    """Queue analyses asynchronously before they consume worker or image memory."""
+    @wraps(function)
+    async def wrapped(*args: Any, **kwargs: Any) -> Any:
+        async with _analysis_lock_for_current_loop():
+            return await function(*args, **kwargs)
+
+    return wrapped
 
 
 @lru_cache(maxsize=1)
@@ -184,45 +216,46 @@ def decode_upload(data: bytes, filename: str, page_index: int = 0) -> tuple[np.n
     except ImportError as exc:
         raise RuntimeError("PDF support requires PyMuPDF.") from exc
 
-    try:
-        document = fitz.open(stream=data, filetype="pdf")
-    except Exception as exc:
-        raise ValueError("The PDF is damaged, encrypted or unreadable.") from exc
+    with _pdf_decode_lock:
+        try:
+            document = fitz.open(stream=data, filetype="pdf")
+        except Exception as exc:
+            raise ValueError("The PDF is damaged, encrypted or unreadable.") from exc
 
-    try:
-        if document.is_encrypted:
-            raise ValueError("Password-protected PDFs are not supported.")
-        if document.page_count < 1:
-            raise ValueError("The PDF contains no pages.")
-        if page_index < 0 or page_index >= document.page_count:
-            raise ValueError(
-                f"Page {page_index + 1} is outside this PDF. "
-                f"Choose a page from 1 to {document.page_count}."
+        try:
+            if document.is_encrypted:
+                raise ValueError("Password-protected PDFs are not supported.")
+            if document.page_count < 1:
+                raise ValueError("The PDF contains no pages.")
+            if page_index < 0 or page_index >= document.page_count:
+                raise ValueError(
+                    f"Page {page_index + 1} is outside this PDF. "
+                    f"Choose a page from 1 to {document.page_count}."
+                )
+
+            page = document.load_page(page_index)
+            rect = page.rect
+            page_area = max(float(rect.width * rect.height), 1.0)
+            scale = min(2.0, (MAX_IMAGE_PIXELS / page_area) ** 0.5)
+            pixmap = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
+            channels = pixmap.n
+            raster = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(
+                pixmap.height, pixmap.width, channels
             )
-
-        page = document.load_page(page_index)
-        rect = page.rect
-        page_area = max(float(rect.width * rect.height), 1.0)
-        scale = min(2.0, (MAX_IMAGE_PIXELS / page_area) ** 0.5)
-        pixmap = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
-        channels = pixmap.n
-        raster = np.frombuffer(pixmap.samples, dtype=np.uint8).reshape(
-            pixmap.height, pixmap.width, channels
-        )
-        if channels == 4:
-            image = cv2.cvtColor(raster, cv2.COLOR_RGBA2BGR)
-        elif channels == 3:
-            image = cv2.cvtColor(raster, cv2.COLOR_RGB2BGR)
-        else:
-            image = cv2.cvtColor(raster, cv2.COLOR_GRAY2BGR)
-        _check_image_size(image)
-        return image, {
-            "source_type": "pdf",
-            "page_count": document.page_count,
-            "page_index": page_index,
-        }
-    finally:
-        document.close()
+            if channels == 4:
+                image = cv2.cvtColor(raster, cv2.COLOR_RGBA2BGR)
+            elif channels == 3:
+                image = cv2.cvtColor(raster, cv2.COLOR_RGB2BGR)
+            else:
+                image = cv2.cvtColor(raster, cv2.COLOR_GRAY2BGR)
+            _check_image_size(image)
+            return image, {
+                "source_type": "pdf",
+                "page_count": document.page_count,
+                "page_index": page_index,
+            }
+        finally:
+            document.close()
 
 
 def serialise_detections(result: Any, image_shape: tuple[int, ...]) -> list[dict[str, Any]]:
@@ -567,6 +600,7 @@ def export_manual_geometry_dwg_endpoint(
 
 
 @app.post("/api/analyze")
+@_single_flight_analysis
 async def analyze_drawing(
     file: UploadFile = File(...),
     confidence_threshold: float = Form(0.25),
