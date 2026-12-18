@@ -418,7 +418,12 @@ def _source_tree_sha256(source_dir: Path) -> str | None:
 def _prepare_pinned_source(paths: dict[str, Path]) -> tuple[str | None, str]:
     """Verify the local source tree first; the archive is only needed to repair it."""
     archive_path = paths["archive_path"]
-    source_tree_sha256 = _source_tree_sha256(paths["source_dir"])
+    try:
+        source_tree_sha256 = _source_tree_sha256(paths["source_dir"])
+    except (OSError, ValueError):
+        # A rejected cached tree is untrusted cache state, not a fatal setup
+        # error. The pinned archive below replaces it through staged verification.
+        source_tree_sha256 = None
     source_tree_is_valid = source_tree_sha256 is not None and hmac.compare_digest(
         source_tree_sha256, EXPECTED_SOURCE_TREE_MANIFEST_SHA256
     )
