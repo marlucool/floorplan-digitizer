@@ -15,9 +15,10 @@ import json
 import os
 import random
 import re
+import secrets
+import stat
 import shutil
 import sys
-import tempfile
 import threading
 import warnings
 from collections import Counter
@@ -51,28 +52,51 @@ def _dataset_mutation_lock(dataset_dir: Path) -> threading.RLock:
 
 
 def _atomic_write_text(destination: Path, content: str) -> None:
-    """Atomically replace a UTF-8 text file using a unique same-directory file."""
-    temporary: Path | None = None
+    """Atomically replace UTF-8 text without changing the file's access mode."""
     try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            newline="\n",
-            prefix=f".{destination.name}.",
-            suffix=".tmp",
-            dir=destination.parent,
-            delete=False,
-        ) as handle:
-            temporary = Path(handle.name)
+        existing_mode = stat.S_IMODE(destination.stat().st_mode)
+    except FileNotFoundError:
+        existing_mode = None
+
+    temporary: Path | None = None
+    descriptor: int | None = None
+    try:
+        # os.open(..., 0o666) applies the process umask, matching normal text
+        # file creation. NamedTemporaryFile uses 0o600, which can silently
+        # revoke group/other read access when the temp replaces a shared file.
+        for _ in range(100):
+            candidate = destination.parent / (
+                f".{destination.name}.{secrets.token_hex(8)}.tmp"
+            )
+            try:
+                descriptor = os.open(
+                    candidate,
+                    os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                    0o666,
+                )
+            except FileExistsError:
+                continue
+            temporary = candidate
+            break
+        if descriptor is None or temporary is None:
+            raise FileExistsError("Could not allocate a unique dataset temporary file.")
+
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\\n") as handle:
+            descriptor = None
             handle.write(content)
             handle.flush()
             os.fsync(handle.fileno())
+
+        if existing_mode is not None and os.name == "posix":
+            os.chmod(temporary, existing_mode)
+
         os.replace(temporary, destination)
         temporary = None
     finally:
+        if descriptor is not None:
+            os.close(descriptor)
         if temporary is not None:
             temporary.unlink(missing_ok=True)
-
 
 
 
