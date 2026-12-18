@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+from contextlib import contextmanager
 import hmac
 import json
 import os
@@ -13,7 +14,7 @@ import threading
 import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Iterator
 
 PADDLEOCR_VERSION = "v3.7.0"
 # The v3.7.0 tag resolves to this GitHub-verified signed upstream commit.
@@ -44,6 +45,14 @@ _MAX_SOURCE_ENTRIES = 5000
 _MAX_SOURCE_MEMBER_BYTES = 64 * 1024 * 1024
 _MAX_WEIGHT_BYTES = 1024 * 1024 * 1024
 _PROVISION_LOCK = threading.RLock()
+_ASSET_USE_LOCK = threading.RLock()
+
+
+@contextmanager
+def training_assets_usage_lock() -> Iterator[None]:
+    """Prevent managed source/checkpoint replacement while a job uses the assets."""
+    with _ASSET_USE_LOCK:
+        yield
 
 
 def training_assets_root() -> Path:
@@ -414,7 +423,7 @@ def ensure_training_assets(
 ) -> dict[str, Any]:
     """Download and validate the pinned source checkout and matching official weights."""
     paths = _paths(root or training_assets_root(), model_variant)
-    with _PROVISION_LOCK:
+    with training_assets_usage_lock(), _PROVISION_LOCK:
         paths["root"].mkdir(parents=True, exist_ok=True)
         source_archive_sha256, source_tree_sha256 = _prepare_pinned_source(paths)
 
