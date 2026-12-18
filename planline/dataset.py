@@ -68,23 +68,11 @@ def _atomic_write_text(destination: Path, content: str) -> None:
         existing_mode = stat.S_IMODE(destination.stat().st_mode)
     except FileNotFoundError:
         existing_mode = None
-    if existing_mode is None and os.name == "posix":
-        # New files inherit read access from the already-secured dataset
-        # directory, but are never created group/world writable by default.
-        directory_mode = stat.S_IMODE(destination.parent.stat().st_mode)
-        new_file_mode = stat.S_IRUSR | stat.S_IWUSR
-        if directory_mode & stat.S_IRGRP:
-            new_file_mode |= stat.S_IRGRP
-        if directory_mode & stat.S_IROTH:
-            new_file_mode |= stat.S_IROTH
-    else:
-        new_file_mode = 0o600
-
     temporary: Path | None = None
     descriptor: int | None = None
     try:
-        # Start private. The final access mode is either the existing file's
-        # mode or a non-writable read policy derived from its parent directory.
+        # Start private. Existing destination modes are restored below; a new
+        # file keeps the mode filtered by the process umask.
         for _ in range(100):
             candidate = destination.parent / (
                 f".{destination.name}.{secrets.token_hex(8)}.tmp"
@@ -108,11 +96,8 @@ def _atomic_write_text(destination: Path, content: str) -> None:
             handle.flush()
             os.fsync(handle.fileno())
 
-        if os.name == "posix":
-            os.chmod(
-                temporary,
-                existing_mode if existing_mode is not None else new_file_mode,
-            )
+        if os.name == "posix" and existing_mode is not None:
+            os.chmod(temporary, existing_mode)
 
         os.replace(temporary, destination)
         temporary = None
