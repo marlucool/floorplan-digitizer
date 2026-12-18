@@ -49,10 +49,74 @@ _ASSET_USE_LOCK = threading.RLock()
 
 
 @contextmanager
-def training_assets_usage_lock() -> Iterator[None]:
-    """Prevent managed source/checkpoint replacement while a job uses the assets."""
-    with _ASSET_USE_LOCK:
-        yield
+def training_assets_usage_lock(
+    cancel_event: threading.Event | None = None,
+    *,
+    poll_interval: float = 0.1,
+) -> Iterator[bool]:
+    """Hold the asset-use lock, optionally returning promptly when a job is cancelled."""
+    if cancel_event is None:
+        with _ASSET_USE_LOCK:
+            yield True
+        return
+
+    acquired = False
+    try:
+        while not cancel_event.is_set():
+            acquired = _ASSET_USE_LOCK.acquire(timeout=max(0.01, poll_interval))
+            if acquired:
+                break
+        yield acquired and not cancel_event.is_set()
+    finally:
+        if acquired:
+            _ASSET_USE_LOCK.release()
+
+
+def classify_managed_training_asset_pair(
+    source_dir: Path | str,
+    weights_path: Path | str,
+    model_variant: str,
+    *,
+    root: Path | None = None,
+) -> bool:
+    """Identify managed ownership across both variants and reject mixed pairs."""
+    if model_variant not in MODEL_VARIANTS:
+        raise ValueError("model_variant must be mobile or server.")
+
+    managed_root = root or training_assets_root()
+    source_path = Path(source_dir).expanduser().resolve()
+    checkpoint_path = Path(weights_path).expanduser().resolve()
+    variant_paths = {
+        variant: _paths(managed_root, variant)
+        for variant in MODEL_VARIANTS
+    }
+    managed_source_path = variant_paths[model_variant]["source_dir"].resolve()
+    managed_weights_by_variant = {
+        variant: paths["weights_path"].resolve()
+        for variant, paths in variant_paths.items()
+    }
+
+    source_is_managed = source_path == managed_source_path
+    managed_checkpoint_variant = next(
+        (
+            variant
+            for variant, path in managed_weights_by_variant.items()
+            if checkpoint_path == path
+        ),
+        None,
+    )
+    checkpoint_is_managed = managed_checkpoint_variant is not None
+
+    if source_is_managed != checkpoint_is_managed:
+        raise ValueError(
+            "Use both official managed asset paths together, or provide a fully custom path pair."
+        )
+    if source_is_managed and managed_checkpoint_variant != model_variant:
+        raise ValueError(
+            f"The managed checkpoint belongs to the {managed_checkpoint_variant} model, "
+            f"not the selected {model_variant} variant."
+        )
+    return source_is_managed and managed_checkpoint_variant == model_variant
 
 
 def training_assets_root() -> Path:
