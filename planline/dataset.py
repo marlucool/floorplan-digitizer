@@ -63,18 +63,28 @@ def _serialize_dataset_mutation(function: Any) -> Any:
 
 
 def _atomic_write_text(destination: Path, content: str) -> None:
-    """Atomically replace UTF-8 text without changing the file's access mode."""
+    """Atomically replace UTF-8 text without widening existing access."""
     try:
         existing_mode = stat.S_IMODE(destination.stat().st_mode)
     except FileNotFoundError:
         existing_mode = None
+    if existing_mode is None and os.name == "posix":
+        # New files inherit read access from the already-secured dataset
+        # directory, but are never created group/world writable by default.
+        directory_mode = stat.S_IMODE(destination.parent.stat().st_mode)
+        new_file_mode = stat.S_IRUSR | stat.S_IWUSR
+        if directory_mode & stat.S_IRGRP:
+            new_file_mode |= stat.S_IRGRP
+        if directory_mode & stat.S_IROTH:
+            new_file_mode |= stat.S_IROTH
+    else:
+        new_file_mode = 0o600
 
     temporary: Path | None = None
     descriptor: int | None = None
     try:
-        # os.open(..., 0o666) applies the process umask, matching normal text
-        # file creation. NamedTemporaryFile uses 0o600, which can silently
-        # revoke group/other read access when the temp replaces a shared file.
+        # Start private. The final access mode is either the existing file's
+        # mode or a non-writable read policy derived from its parent directory.
         for _ in range(100):
             candidate = destination.parent / (
                 f".{destination.name}.{secrets.token_hex(8)}.tmp"
@@ -83,7 +93,7 @@ def _atomic_write_text(destination: Path, content: str) -> None:
                 descriptor = os.open(
                     candidate,
                     os.O_WRONLY | os.O_CREAT | os.O_EXCL,
-                    0o666,
+                    0o600,
                 )
             except FileExistsError:
                 continue
@@ -98,8 +108,11 @@ def _atomic_write_text(destination: Path, content: str) -> None:
             handle.flush()
             os.fsync(handle.fileno())
 
-        if existing_mode is not None and os.name == "posix":
-            os.chmod(temporary, existing_mode)
+        if os.name == "posix":
+            os.chmod(
+                temporary,
+                existing_mode if existing_mode is not None else new_file_mode,
+            )
 
         os.replace(temporary, destination)
         temporary = None
