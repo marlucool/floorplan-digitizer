@@ -3,10 +3,14 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
+import stat
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
+
+import planline.dataset as dataset_module
 from PIL import Image
 
 from planline.dataset import (
@@ -551,6 +555,59 @@ def test_atomic_text_writer_uses_unique_temporary_files_and_cleans_up(tmp_path: 
 
     assert destination.read_text(encoding="utf-8") in {"first\n", "second\n"}
     assert not list(tmp_path.glob(".manifest.jsonl.*.tmp"))
+
+
+
+
+
+@pytest.mark.parametrize("failure_point", ["fsync", "replace"])
+def test_atomic_text_writer_preserves_destination_and_cleans_up_on_failure(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    failure_point: str,
+) -> None:
+    destination = tmp_path / "manifest.jsonl"
+    destination.write_text("original\\n", encoding="utf-8")
+    original_fsync = os.fsync
+    original_replace = os.replace
+
+    with monkeypatch.context() as patch:
+        if failure_point == "fsync":
+            patch.setattr(
+                dataset_module.os,
+                "fsync",
+                lambda _fd: (_ for _ in ()).throw(OSError("simulated fsync failure")),
+            )
+        else:
+            patch.setattr(
+                dataset_module.os,
+                "replace",
+                lambda *_args: (_ for _ in ()).throw(OSError("simulated replace failure")),
+            )
+
+        with pytest.raises(OSError, match="simulated"):
+            _atomic_write_text(destination, "replacement\\n")
+
+    assert destination.read_text(encoding="utf-8") == "original\\n"
+    assert not list(tmp_path.glob(".manifest.jsonl.*.tmp"))
+
+    # The failed write must not poison later writes.
+    assert os.fsync is original_fsync
+    assert os.replace is original_replace
+    _atomic_write_text(destination, "recovered\\n")
+    assert destination.read_text(encoding="utf-8") == "recovered\\n"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits are not portable to Windows.")
+def test_atomic_text_writer_preserves_existing_shared_read_permissions(tmp_path: Path) -> None:
+    destination = tmp_path / "manifest.jsonl"
+    destination.write_text("original\\n", encoding="utf-8")
+    destination.chmod(0o640)
+
+    _atomic_write_text(destination, "updated\\n")
+
+    assert destination.read_text(encoding="utf-8") == "updated\\n"
+    assert stat.S_IMODE(destination.stat().st_mode) == 0o640
 
 
 def test_concurrent_crop_additions_preserve_all_manifest_entries(tmp_path: Path) -> None:
