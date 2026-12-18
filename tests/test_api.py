@@ -634,6 +634,55 @@ def test_local_api_accepts_same_origin_requests_from_loopback_peer() -> None:
 
 
 
+
+
+def test_import_review_body_limit_includes_source_metadata_and_multipart_overhead(
+    monkeypatch,
+) -> None:
+    # Keep this test small while exercising the same combined limit used by
+    # a maximum-size 25 MiB source, 2 MiB review JSON, and multipart framing.
+    monkeypatch.setattr(api, "_MAX_OCR_REVIEW_SOURCE_BYTES", 32)
+    monkeypatch.setattr(api, "_MAX_OCR_REVIEW_METADATA_BYTES", 16)
+    monkeypatch.setattr(api, "_MULTIPART_BODY_OVERHEAD_BYTES", 8)
+    monkeypatch.setattr(api, "MAX_UPLOAD_BYTES", 32)
+
+    body = b"x" * (32 + 16 + 8)
+    scope = _local_request_scope()
+    scope.update({
+        "method": "POST",
+        "path": "/api/ocr/datasets/handwriting/import-review",
+        "headers": [
+            (b"host", b"localhost"),
+            (b"origin", b"http://localhost"),
+            (b"content-length", str(len(body)).encode("ascii")),
+        ],
+    })
+    sent = []
+    reached_app = False
+
+    async def receive():
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(_scope, _receive, _send):
+        nonlocal reached_app
+        reached_app = True
+
+    async def exercise():
+        middleware = api.LocalApiRequestGuardMiddleware(downstream)
+        await middleware(scope, receive, send)
+
+    asyncio.run(exercise())
+
+    assert reached_app is True
+    assert not sent
+    assert api.LocalApiRequestGuardMiddleware._body_limit(
+        "POST", "/api/ocr/datasets/handwriting/import-review"
+    ) == len(body)
+
+
 def test_chunked_upload_is_capped_before_multipart_parsing(monkeypatch) -> None:
     monkeypatch.setattr(api, "MAX_UPLOAD_BYTES", 32)
     monkeypatch.setattr(api, "_MULTIPART_BODY_OVERHEAD_BYTES", 0)
