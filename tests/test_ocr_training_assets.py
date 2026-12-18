@@ -74,7 +74,7 @@ def test_ensure_training_assets_downloads_pinned_source_and_variant_weights(
     config = fixture_source / "configs" / "rec" / "PP-OCRv5"
     config.mkdir(parents=True)
     (config / "PP-OCRv5_server_rec.yml").write_bytes(
-        b"Global:\\n  use_gpu: true\\n"
+        b"Global:\n  use_gpu: true\n"
     )
     (fixture_source / "README.md").write_bytes(b"x" * ocr_training_assets._MIN_ASSET_BYTES)
     monkeypatch.setattr(
@@ -208,7 +208,7 @@ def test_source_extraction_rejects_excessive_expanded_size_before_reading_entrie
 def test_cached_asset_manifest_with_invalid_utf8_is_a_cache_miss(tmp_path: Path) -> None:
     paths = ocr_training_assets._paths(tmp_path, "mobile")
     paths["root"].mkdir(parents=True)
-    (paths["root"] / "asset_manifest.json").write_bytes(b"\\xff")
+    (paths["root"] / "asset_manifest.json").write_bytes(b"\xff")
     assert ocr_training_assets._cached_source_manifest_value(
         paths, "source_archive_sha256"
     ) is None
