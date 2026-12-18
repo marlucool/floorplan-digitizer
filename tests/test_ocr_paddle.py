@@ -88,6 +88,43 @@ def test_recognize_review_crops_handles_empty_recognizer_result() -> None:
     assert skipped == 0
 
 
+def test_recognize_review_crops_survives_malformed_result_payload() -> None:
+    class MalformedResult:
+        json = "{this is not valid JSON"
+
+    class MixedRecognizer:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def predict(self, *, input: np.ndarray, batch_size: int):
+            self.calls += 1
+            if self.calls == 1:
+                return [MalformedResult()]
+            return [FakeResult()]
+
+    review = _review()
+    review["manual_dimension_text_review"] = [
+        review["manual_dimension_text_review"][0],
+        {
+            "detection_id": "det-003",
+            "crop_bbox": {"x1": 60, "y1": 40, "x2": 90, "y2": 70},
+        },
+    ]
+    image = np.zeros((80, 100, 3), dtype=np.uint8)
+    recognizer = MixedRecognizer()
+
+    predictions, skipped = recognize_review_crops(review, image, recognizer)
+
+    # The unreadable first result degrades to an empty prediction; the second
+    # crop is still recognised. Recognition of the batch is not aborted.
+    assert predictions == [
+        {"detection_id": "det-001", "text": "", "confidence": None},
+        {"detection_id": "det-003", "text": "4200", "confidence": 0.91},
+    ]
+    assert skipped == 0
+    assert recognizer.calls == 2
+
+
 def test_recognize_dataset_crops_uses_crop_ids_and_validated_images(tmp_path) -> None:
     crop_path = tmp_path / "handwritten.png"
     Image.new("RGB", (24, 12), "white").save(crop_path)
