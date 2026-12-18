@@ -623,6 +623,36 @@ def test_new_dataset_manifest_and_splits_respect_process_umask(
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits are not portable to Windows.")
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file permissions are not portable to Windows.")
+def test_atomic_text_writer_keeps_existing_private_contents_private_while_writing(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    destination = tmp_path / "private-manifest.jsonl"
+    destination.write_text("old private labels\\n", encoding="utf-8")
+    destination.chmod(0o600)
+    original_fsync = os.fsync
+    observed_modes: list[int] = []
+
+    def inspect_temporary_permissions(descriptor: int) -> None:
+        observed_modes.append(stat.S_IMODE(os.fstat(descriptor).st_mode))
+        temporary_files = list(tmp_path.glob(".private-manifest.jsonl.*.tmp"))
+        assert len(temporary_files) == 1
+        assert stat.S_IMODE(temporary_files[0].stat().st_mode) == 0o600
+        original_fsync(descriptor)
+
+    monkeypatch.setattr(dataset_module.os, "fsync", inspect_temporary_permissions)
+
+    _atomic_write_text(destination, "new private labels\\n")
+
+    assert observed_modes == [0o600]
+    assert destination.read_text(encoding="utf-8") == "new private labels\\n"
+    assert stat.S_IMODE(destination.stat().st_mode) == 0o600
+    assert not list(tmp_path.glob(".private-manifest.jsonl.*.tmp"))
+
+
 def test_atomic_text_writer_preserves_existing_shared_read_permissions(tmp_path: Path) -> None:
     destination = tmp_path / "manifest.jsonl"
     destination.write_text("original\\n", encoding="utf-8")
