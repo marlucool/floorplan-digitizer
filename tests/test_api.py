@@ -568,7 +568,7 @@ def test_analyse_offloads_blocking_detection_from_the_event_loop(monkeypatch) ->
     import time
     from io import BytesIO
 
-    import httpx
+    import json
 
     from fastapi import UploadFile
 
@@ -616,15 +616,46 @@ def test_analyse_offloads_blocking_detection_from_the_event_loop(monkeypatch) ->
         )
         try:
             await asyncio.wait_for(asyncio.to_thread(started.wait, 1.5), timeout=2.0)
-            async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=api.app),
-                base_url="http://testserver",
-            ) as client:
-                health_started = time.monotonic()
-                health = await client.get("/api/health")
-                responsive_after = time.monotonic() - health_started
-                assert health.status_code == 200
-                assert health.json()["status"] == "ok"
+            health_started = time.monotonic()
+            response_messages = []
+            request_delivered = False
+
+            async def receive():
+                nonlocal request_delivered
+                if not request_delivered:
+                    request_delivered = True
+                    return {"type": "http.request", "body": b"", "more_body": False}
+                return {"type": "http.disconnect"}
+
+            async def send(message):
+                response_messages.append(message)
+
+            scope = {
+                "type": "http",
+                "asgi": {"version": "3.0", "spec_version": "2.3"},
+                "http_version": "1.1",
+                "method": "GET",
+                "scheme": "http",
+                "path": "/api/health",
+                "raw_path": b"/api/health",
+                "query_string": b"",
+                "headers": [(b"host", b"testserver")],
+                "client": ("127.0.0.1", 50000),
+                "server": ("testserver", 80),
+            }
+            await api.app(scope, receive, send)
+            responsive_after = time.monotonic() - health_started
+            response_start = next(
+                message for message in response_messages
+                if message["type"] == "http.response.start"
+            )
+            response_body = b"".join(
+                message.get("body", b"")
+                for message in response_messages
+                if message["type"] == "http.response.body"
+            )
+            assert response_start["status"] == 200
+            assert json.loads(response_body)["status"] == "ok"
         finally:
             release.set()
             timer.cancel()
