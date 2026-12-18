@@ -607,6 +607,7 @@ if unassigned_dvs:
             open_endpoints.append({'x': left_x, 'y': y, 'type': 'H', 'idx': hi, 'side': 'left'})
             print(f"  H[{hi}] otwarta z lewej: ({left_x:.1f}, {y:.1f}) [użyto dim={val}]")
 
+    X_TOL = 50
     Y_TOL = 50
     v_open = [ep for ep in open_endpoints if ep['type'] == 'V']
     for i in range(len(v_open)):
@@ -628,7 +629,7 @@ if unassigned_dvs:
     for i in range(len(h_open)):
         for j in range(i + 1, len(h_open)):
             ep1, ep2 = h_open[i], h_open[j]
-            if abs(ep1['x'] - ep2['x']) < Y_TOL:
+            if abs(ep1['x'] - ep2['x']) < X_TOL:
                 x_conn = (ep1['x'] + ep2['x']) / 2
                 y1_conn = min(ep1['y'], ep2['y'])
                 y2_conn = max(ep1['y'], ep2['y'])

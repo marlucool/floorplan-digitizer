@@ -12,7 +12,7 @@ Use this skill whenever a change affects the Planline browser or desktop UI, doc
 - Planline is a local-first 2D floor-plan digitising and drawing-review application. Do not imply automatic CAD reconstruction is already available.
 - Preserve the current product workflows and data semantics. Do not invent functionality to make a screen look fuller.
 - Treat the dashboard, Drawing, OCR Studio, Settings, Documentation and Architecture as one application, not independent microsites.
-- Use the shared design tokens in `web/styles.css`. Avoid page-specific hard-coded colours, typography, shadows, spacing systems or new global overrides.
+- Use the shared design tokens in `web/planline-ui.css`. `web/styles.css` is the legacy compatibility layer for established drawing controls and must not be the source of new tokens. Avoid page-specific hard-coded colours, typography, shadows, spacing systems or new global overrides.
 - Keep dark mode as the default while respecting the user's saved theme preference.
 - Prioritise readable labels and task clarity over dense metadata, decorative cards, gradients or excessive iconography.
 
