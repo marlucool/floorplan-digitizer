@@ -841,3 +841,68 @@ def test_dataset_initialisation_failure_cleans_only_staging_directory(
     assert not (root / "handwriting").exists()
     assert len(staging_paths) == 1
     assert not staging_paths[0].exists()
+
+
+def test_async_crop_import_keeps_event_loop_responsive_while_dataset_lock_is_contended(
+    monkeypatch, tmp_path: Path
+) -> None:
+    import asyncio
+    import threading
+    import time
+    from concurrent.futures import Future
+    from io import BytesIO
+
+    from fastapi import UploadFile
+
+    started = threading.Event()
+    release = threading.Event()
+    fallback_release = threading.Timer(2.0, release.set)
+    captured: list[tuple[Path, str]] = []
+
+    monkeypatch.setattr(ocr_studio_api, "_dataset_dir", lambda _dataset_id: tmp_path)
+    monkeypatch.setattr(ocr_studio_api, "_dataset_payload", lambda *_args: {"samples": 1})
+
+    def slow_add_crop_sample(
+        dataset_dir: Path,
+        image_bytes: bytes,
+        filename: str,
+        **kwargs,
+    ) -> dict[str, object]:
+        started.set()
+        if not release.wait(timeout=2.5):
+            raise TimeoutError("The test did not release the simulated dataset lock.")
+        captured.append((dataset_dir, filename))
+        return {"crop_id": "crop-test", "bytes": len(image_bytes), **kwargs}
+
+    monkeypatch.setattr(ocr_studio_api, "add_crop_sample", slow_add_crop_sample)
+
+    async def exercise() -> tuple[float, dict[str, object]]:
+        fallback_release.start()
+        upload = UploadFile(filename="crop.png", file=BytesIO(_png()))
+        request = asyncio.create_task(
+            ocr_studio_api.add_ocr_crop(
+                "handwriting",
+                upload,
+                text="4200",
+                source_id="drawing-1",
+                writer_id="writer-1",
+                text_style="handwritten",
+                verified=True,
+            )
+        )
+        try:
+            await asyncio.wait_for(asyncio.to_thread(started.wait, 1.0), timeout=1.5)
+            probe_started = time.monotonic()
+            await asyncio.wait_for(asyncio.sleep(0.01), timeout=0.2)
+            probe_elapsed = time.monotonic() - probe_started
+        finally:
+            release.set()
+            fallback_release.cancel()
+        return probe_elapsed, await request
+
+    elapsed, result = asyncio.run(exercise())
+
+    assert elapsed < 0.2
+    assert result["crop_id"] == "crop-test"
+    assert result["dataset"] == {"samples": 1}
+    assert captured == [(tmp_path, "crop.png")]
