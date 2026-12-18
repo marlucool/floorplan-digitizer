@@ -619,6 +619,90 @@ def export_ocr_dataset(dataset_id: str) -> FileResponse:
     )
 
 
+def _import_ocr_dataset_archive_sync(
+    dataset_id: str,
+    dataset_dir: Path,
+    archive_bytes: bytes,
+    text_style: str,
+) -> dict[str, Any]:
+    """Extract, validate and import an archive without occupying the ASGI loop."""
+    with tempfile.TemporaryDirectory(prefix="planline-ocr-import-") as temporary:
+        extract_root = Path(temporary).resolve()
+        with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+            all_members = archive.infolist()
+            if not all_members or len(all_members) > 5000:
+                raise ValueError("The archive must contain no more than 5,000 entries.")
+            members = [item for item in all_members if not item.is_dir()]
+            if not members:
+                raise ValueError("The archive must contain at least one file.")
+            if sum(item.file_size for item in members) > 250 * 1024 * 1024:
+                raise ValueError("The expanded dataset archive exceeds 250 MB.")
+            if any(
+                item.file_size > 10 * 1024 * 1024
+                for item in members
+                if item.filename.lower().endswith(".csv")
+            ):
+                raise ValueError("The annotation CSV must be 10 MB or smaller.")
+            csv_members = [
+                item for item in members if item.filename.lower().endswith(".csv")
+            ]
+            if len(csv_members) != 1:
+                raise ValueError("Include exactly one annotation CSV in the dataset archive.")
+
+            extracted: dict[str, Path] = {}
+            seen: set[str] = set()
+            for member in members:
+                name = member.filename
+                relative = PurePosixPath(name)
+                if (
+                    relative.is_absolute()
+                    or "\\" in name
+                    or any(part in {"", ".", ".."} for part in relative.parts)
+                    or (relative.parts and ":" in relative.parts[0])
+                ):
+                    raise ValueError("The archive contains an unsafe file path.")
+                normalized = relative.as_posix()
+                if normalized in seen:
+                    raise ValueError("The archive contains duplicate file paths.")
+                seen.add(normalized)
+                if stat.S_ISLNK(member.external_attr >> 16):
+                    raise ValueError("Symbolic links are not allowed in dataset archives.")
+                if member.flag_bits & 0x1:
+                    raise ValueError("Encrypted dataset archives are not supported.")
+                if (
+                    member.file_size > 25 * 1024 * 1024
+                    and not normalized.lower().endswith(".csv")
+                ):
+                    raise ValueError("Each crop image must be 25 MB or smaller.")
+                target = (extract_root / Path(*relative.parts)).resolve()
+                if not target.is_relative_to(extract_root):
+                    raise ValueError("The archive contains a file outside its extraction folder.")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(member) as input_file, target.open("wb") as output:
+                    shutil.copyfileobj(input_file, output)
+                extracted[normalized] = target
+
+        csv_path = extracted[csv_members[0].filename]
+        with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle)
+            if "image" not in (reader.fieldnames or []):
+                raise ValueError("The annotation CSV must include an image column.")
+            for row_number, row in enumerate(reader, start=2):
+                raw_image = (row.get("image") or "").strip()
+                image_path = Path(raw_image)
+                if not raw_image or image_path.is_absolute():
+                    raise ValueError(f"CSV image path must be relative on row {row_number}.")
+                resolved_image = (csv_path.parent / image_path).resolve()
+                if not resolved_image.is_relative_to(extract_root) or not resolved_image.is_file():
+                    raise ValueError(
+                        f"CSV image on row {row_number} is missing or outside the archive."
+                    )
+        result = import_crop_csv(csv_path, dataset_dir, text_style=text_style)
+
+    payload = _dataset_payload(dataset_id, dataset_dir)
+    return {**result, "dataset": payload}
+
+
 @router.post("/datasets/{dataset_id}/import-archive", status_code=201)
 async def import_ocr_dataset_archive(
     dataset_id: str,
@@ -638,76 +722,44 @@ async def import_ocr_dataset_archive(
         raise HTTPException(status_code=413, detail="Dataset archive upload limit is 100 MB.")
 
     try:
-        with tempfile.TemporaryDirectory(prefix="planline-ocr-import-") as temporary:
-            extract_root = Path(temporary).resolve()
-            with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
-                all_members = archive.infolist()
-                if not all_members or len(all_members) > 5000:
-                    raise ValueError("The archive must contain no more than 5,000 entries.")
-                members = [item for item in all_members if not item.is_dir()]
-                if not members:
-                    raise ValueError("The archive must contain at least one file.")
-                if sum(item.file_size for item in members) > 250 * 1024 * 1024:
-                    raise ValueError("The expanded dataset archive exceeds 250 MB.")
-                if any(item.file_size > 10 * 1024 * 1024 for item in members if item.filename.lower().endswith(".csv")):
-                    raise ValueError("The annotation CSV must be 10 MB or smaller.")
-                csv_members = [item for item in members if item.filename.lower().endswith(".csv")]
-                if len(csv_members) != 1:
-                    raise ValueError("Include exactly one annotation CSV in the dataset archive.")
-
-                extracted: dict[str, Path] = {}
-                seen: set[str] = set()
-                for member in members:
-                    name = member.filename
-                    relative = PurePosixPath(name)
-                    if (
-                        relative.is_absolute()
-                        or "\\" in name
-                        or any(part in {"", ".", ".."} for part in relative.parts)
-                        or (relative.parts and ":" in relative.parts[0])
-                    ):
-                        raise ValueError("The archive contains an unsafe file path.")
-                    normalized = relative.as_posix()
-                    if normalized in seen:
-                        raise ValueError("The archive contains duplicate file paths.")
-                    seen.add(normalized)
-                    if stat.S_ISLNK(member.external_attr >> 16):
-                        raise ValueError("Symbolic links are not allowed in dataset archives.")
-                    if member.flag_bits & 0x1:
-                        raise ValueError("Encrypted dataset archives are not supported.")
-                    if member.file_size > 25 * 1024 * 1024 and not normalized.lower().endswith(".csv"):
-                        raise ValueError("Each crop image must be 25 MB or smaller.")
-                    target = (extract_root / Path(*relative.parts)).resolve()
-                    if not target.is_relative_to(extract_root):
-                        raise ValueError("The archive contains a file outside its extraction folder.")
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    with archive.open(member) as source, target.open("wb") as destination:
-                        shutil.copyfileobj(source, destination)
-                    extracted[normalized] = target
-
-            csv_path = extracted[csv_members[0].filename]
-            with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
-                reader = csv.DictReader(handle)
-                if "image" not in (reader.fieldnames or []):
-                    raise ValueError("The annotation CSV must include an image column.")
-                for row_number, row in enumerate(reader, start=2):
-                    raw_image = (row.get("image") or "").strip()
-                    image_path = Path(raw_image)
-                    if not raw_image or image_path.is_absolute():
-                        raise ValueError(f"CSV image path must be relative on row {row_number}.")
-                    resolved_image = (csv_path.parent / image_path).resolve()
-                    if not resolved_image.is_relative_to(extract_root) or not resolved_image.is_file():
-                        raise ValueError(f"CSV image on row {row_number} is missing or outside the archive.")
-            result = await run_in_threadpool(
-                import_crop_csv,
-                csv_path,
-                dataset_dir,
-                text_style=text_style,
-            )
+        return await run_in_threadpool(
+            _import_ocr_dataset_archive_sync,
+            dataset_id,
+            dataset_dir,
+            archive_bytes,
+            text_style,
+        )
     except (OSError, ValueError, zipfile.BadZipFile, csv.Error) as exc:
-        raise HTTPException(status_code=422, detail=f"Dataset archive could not be imported: {exc}") from exc
+        raise HTTPException(
+            status_code=422,
+            detail=f"Dataset archive could not be imported: {exc}",
+        ) from exc
 
-    payload = await run_in_threadpool(_dataset_payload, dataset_id, dataset_dir)
+def _import_verified_review_crops_sync(
+    dataset_id: str,
+    dataset_dir: Path,
+    image_bytes: bytes,
+    review_json: str,
+    suffix: str,
+    text_style: str,
+    writer_id: str,
+) -> dict[str, Any]:
+    """Write temporary review files and import them outside the ASGI loop."""
+    with tempfile.TemporaryDirectory(prefix="planline-review-import-") as temporary:
+        temporary_dir = Path(temporary)
+        image_path = temporary_dir / ("source" + suffix)
+        review_path = temporary_dir / "review.json"
+        image_path.write_bytes(image_bytes)
+        review_path.write_text(review_json, encoding="utf-8")
+        result = export_review_crops(
+            review_path,
+            image_path,
+            dataset_dir,
+            text_style=text_style,
+            writer_id=writer_id.strip() or None,
+        )
+
+    payload = _dataset_payload(dataset_id, dataset_dir)
     return {**result, "dataset": payload}
 
 
@@ -741,26 +793,21 @@ async def import_verified_review_crops(
         raise HTTPException(status_code=422, detail="Writer ID must be 128 characters or fewer.")
 
     try:
-        with tempfile.TemporaryDirectory(prefix="planline-review-import-") as temporary:
-            temporary_dir = Path(temporary)
-            image_path = temporary_dir / ("source" + suffix)
-            review_path = temporary_dir / "review.json"
-            image_path.write_bytes(image_bytes)
-            review_path.write_text(review_json, encoding="utf-8")
-            result = await run_in_threadpool(
-                export_review_crops,
-                review_path,
-                image_path,
-                dataset_dir,
-                text_style=text_style,
-                writer_id=writer_id.strip() or None,
-            )
+        return await run_in_threadpool(
+            _import_verified_review_crops_sync,
+            dataset_id,
+            dataset_dir,
+            image_bytes,
+            review_json,
+            suffix,
+            text_style,
+            writer_id,
+        )
     except (OSError, ValueError) as exc:
-        raise HTTPException(status_code=422, detail=f"Review crops could not be imported: {exc}") from exc
-
-    payload = await run_in_threadpool(_dataset_payload, dataset_id, dataset_dir)
-    return {**result, "dataset": payload}
-
+        raise HTTPException(
+            status_code=422,
+            detail=f"Review crops could not be imported: {exc}",
+        ) from exc
 
 @router.get("/datasets/{dataset_id}/samples/{crop_id}/image")
 def get_ocr_crop_image(dataset_id: str, crop_id: str) -> FileResponse:
