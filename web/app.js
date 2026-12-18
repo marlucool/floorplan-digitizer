@@ -1310,7 +1310,7 @@ function addOpeningCandidate(candidateId, openingType) {
   if (!allocation) {
     showNotice(
       "Geometry ID limit reached",
-      "Planline cannot safely allocate another opening marker ID for this project. Remove older geometry or start a new project before adding more."
+      "Planline cannot safely allocate another opening marker ID for this project. Save or export the existing work, then start a new project before adding more."
     );
     return;
   }
@@ -1539,7 +1539,7 @@ function addManualWallPoint(point) {
     if (!allocation) {
       showNotice(
         "Geometry ID limit reached",
-        "Planline cannot safely allocate another manual wall ID for this project. Remove older geometry or start a new project before adding more."
+        "Planline cannot safely allocate another manual wall ID for this project. Save or export the existing work, then start a new project before adding more."
       );
       return;
     }
@@ -1638,7 +1638,7 @@ function finishManualRoom() {
   if (!allocation) {
     showNotice(
       "Geometry ID limit reached",
-      "Planline cannot safely allocate another room ID for this project. Remove older geometry or start a new project before adding more."
+      "Planline cannot safely allocate another room ID for this project. Save or export the existing work, then start a new project before adding more."
     );
     return;
   }
