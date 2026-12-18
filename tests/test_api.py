@@ -772,6 +772,12 @@ def test_local_api_mutations_require_the_per_launch_session_cookie() -> None:
     assert middleware._session_rejection(
         "POST", {"cookie": f"planline_local_session={token}"}, token
     ) is None
+    assert middleware._session_rejection(
+        "POST", {"cookie": f'planline_local_session="{token}"'}, token
+    ) is None
+    assert middleware._session_rejection(
+        "POST", {"cookie": 'planline_local_session="\\351"'}, token
+    ) == (403, "The local Planline session is missing or invalid.")
     assert middleware._session_rejection("GET", {}, token) is None
 
 
@@ -923,6 +929,54 @@ def test_local_api_upload_body_limits_match_upload_endpoints() -> None:
     assert guard._body_limit("POST", "/api/ocr/datasets/example/import-archive") == (
         api._MAX_OCR_ARCHIVE_UPLOAD_BYTES + overhead
     )
+    assert guard._body_limit("POST", "/api/ocr/recognize-review") == (
+        api._MAX_OCR_REVIEW_SOURCE_BYTES
+        + api._MAX_OCR_REVIEW_METADATA_BYTES
+        + overhead
+    )
     assert guard._body_limit("POST", "/api/validate-dimension-chain") == (
         api._DEFAULT_REQUEST_BODY_LIMIT
     )
+
+
+def test_local_api_allows_recognize_review_bodies_above_default_limit() -> None:
+    from types import SimpleNamespace
+
+    middleware = api.LocalApiRequestGuardMiddleware
+    payload = b"x" * (16 * 1024 * 1024 + 1)
+    sent = []
+    received_size = 0
+    scope = _local_request_scope(method="POST")
+    scope["path"] = "/api/ocr/recognize-review"
+    scope["headers"] = [
+        (b"host", b"localhost"),
+        (b"origin", b"http://localhost"),
+        (b"cookie", b"planline_local_session=large-upload-session"),
+        (b"content-length", str(len(payload)).encode("ascii")),
+    ]
+    scope["app"] = SimpleNamespace(
+        state=SimpleNamespace(local_api_token="large-upload-session")
+    )
+
+    async def receive():
+        return {"type": "http.request", "body": payload, "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+
+    async def downstream(scope, receive, send):
+        nonlocal received_size
+        while True:
+            message = await receive()
+            received_size += len(message.get("body", b""))
+            if not message.get("more_body", False):
+                break
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok", "more_body": False})
+
+    async def run():
+        await middleware(downstream)(scope, receive, send)
+
+    asyncio.run(run())
+    assert received_size == len(payload)
+    assert sent[0]["status"] == 200
