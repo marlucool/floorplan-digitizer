@@ -253,3 +253,66 @@ def test_persisted_running_job_is_restored_as_interrupted_after_restart(
     assert "application restarted" in restored["error"]
     assert restored["logs"].splitlines() == ["training started", "epoch 1/10"]
     assert json.loads(state_path.read_text(encoding="utf-8"))["status"] == "interrupted"
+
+
+def test_managed_training_worker_holds_asset_usage_lock_and_reverifies(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import threading
+
+    from planline import ocr_training
+    from planline.ocr_training_assets import _ASSET_USE_LOCK
+
+    calls: list[tuple[str, bool]] = []
+
+    def probe_lock_from_another_thread() -> bool:
+        acquired = _ASSET_USE_LOCK.acquire(blocking=False)
+        if acquired:
+            _ASSET_USE_LOCK.release()
+        return acquired
+
+    def fake_ensure(model_variant: str):
+        assert model_variant == "mobile"
+        unlocked = threading.Thread(
+            target=lambda: calls.append(("ensure_probe", probe_lock_from_another_thread()))
+        )
+        unlocked.start()
+        unlocked.join(timeout=1)
+        assert not unlocked.is_alive()
+        assert calls[-1] == ("ensure_probe", False)
+        calls.append(("ensure", True))
+        return {
+            "paddleocr_dir": "/managed/PaddleOCR",
+            "pretrained_model": "/managed/mobile.pdparams",
+        }
+
+    def fake_worker(*_args) -> None:
+        unlocked = threading.Thread(
+            target=lambda: calls.append(("worker_probe", probe_lock_from_another_thread()))
+        )
+        unlocked.start()
+        unlocked.join(timeout=1)
+        assert not unlocked.is_alive()
+        assert calls[-1] == ("worker_probe", False)
+        calls.append(("worker", True))
+
+    monkeypatch.setattr(ocr_training, "ensure_training_assets", fake_ensure)
+    monkeypatch.setattr(ocr_training, "_training_worker", fake_worker)
+
+    ocr_training._training_worker_with_asset_lock(
+        "job-id",
+        ["python", "train.py"],
+        Path("/managed/PaddleOCR"),
+        Path("/managed/mobile.pdparams"),
+        Path("/managed/PaddleOCR/config.yml"),
+        Path("/dataset/training_runs/job/checkpoints"),
+        False,
+        "mobile",
+        True,
+    )
+
+    assert [name for name, _locked in calls if name in {"ensure", "worker"}] == [
+        "ensure",
+        "worker",
+    ]
+    assert all(locked is False for name, locked in calls if name.endswith("_probe")) is False
