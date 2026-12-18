@@ -152,3 +152,52 @@ def test_tile_limit_falls_back_to_bounded_full_page_inference(monkeypatch):
     assert detector.calls[0]["imgsz"] == 640
     assert len(detector.calls) == 1
     assert rows[0]["bbox"]["x1"] == 10
+
+def test_partial_wall_boxes_from_overlapping_tiles_are_merged_across_the_seam():
+    # Same wall seen from adjacent 1280px tiles. Partial predictions overlap
+    # substantially but fall below ordinary duplicate suppression thresholds.
+    image = np.zeros((1200, 2200, 3), dtype=np.uint8)
+    detector = TileDetector([
+        Result([[900, 300, 1275, 340]], [0], [0.82]),
+        # The right tile starts at x=1024; map this local box into page pixels.
+        Result([[0, 300, 375, 340]], [0], [0.91]),
+    ])
+
+    rows, metadata = detection.detect_regions(detector, image, 0.3, serialize)
+
+    assert metadata["strategy"] == "overlapping_tiles"
+    assert len(rows) == 1
+    assert rows[0]["bbox"] == {
+        "x1": 900.0, "y1": 300.0, "x2": 1399.0, "y2": 340.0,
+        "width": 499.0, "height": 40.0,
+    }
+    assert rows[0]["confidence"] == pytest.approx(0.91)
+    assert "_tile_window" not in rows[0]
+
+
+def test_relaxed_wall_overlap_does_not_merge_boxes_away_from_tile_edges():
+    windows = [(0, 0, 1280, 1200), (1024, 0, 2200, 1200)]
+    detections = [
+        {
+            "id": "left-wall",
+            "class_name": "wall",
+            "confidence": 0.9,
+            "bbox": {"x1": 1100, "y1": 300, "x2": 1200, "y2": 340, "width": 100, "height": 40},
+            "centre": {"x": 1150, "y": 320},
+            "_tile_window": windows[0],
+        },
+        {
+            "id": "right-wall",
+            "class_name": "wall",
+            "confidence": 0.8,
+            "bbox": {"x1": 1137, "y1": 300, "x2": 1237, "y2": 340, "width": 100, "height": 40},
+            "centre": {"x": 1187, "y": 320},
+            "_tile_window": windows[1],
+        },
+    ]
+
+    merged = detection.merge_tile_detections(detections)
+
+    assert len(merged) == 2
+    assert [item["id"] for item in merged] == ["det-001", "det-002"]
+
