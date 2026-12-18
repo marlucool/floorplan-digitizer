@@ -14,7 +14,7 @@ import threading
 import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from starlette.background import BackgroundTask
@@ -44,7 +44,7 @@ from .ocr_training import (
     start_training_job,
 )
 from .ocr_training_assets import (
-    _paths,
+    classify_managed_training_asset_pair,
     ensure_training_assets,
     training_assets_root,
     training_assets_status,
@@ -90,7 +90,7 @@ class CreateSplitsRequest(BaseModel):
 
 
 class TrainingAssetsRequest(BaseModel):
-    model_variant: str = "mobile"
+    model_variant: Literal["mobile", "server"] = "mobile"
 
 
 class StartTrainingRequest(BaseModel):
@@ -869,18 +869,13 @@ def start_ocr_training(dataset_id: str, request: StartTrainingRequest) -> dict[s
     if bool(request.paddleocr_dir) != bool(request.pretrained_model):
         raise HTTPException(status_code=422, detail="Provide both training asset paths or leave both empty for automatic setup.")
     try:
-        managed_paths = _paths(training_assets_root(), request.model_variant)
         if request.paddleocr_dir and request.pretrained_model:
-            requested_source = Path(request.paddleocr_dir).expanduser().resolve()
-            requested_weights = Path(request.pretrained_model).expanduser().resolve()
-            source_is_managed = requested_source == managed_paths["source_dir"].resolve()
-            weights_are_managed = requested_weights == managed_paths["weights_path"].resolve()
-            if source_is_managed != weights_are_managed:
-                raise HTTPException(
-                    status_code=422,
-                    detail="Use both official managed asset paths together, or provide a fully custom path pair.",
-                )
-            use_managed_assets = source_is_managed and weights_are_managed
+            use_managed_assets = classify_managed_training_asset_pair(
+                request.paddleocr_dir,
+                request.pretrained_model,
+                request.model_variant,
+                root=training_assets_root(),
+            )
         else:
             use_managed_assets = True
 
