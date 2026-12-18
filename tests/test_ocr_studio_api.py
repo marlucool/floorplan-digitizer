@@ -849,16 +849,14 @@ def test_training_route_reverifies_explicit_official_cache_paths(
     monkeypatch.setattr(ocr_studio_api, "_require_supported_paddle_python", lambda: None)
     monkeypatch.setattr(ocr_studio_api, "_paddle_gpu_available", lambda: False)
     monkeypatch.setattr(ocr_studio_api, "_dataset_dir", lambda dataset_id: tmp_path)
+    from planline.ocr_training_assets import _paths
+
+    managed_paths = _paths(tmp_path / "managed", "mobile")
     managed = {
-        "source_dir": tmp_path / "managed" / "PaddleOCR",
-        "weights_path": tmp_path / "managed" / "weights" / "model.pdparams",
+        "source_dir": managed_paths["source_dir"],
+        "weights_path": managed_paths["weights_path"],
     }
     monkeypatch.setattr(ocr_studio_api, "training_assets_root", lambda: tmp_path / "managed")
-    monkeypatch.setattr(
-        ocr_studio_api,
-        "_paths",
-        lambda _root, _variant: managed,
-    )
     prepared = {
         "paddleocr_dir": str(tmp_path / "verified" / "PaddleOCR"),
         "pretrained_model": str(tmp_path / "verified" / "model.pdparams"),
@@ -907,14 +905,6 @@ def test_training_route_preserves_fully_custom_asset_path_pairs(
     monkeypatch.setattr(ocr_studio_api, "_paddle_gpu_available", lambda: False)
     monkeypatch.setattr(ocr_studio_api, "_dataset_dir", lambda dataset_id: tmp_path)
     monkeypatch.setattr(ocr_studio_api, "training_assets_root", lambda: tmp_path / "managed")
-    monkeypatch.setattr(
-        ocr_studio_api,
-        "_paths",
-        lambda _root, _variant: {
-            "source_dir": tmp_path / "managed" / "PaddleOCR",
-            "weights_path": tmp_path / "managed" / "weights" / "model.pdparams",
-        },
-    )
     monkeypatch.setattr(
         ocr_studio_api,
         "ensure_training_assets",
