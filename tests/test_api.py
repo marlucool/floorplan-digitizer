@@ -559,3 +559,266 @@ def test_all_api_routes_are_documented_in_architecture() -> None:
 
     assert not missing, "Undocumented API routes: " + ", ".join(missing)
 
+
+
+
+def test_analyse_offloads_blocking_detection_from_the_event_loop(monkeypatch) -> None:
+    import asyncio
+    import threading
+    import time
+    from io import BytesIO
+    from types import SimpleNamespace
+
+    import json
+
+    from fastapi import UploadFile
+
+    started = threading.Event()
+    release = threading.Event()
+    image = np.full((16, 16, 3), 255, dtype=np.uint8)
+
+    monkeypatch.setattr(
+        api,
+        "decode_upload",
+        lambda _data, _filename, page_index=0: (image, {"source_type": "raster", "page_index": page_index}),
+    )
+    monkeypatch.setattr(
+        api,
+        "apply_image_adjustments",
+        lambda source, **_kwargs: source,
+    )
+    def fake_get_detector():
+        return object()
+
+    fake_get_detector.cache_info = lambda: SimpleNamespace(currsize=0)
+    monkeypatch.setattr(api, "get_detector", fake_get_detector)
+    monkeypatch.setattr(
+        api,
+        "make_preview_data_url",
+        lambda _image: "data:image/jpeg;base64,",
+    )
+
+    def blocking_detection(_detector, _image, _threshold, _serializer):
+        started.set()
+        if not release.wait(timeout=2):
+            raise TimeoutError("The test did not release the simulated inference.")
+        return [], {"strategy": "full_page"}
+
+    monkeypatch.setattr(api, "detect_regions", blocking_detection)
+
+    async def exercise() -> float:
+        timer = threading.Timer(1.0, release.set)
+        timer.start()
+        start = time.monotonic()
+        analysis = asyncio.create_task(
+            api.analyze_drawing(
+                UploadFile(filename="plan.png", file=BytesIO(b"image")),
+                confidence_threshold=0.25,
+                page_index=0,
+                brightness=0.0,
+                contrast=1.0,
+            )
+        )
+        try:
+            worker_started = await asyncio.wait_for(
+                asyncio.to_thread(started.wait, 1.5),
+                timeout=2.0,
+            )
+            assert worker_started, "Detector inference did not start in its worker thread."
+            assert not release.is_set(), "The watchdog released inference before the health probe."
+            health_started = time.monotonic()
+            response_messages = []
+            request_delivered = False
+
+            async def receive():
+                nonlocal request_delivered
+                if not request_delivered:
+                    request_delivered = True
+                    return {"type": "http.request", "body": b"", "more_body": False}
+                return {"type": "http.disconnect"}
+
+            async def send(message):
+                response_messages.append(message)
+
+            scope = {
+                "type": "http",
+                "asgi": {"version": "3.0", "spec_version": "2.3"},
+                "http_version": "1.1",
+                "method": "GET",
+                "scheme": "http",
+                "path": "/api/health",
+                "raw_path": b"/api/health",
+                "query_string": b"",
+                "headers": [(b"host", b"testserver")],
+                "client": ("127.0.0.1", 50000),
+                "server": ("testserver", 80),
+            }
+            await api.app(scope, receive, send)
+            assert not release.is_set(), "The health request stalled until detector inference was released."
+            responsive_after = time.monotonic() - health_started
+            response_start = next(
+                message for message in response_messages
+                if message["type"] == "http.response.start"
+            )
+            response_body = b"".join(
+                message.get("body", b"")
+                for message in response_messages
+                if message["type"] == "http.response.body"
+            )
+            assert response_start["status"] == 200
+            assert json.loads(response_body)["status"] == "ok"
+        finally:
+            release.set()
+            timer.cancel()
+        await analysis
+        return responsive_after
+
+    responsive_after = asyncio.run(exercise())
+    assert responsive_after < 0.5, (
+        "The event loop could not resume while detector inference was blocked "
+        f"({responsive_after:.2f}s)."
+    )
+
+
+
+def test_pdf_decoding_is_serialized_across_threads(monkeypatch) -> None:
+    import sys
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+
+    class FakePage:
+        rect = SimpleNamespace(width=10, height=10)
+
+        def get_pixmap(self, *, matrix, alpha):
+            time.sleep(0.03)
+            return SimpleNamespace(
+                n=3,
+                width=2,
+                height=2,
+                samples=bytes([255, 128, 64] * 4),
+            )
+
+    class FakeDocument:
+        is_encrypted = False
+        page_count = 1
+
+        def __init__(self, module) -> None:
+            self.module = module
+
+        def load_page(self, _page_index):
+            return FakePage()
+
+        def close(self):
+            with self.module.guard:
+                self.module.active_documents -= 1
+
+    class FakeFitz:
+        def __init__(self) -> None:
+            self.guard = threading.Lock()
+            self.active_documents = 0
+            self.max_active_documents = 0
+
+        @staticmethod
+        def Matrix(*_args):
+            return object()
+
+        def open(self, *, stream, filetype):
+            assert stream
+            assert filetype == "pdf"
+            with self.guard:
+                self.active_documents += 1
+                self.max_active_documents = max(
+                    self.max_active_documents,
+                    self.active_documents,
+                )
+            time.sleep(0.02)
+            return FakeDocument(self)
+
+    fake_fitz = FakeFitz()
+    monkeypatch.setitem(sys.modules, "fitz", fake_fitz)
+
+    def decode(_index):
+        image, info = api.decode_upload(b"fake pdf bytes", "plan.pdf")
+        assert image.shape == (2, 2, 3)
+        assert info["source_type"] == "pdf"
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(decode, range(8)))
+
+    assert fake_fitz.max_active_documents == 1
+    assert fake_fitz.active_documents == 0
+
+
+def test_concurrent_analyses_wait_before_decoding_and_inference(monkeypatch) -> None:
+    import asyncio
+    import threading
+    from io import BytesIO
+
+    from fastapi import UploadFile
+
+    inference_started = threading.Event()
+    release_inference = threading.Event()
+    decode_guard = threading.Lock()
+    decoded: list[str] = []
+    inference_calls = 0
+    image = np.full((16, 16, 3), 255, dtype=np.uint8)
+
+    def fake_decode(_data, filename, page_index=0):
+        with decode_guard:
+            decoded.append(filename)
+        return image, {"source_type": "image", "page_count": 1, "page_index": page_index}
+
+    def blocking_detection(_detector, _image, _threshold, _serializer):
+        nonlocal inference_calls
+        inference_calls += 1
+        if inference_calls == 1:
+            inference_started.set()
+            if not release_inference.wait(timeout=2):
+                raise TimeoutError("The test did not release the simulated inference.")
+        return [], {"strategy": "full_page"}
+
+    monkeypatch.setattr(api, "decode_upload", fake_decode)
+    monkeypatch.setattr(api, "apply_image_adjustments", lambda source, **_kwargs: source)
+    monkeypatch.setattr(api, "get_detector", lambda: object())
+    monkeypatch.setattr(api, "detect_regions", blocking_detection)
+    monkeypatch.setattr(api, "make_preview_data_url", lambda _image: "data:image/jpeg;base64,")
+
+    def make_upload(name: str) -> UploadFile:
+        return UploadFile(filename=name, file=BytesIO(b"image"))
+
+    async def exercise() -> None:
+        first = asyncio.create_task(
+            api.analyze_drawing(
+                make_upload("first.png"),
+                confidence_threshold=0.25,
+                page_index=0,
+                brightness=0.0,
+                contrast=1.0,
+            )
+        )
+        try:
+            await asyncio.wait_for(asyncio.to_thread(inference_started.wait, 1.5), timeout=2.0)
+            second = asyncio.create_task(
+                api.analyze_drawing(
+                    make_upload("second.png"),
+                    confidence_threshold=0.25,
+                    page_index=0,
+                    brightness=0.0,
+                    contrast=1.0,
+                )
+            )
+            await asyncio.sleep(0.05)
+            with decode_guard:
+                assert decoded == ["first.png"]
+            release_inference.set()
+            await asyncio.gather(first, second)
+            with decode_guard:
+                assert decoded == ["first.png", "second.png"]
+        finally:
+            release_inference.set()
+            if not first.done():
+                await first
+
+    asyncio.run(exercise())
