@@ -96,7 +96,7 @@ class TrainingAssetsRequest(BaseModel):
 class StartTrainingRequest(BaseModel):
     paddleocr_dir: str | None = Field(default=None, min_length=1, max_length=2048)
     pretrained_model: str | None = Field(default=None, min_length=1, max_length=2048)
-    model_variant: str = "mobile"
+    model_variant: Literal["mobile", "server"] = "mobile"
     epochs: int = Field(default=30, ge=1, le=500)
     batch_size: int = Field(default=8, ge=1, le=32)
     use_gpu: bool = False
