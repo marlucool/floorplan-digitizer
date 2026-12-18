@@ -1017,17 +1017,23 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
 
             # The largest safe suffix is treated as an exhausted counter;
             # allocation returns no ID rather than wrapping back to 001.
-            allocation_result = page.evaluate("""() => {
+            allocation_results = page.evaluate("""() => {
                 const max = Number.MAX_SAFE_INTEGER;
-                const existing = [{ id: "manual-wall-" + String(max) }];
-                const next = nextProjectIdCounter(1, existing, "manual-wall");
-                return {
-                    next,
-                    allocation: allocateProjectId("manual-wall", existing, next)
-                };
+                return ["manual-wall", "manual-room", "manual-opening"].map((prefix) => {
+                    const existing = [{ id: prefix + "-" + String(max) }];
+                    const next = nextProjectIdCounter(1, existing, prefix);
+                    return {
+                        prefix,
+                        next,
+                        allocation: allocateProjectId(prefix, existing, next)
+                    };
+                });
             }""")
-            assert allocation_result["next"] == 9007199254740991
-            assert allocation_result["allocation"] is None
+            assert [item["prefix"] for item in allocation_results] == [
+                "manual-wall", "manual-room", "manual-opening"
+            ]
+            assert all(item["next"] == 9007199254740991 for item in allocation_results)
+            assert all(item["allocation"] is None for item in allocation_results)
 
             page.locator("#fitView").click()
             assert page.locator("#zoomLevel").inner_text() == "100%"
