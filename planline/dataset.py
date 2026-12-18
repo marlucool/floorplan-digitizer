@@ -57,7 +57,7 @@ def _atomic_write_text(destination: Path, content: str) -> None:
         with tempfile.NamedTemporaryFile(
             mode="w",
             encoding="utf-8",
-            newline="\\n",
+            newline="\n",
             prefix=f".{destination.name}.",
             suffix=".tmp",
             dir=destination.parent,
@@ -259,7 +259,7 @@ def _write_entries(dataset_dir: Path, new_entries: list[tuple[dict[str, Any], by
         if added:
             manifest_path = dataset_dir / MANIFEST_NAME
             manifest_content = "".join(
-                json.dumps(item, ensure_ascii=False, sort_keys=True) + "\\n"
+                json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n"
                 for item in existing
             )
             _atomic_write_text(manifest_path, manifest_content)
@@ -645,8 +645,8 @@ def _connected_group_ids(
 
 
 def create_grouped_splits(dataset_dir: Path, *, seed: int = 42, force: bool = False) -> dict[str, Any]:
+    """Create deterministic 80/10/10 splits grouped by source drawing and writer."""
     with _dataset_mutation_lock(dataset_dir):
-        """Create deterministic 80/10/10 splits grouped by source drawing and writer."""
         # A forced rebuild is the recovery path for stale or malformed split
         # metadata. Validate the samples and images independently of that file.
         validate_dataset(dataset_dir, validate_splits=not force)
@@ -686,7 +686,7 @@ def create_grouped_splits(dataset_dir: Path, *, seed: int = 42, force: bool = Fa
         }
         _atomic_write_text(
             existing_path,
-            json.dumps(result, indent=2, sort_keys=True) + "\\n",
+            json.dumps(result, indent=2, sort_keys=True) + "\n",
         )
         validate_dataset(dataset_dir)
         return result
@@ -696,7 +696,7 @@ def create_grouped_splits(dataset_dir: Path, *, seed: int = 42, force: bool = Fa
 def _write_manifest_atomic(dataset_dir: Path, entries: list[dict[str, Any]]) -> None:
     manifest_path = dataset_dir / MANIFEST_NAME
     content = "".join(
-        json.dumps(item, ensure_ascii=False, sort_keys=True) + "\\n"
+        json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n"
         for item in entries
     )
     _atomic_write_text(manifest_path, content)
@@ -796,8 +796,8 @@ def update_crop_sample(
     writer_id: str | None = None,
     text_style: str = "handwritten",
 ) -> dict[str, Any]:
+    """Correct a sample label or grouping metadata and invalidate old splits."""
     with _dataset_mutation_lock(dataset_dir):
-        """Correct a sample label or grouping metadata and invalidate old splits."""
         label, stable_source_id, stable_writer_id, style = _validate_annotation_fields(
             text, source_id, writer_id, text_style
         )
@@ -831,8 +831,8 @@ def update_crop_sample(
 
 
 def delete_crop_sample(dataset_dir: Path, crop_id: str) -> dict[str, Any]:
+    """Remove a sample and invalidate any split plan built from the prior manifest."""
     with _dataset_mutation_lock(dataset_dir):
-        """Remove a sample and invalidate any split plan built from the prior manifest."""
         entries = _read_manifest(dataset_dir)
         target = next((item for item in entries if item.get("crop_id") == crop_id), None)
         if target is None:
@@ -854,8 +854,8 @@ def delete_crop_sample(dataset_dir: Path, crop_id: str) -> dict[str, Any]:
 
 
 def export_paddle_rec_dataset(dataset_dir: Path, output_dir: Path) -> dict[str, Any]:
+    """Export train/validation crops in PaddleOCR's tab-separated recognition format."""
     with _dataset_mutation_lock(dataset_dir):
-        """Export train/validation crops in PaddleOCR's tab-separated recognition format."""
         validate_dataset(dataset_dir)
         split_path = dataset_dir / SPLITS_NAME
         if not split_path.is_file():
