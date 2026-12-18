@@ -857,6 +857,7 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             # single immutable snapshot from the original drawing.
             page.evaluate("""() => {
                 const original = window.encodeFileBase64;
+                window.__originalEncodeFileBase64 = original;
                 window.__encodingSourceName = null;
                 window.__releaseSaveEncoding = null;
                 window.encodeFileBase64 = async (file) => {
@@ -886,6 +887,16 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert project_payload["geometry"][0]["id"] == "manual-wall-002"
             assert project_payload["geometry"][0]["start_px"] == {"x": 70, "y": 230}
             assert project_payload["dimension_constraint_graph"]["nodes"] == []
+            # Restore the real encoder immediately after the one deliberately
+            # delayed save. Later saves in this browser test must not inherit
+            # the unresolved promise used by the snapshot-race regression.
+            page.evaluate("""() => {
+                window.encodeFileBase64 = window.__originalEncodeFileBase64;
+                delete window.__originalEncodeFileBase64;
+                delete window.__releaseSaveEncoding;
+                delete window.__encodingSourceName;
+            }""")
+
             assert project_payload["dimension_constraint_graph"]["constraints"] == [
                 {
                     "id": "drawing-det-004",
@@ -989,6 +1000,34 @@ def test_drawing_zoom_and_manual_chain_checker() -> None:
             assert "manual-room-007" in migrated_room_ids
             assert "manual-room-008" in migrated_room_ids
             assert len(migrated_room_ids) == len(set(migrated_room_ids))
+
+            # Unsafe numeric suffixes are rejected during preflight validation.
+            invalid_id_project = json.loads(json.dumps(const_legacy_project))
+            invalid_id_project["geometry"][0]["id"] = "manual-wall-9007199254740992"
+            existing_geometry_count = page.locator("#geometryCount").inner_text()
+            page.locator("#projectInput").set_input_files({
+                "name": "unsafe-geometry-id.planline",
+                "mimeType": "application/vnd.planline.project+json",
+                "buffer": json.dumps(invalid_id_project).encode("utf-8"),
+            })
+            page.wait_for_function(
+                "document.querySelector('#notice span')?.textContent.includes('invalid editable geometry')"
+            )
+            assert page.locator("#geometryCount").inner_text() == existing_geometry_count
+
+            # The largest safe suffix is treated as an exhausted counter;
+            # allocation returns no ID rather than wrapping back to 001.
+            allocation_result = page.evaluate("""() => {
+                const max = Number.MAX_SAFE_INTEGER;
+                const existing = [{ id: "manual-wall-" + String(max) }];
+                const next = nextProjectIdCounter(1, existing, "manual-wall");
+                return {
+                    next,
+                    allocation: allocateProjectId("manual-wall", existing, next)
+                };
+            }""")
+            assert allocation_result["next"] == 9007199254740991
+            assert allocation_result["allocation"] is None
 
             page.locator("#fitView").click()
             assert page.locator("#zoomLevel").inner_text() == "100%"
