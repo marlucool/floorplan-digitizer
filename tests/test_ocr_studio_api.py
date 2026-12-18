@@ -909,3 +909,136 @@ def test_async_crop_import_keeps_event_loop_responsive_while_dataset_lock_is_con
     assert result["crop_id"] == "crop-test"
     assert result["dataset"] == {"samples": 1}
     assert captured == [(tmp_path, "crop.png")]
+
+
+def test_async_archive_import_keeps_event_loop_responsive_during_zip_processing(
+    monkeypatch, tmp_path: Path
+) -> None:
+    import asyncio
+    import threading
+    import time
+    import zipfile
+    from io import BytesIO
+
+    from fastapi import UploadFile
+
+    archive_buffer = BytesIO()
+    with zipfile.ZipFile(archive_buffer, "w") as archive:
+        archive.writestr(
+            "annotations.csv",
+            "image,text,source_id,text_style,verified\\nsample.png,4200,plan-1,handwritten,true\\n",
+        )
+        archive.writestr("sample.png", _png())
+    archive_bytes = archive_buffer.getvalue()
+
+    started = threading.Event()
+    release = threading.Event()
+    original_zip_file = ocr_studio_api.zipfile.ZipFile
+    imported: list[Path] = []
+
+    def slow_zip_file(*args, **kwargs):
+        started.set()
+        if not release.wait(timeout=2.5):
+            raise TimeoutError("The test did not release simulated ZIP processing.")
+        return original_zip_file(*args, **kwargs)
+
+    def fake_import_csv(csv_path: Path, dataset_dir: Path, *, text_style: str):
+        assert csv_path.is_file()
+        assert (csv_path.parent / "sample.png").is_file()
+        imported.append(csv_path)
+        return {"samples": 1, "text_style": text_style}
+
+    monkeypatch.setattr(ocr_studio_api, "zipfile", type("ZipModuleProxy", (), {
+        "ZipFile": staticmethod(slow_zip_file),
+    }))
+    monkeypatch.setattr(ocr_studio_api, "_dataset_dir", lambda _dataset_id: tmp_path)
+    monkeypatch.setattr(ocr_studio_api, "_dataset_payload", lambda *_args: {"samples": 1})
+    monkeypatch.setattr(ocr_studio_api, "import_crop_csv", fake_import_csv)
+
+    async def exercise() -> tuple[float, dict[str, object]]:
+        fallback = threading.Timer(2.0, release.set)
+        fallback.start()
+        request = asyncio.create_task(
+            ocr_studio_api.import_ocr_dataset_archive(
+                "handwriting",
+                UploadFile(filename="dataset.zip", file=BytesIO(archive_bytes)),
+                text_style="handwritten",
+            )
+        )
+        started_at = time.monotonic()
+        try:
+            assert await asyncio.wait_for(asyncio.to_thread(started.wait, 1.0), timeout=1.5)
+            await asyncio.wait_for(asyncio.sleep(0.01), timeout=0.2)
+            elapsed = time.monotonic() - started_at
+        finally:
+            release.set()
+            fallback.cancel()
+        return elapsed, await request
+
+    elapsed, result = asyncio.run(exercise())
+    assert elapsed < 0.2
+    assert result["samples"] == 1
+    assert result["dataset"] == {"samples": 1}
+    assert len(imported) == 1
+
+
+def test_async_review_import_writes_temporary_files_off_event_loop(
+    monkeypatch, tmp_path: Path
+) -> None:
+    import asyncio
+    import threading
+    import time
+    from io import BytesIO
+
+    from fastapi import UploadFile
+
+    started = threading.Event()
+    release = threading.Event()
+    original_write_bytes = Path.write_bytes
+    written: list[Path] = []
+
+    def slow_write_bytes(path: Path, data: bytes) -> int:
+        if path.parent.name.startswith("planline-review-import-") and path.name == "source.png":
+            started.set()
+            if not release.wait(timeout=2.5):
+                raise TimeoutError("The test did not release the temporary-file write.")
+            written.append(path)
+        return original_write_bytes(path, data)
+
+    monkeypatch.setattr(Path, "write_bytes", slow_write_bytes)
+    monkeypatch.setattr(ocr_studio_api, "_dataset_dir", lambda _dataset_id: tmp_path)
+    monkeypatch.setattr(ocr_studio_api, "_dataset_payload", lambda *_args: {"samples": 2})
+    monkeypatch.setattr(
+        ocr_studio_api,
+        "export_review_crops",
+        lambda *_args, **_kwargs: {"samples": 2, "added": 2},
+    )
+
+    async def exercise() -> tuple[float, dict[str, object]]:
+        fallback = threading.Timer(2.0, release.set)
+        fallback.start()
+        request = asyncio.create_task(
+            ocr_studio_api.import_verified_review_crops(
+                "handwriting",
+                UploadFile(filename="source.png", file=BytesIO(_png())),
+                review_json="{}",
+                text_style="handwritten",
+                writer_id="writer-1",
+            )
+        )
+        started_at = time.monotonic()
+        try:
+            assert await asyncio.wait_for(asyncio.to_thread(started.wait, 1.0), timeout=1.5)
+            await asyncio.wait_for(asyncio.sleep(0.01), timeout=0.2)
+            elapsed = time.monotonic() - started_at
+        finally:
+            release.set()
+            fallback.cancel()
+        return elapsed, await request
+
+    elapsed, result = asyncio.run(exercise())
+    assert elapsed < 0.2
+    assert result["added"] == 2
+    assert result["dataset"] == {"samples": 2}
+    assert len(written) == 1
+    assert not written[0].parent.exists()
