@@ -197,10 +197,10 @@ def test_source_tree_manifest_uses_canonical_git_blob_object_encoding(tmp_path: 
     source.mkdir()
     (source / "fixture.txt").write_bytes(b"Planline")
 
-    # Independently calculate Git's blob object ID: b"blob <size>\\0<content>".
-    blob_sha = hashlib.sha1(b"blob 8\\0Planline").hexdigest()
+    # Independently calculate Git's blob object ID: b"blob <size>\0<content>".
+    blob_sha = hashlib.sha1(b"blob 8\0Planline").hexdigest()
     expected = hashlib.sha256(
-        b"fixture.txt\\0" + blob_sha.encode("ascii") + b"\\n"
+        b"fixture.txt\0" + blob_sha.encode("ascii") + b"\n"
     ).hexdigest()
 
     assert ocr_training_assets._source_tree_sha256(source) == expected
