@@ -620,7 +620,12 @@ def test_analyse_offloads_blocking_detection_from_the_event_loop(monkeypatch) ->
             )
         )
         try:
-            await asyncio.wait_for(asyncio.to_thread(started.wait, 1.5), timeout=2.0)
+            worker_started = await asyncio.wait_for(
+                asyncio.to_thread(started.wait, 1.5),
+                timeout=2.0,
+            )
+            assert worker_started, "Detector inference did not start in its worker thread."
+            assert not release.is_set(), "The watchdog released inference before the health probe."
             health_started = time.monotonic()
             response_messages = []
             request_delivered = False
@@ -649,6 +654,7 @@ def test_analyse_offloads_blocking_detection_from_the_event_loop(monkeypatch) ->
                 "server": ("testserver", 80),
             }
             await api.app(scope, receive, send)
+            assert not release.is_set(), "The health request stalled until detector inference was released."
             responsive_after = time.monotonic() - health_started
             response_start = next(
                 message for message in response_messages
