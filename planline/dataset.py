@@ -22,6 +22,7 @@ import sys
 import threading
 import warnings
 from collections import Counter
+from functools import wraps
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -49,6 +50,16 @@ def _dataset_mutation_lock(dataset_dir: Path) -> threading.RLock:
     key = os.fspath(dataset_dir.resolve())
     with _DATASET_LOCKS_GUARD:
         return _DATASET_LOCKS.setdefault(key, threading.RLock())
+
+
+def _serialize_dataset_mutation(function: Any) -> Any:
+    """Serialize a dataset operation across worker threads in this process."""
+    @wraps(function)
+    def wrapped(dataset_dir: Path, *args: Any, **kwargs: Any) -> Any:
+        with _dataset_mutation_lock(dataset_dir):
+            return function(dataset_dir, *args, **kwargs)
+
+    return wrapped
 
 
 def _atomic_write_text(destination: Path, content: str) -> None:
@@ -81,7 +92,7 @@ def _atomic_write_text(destination: Path, content: str) -> None:
         if descriptor is None or temporary is None:
             raise FileExistsError("Could not allocate a unique dataset temporary file.")
 
-        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\\n") as handle:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
             descriptor = None
             handle.write(content)
             handle.flush()
@@ -236,61 +247,61 @@ def _existing_crop_image_labels(
     return labels_by_image
 
 
+@_serialize_dataset_mutation
 def _write_entries(dataset_dir: Path, new_entries: list[tuple[dict[str, Any], bytes]]) -> dict[str, int]:
-    with _dataset_mutation_lock(dataset_dir):
-        dataset_dir.mkdir(parents=True, exist_ok=True)
-        images_dir = dataset_dir / "images"
-        images_dir.mkdir(parents=True, exist_ok=True)
-        existing = _read_manifest(dataset_dir)
-        existing_by_id = {item.get("crop_id"): item for item in existing}
-        if len(existing_by_id) != len(existing):
-            raise ValueError("Existing manifest contains duplicate crop_id values; fix it before importing more crops.")
+    dataset_dir.mkdir(parents=True, exist_ok=True)
+    images_dir = dataset_dir / "images"
+    images_dir.mkdir(parents=True, exist_ok=True)
+    existing = _read_manifest(dataset_dir)
+    existing_by_id = {item.get("crop_id"): item for item in existing}
+    if len(existing_by_id) != len(existing):
+        raise ValueError("Existing manifest contains duplicate crop_id values; fix it before importing more crops.")
 
-        # Identical pixels cannot legitimately carry two different transcriptions.
-        # Check the complete import batch before writing any image files so a
-        # contradictory label cannot partially modify the dataset.
-        labels_by_image = _existing_crop_image_labels(dataset_dir, existing)
-        for entry, _image_bytes in new_entries:
-            digest = entry.get("crop_sha256")
-            if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
-                continue
-            label = str(entry.get("text", "")).strip()
-            previous_label = labels_by_image.get(digest)
-            if previous_label is not None and previous_label != label:
-                raise ValueError(
-                    "Identical crop image already has a different transcription. "
-                    "Correct the existing label or inspect the crop before importing it again."
-                )
-            labels_by_image[digest] = label
-
-        added = 0
-        skipped = 0
-        for entry, image_bytes in new_entries:
-            crop_id = entry["crop_id"]
-            previous = existing_by_id.get(crop_id)
-            if previous is not None:
-                if previous.get("crop_sha256") != entry.get("crop_sha256") or previous.get("text") != entry.get("text"):
-                    raise ValueError(f"Crop ID collision with different content: {crop_id}")
-                skipped += 1
-                continue
-            image_path = dataset_dir / entry["image_path"]
-            image_path.parent.mkdir(parents=True, exist_ok=True)
-            image_path.write_bytes(image_bytes)
-            existing.append(entry)
-            existing_by_id[crop_id] = entry
-            added += 1
-
-        if added:
-            manifest_path = dataset_dir / MANIFEST_NAME
-            manifest_content = "".join(
-                json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n"
-                for item in existing
+    # Identical pixels cannot legitimately carry two different transcriptions.
+    # Check the complete import batch before writing any image files so a
+    # contradictory label cannot partially modify the dataset.
+    labels_by_image = _existing_crop_image_labels(dataset_dir, existing)
+    for entry, _image_bytes in new_entries:
+        digest = entry.get("crop_sha256")
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            continue
+        label = str(entry.get("text", "")).strip()
+        previous_label = labels_by_image.get(digest)
+        if previous_label is not None and previous_label != label:
+            raise ValueError(
+                "Identical crop image already has a different transcription. "
+                "Correct the existing label or inspect the crop before importing it again."
             )
-            _atomic_write_text(manifest_path, manifest_content)
-            # Any previous split no longer describes the complete dataset.
-            (dataset_dir / SPLITS_NAME).unlink(missing_ok=True)
+        labels_by_image[digest] = label
 
-        return {"added": added, "skipped_duplicates": skipped, "total": len(existing)}
+    added = 0
+    skipped = 0
+    for entry, image_bytes in new_entries:
+        crop_id = entry["crop_id"]
+        previous = existing_by_id.get(crop_id)
+        if previous is not None:
+            if previous.get("crop_sha256") != entry.get("crop_sha256") or previous.get("text") != entry.get("text"):
+                raise ValueError(f"Crop ID collision with different content: {crop_id}")
+            skipped += 1
+            continue
+        image_path = dataset_dir / entry["image_path"]
+        image_path.parent.mkdir(parents=True, exist_ok=True)
+        image_path.write_bytes(image_bytes)
+        existing.append(entry)
+        existing_by_id[crop_id] = entry
+        added += 1
+
+    if added:
+        manifest_path = dataset_dir / MANIFEST_NAME
+        manifest_content = "".join(
+            json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n"
+            for item in existing
+        )
+        _atomic_write_text(manifest_path, manifest_content)
+        # Any previous split no longer describes the complete dataset.
+        (dataset_dir / SPLITS_NAME).unlink(missing_ok=True)
+
+    return {"added": added, "skipped_duplicates": skipped, "total": len(existing)}
 
 
 def export_review_crops(
@@ -494,119 +505,119 @@ def import_crop_csv(
     return result
 
 
+@_serialize_dataset_mutation
 def validate_dataset(dataset_dir: Path, *, validate_splits: bool = True) -> dict[str, Any]:
-    with _dataset_mutation_lock(dataset_dir):
-        entries = _read_manifest(dataset_dir)
-        if not entries:
-            raise ValueError(f"No samples found in {dataset_dir / MANIFEST_NAME}.")
-        seen: set[str] = set()
-        source_hashes: dict[str, set[str]] = {}
-        styles: Counter[str] = Counter()
-        groups: set[str] = set()
-        writers: set[str] = set()
-        labels_by_image_hash: dict[str, tuple[str, str]] = {}
+    entries = _read_manifest(dataset_dir)
+    if not entries:
+        raise ValueError(f"No samples found in {dataset_dir / MANIFEST_NAME}.")
+    seen: set[str] = set()
+    source_hashes: dict[str, set[str]] = {}
+    styles: Counter[str] = Counter()
+    groups: set[str] = set()
+    writers: set[str] = set()
+    labels_by_image_hash: dict[str, tuple[str, str]] = {}
 
-        for index, item in enumerate(entries, start=1):
-            crop_id = item.get("crop_id")
-            if not isinstance(crop_id, str) or not crop_id:
-                raise ValueError(f"Manifest entry {index} has no crop_id.")
-            if crop_id in seen:
-                raise ValueError(f"Duplicate crop_id in manifest: {crop_id}")
-            seen.add(crop_id)
-            if item.get("dataset_schema_version") != DATASET_SCHEMA:
-                raise ValueError(f"Unsupported dataset schema in sample {crop_id}.")
-            label = item.get("text")
-            if not isinstance(label, str) or not label.strip():
-                raise ValueError(f"Sample {crop_id} has an empty text label.")
-            if item.get("verified") is not True:
-                raise ValueError(f"Sample {crop_id} is not manually verified.")
-            style = item.get("text_style")
-            if style not in VALID_STYLES:
-                raise ValueError(f"Sample {crop_id} has invalid text_style {style!r}.")
-            source_id = item.get("source_id")
-            if not isinstance(source_id, str) or not source_id.strip():
-                raise ValueError(f"Sample {crop_id} has no source_id.")
-            groups.add(source_id)
-            writer_id = _normalise_writer(item.get("writer_id"))
-            if writer_id:
-                writers.add(writer_id)
-            source_sha = item.get("source_sha256")
-            if source_sha:
-                if not re.fullmatch(r"[0-9a-f]{64}", source_sha):
-                    raise ValueError(f"Sample {crop_id} has an invalid source_sha256.")
-                source_hashes.setdefault(source_id, set()).add(source_sha)
-            if len(source_hashes.get(source_id, set())) > 1:
-                raise ValueError(f"source_id {source_id!r} maps to more than one source SHA-256.")
+    for index, item in enumerate(entries, start=1):
+        crop_id = item.get("crop_id")
+        if not isinstance(crop_id, str) or not crop_id:
+            raise ValueError(f"Manifest entry {index} has no crop_id.")
+        if crop_id in seen:
+            raise ValueError(f"Duplicate crop_id in manifest: {crop_id}")
+        seen.add(crop_id)
+        if item.get("dataset_schema_version") != DATASET_SCHEMA:
+            raise ValueError(f"Unsupported dataset schema in sample {crop_id}.")
+        label = item.get("text")
+        if not isinstance(label, str) or not label.strip():
+            raise ValueError(f"Sample {crop_id} has an empty text label.")
+        if item.get("verified") is not True:
+            raise ValueError(f"Sample {crop_id} is not manually verified.")
+        style = item.get("text_style")
+        if style not in VALID_STYLES:
+            raise ValueError(f"Sample {crop_id} has invalid text_style {style!r}.")
+        source_id = item.get("source_id")
+        if not isinstance(source_id, str) or not source_id.strip():
+            raise ValueError(f"Sample {crop_id} has no source_id.")
+        groups.add(source_id)
+        writer_id = _normalise_writer(item.get("writer_id"))
+        if writer_id:
+            writers.add(writer_id)
+        source_sha = item.get("source_sha256")
+        if source_sha:
+            if not re.fullmatch(r"[0-9a-f]{64}", source_sha):
+                raise ValueError(f"Sample {crop_id} has an invalid source_sha256.")
+            source_hashes.setdefault(source_id, set()).add(source_sha)
+        if len(source_hashes.get(source_id, set())) > 1:
+            raise ValueError(f"source_id {source_id!r} maps to more than one source SHA-256.")
 
-            image_rel = item.get("image_path")
-            if not isinstance(image_rel, str) or not image_rel:
-                raise ValueError(f"Sample {crop_id} has no image_path.")
-            pure = PurePosixPath(image_rel)
-            if pure.is_absolute() or ".." in pure.parts:
-                raise ValueError(f"Sample {crop_id} has an unsafe image_path.")
-            image_path = (dataset_dir / Path(*pure.parts)).resolve()
-            if not image_path.is_relative_to(dataset_dir.resolve()):
-                raise ValueError(f"Sample {crop_id} image path escapes the dataset directory.")
-            if not image_path.is_file():
-                raise ValueError(f"Image file is missing for sample {crop_id}: {image_rel}")
-            image = _decode_raster(image_path)
-            actual_hash = _sha256_file(image_path)
-            stored_hash = item.get("crop_sha256")
-            if stored_hash and actual_hash != stored_hash:
-                raise ValueError(f"Image checksum mismatch for sample {crop_id}.")
-            previous_image = labels_by_image_hash.get(actual_hash)
-            if previous_image is not None and previous_image[0] != label.strip():
+        image_rel = item.get("image_path")
+        if not isinstance(image_rel, str) or not image_rel:
+            raise ValueError(f"Sample {crop_id} has no image_path.")
+        pure = PurePosixPath(image_rel)
+        if pure.is_absolute() or ".." in pure.parts:
+            raise ValueError(f"Sample {crop_id} has an unsafe image_path.")
+        image_path = (dataset_dir / Path(*pure.parts)).resolve()
+        if not image_path.is_relative_to(dataset_dir.resolve()):
+            raise ValueError(f"Sample {crop_id} image path escapes the dataset directory.")
+        if not image_path.is_file():
+            raise ValueError(f"Image file is missing for sample {crop_id}: {image_rel}")
+        image = _decode_raster(image_path)
+        actual_hash = _sha256_file(image_path)
+        stored_hash = item.get("crop_sha256")
+        if stored_hash and actual_hash != stored_hash:
+            raise ValueError(f"Image checksum mismatch for sample {crop_id}.")
+        previous_image = labels_by_image_hash.get(actual_hash)
+        if previous_image is not None and previous_image[0] != label.strip():
+            raise ValueError(
+                f"Identical crop image is stored with conflicting transcriptions in "
+                f"samples {previous_image[1]} and {crop_id}."
+            )
+        labels_by_image_hash[actual_hash] = (label.strip(), crop_id)
+        if image.shape[0] < 1 or image.shape[1] < 1:
+            raise ValueError(f"Image dimensions are invalid for sample {crop_id}.")
+        styles[style] += 1
+
+    split_path = dataset_dir / SPLITS_NAME
+    if split_path.exists() and validate_splits:
+        try:
+            split_data = json.loads(split_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"{SPLITS_NAME} is not valid JSON.") from exc
+        if not isinstance(split_data, dict):
+            raise ValueError(f"{SPLITS_NAME} must contain a JSON object.")
+        assignments = split_data.get("assignments")
+        if not isinstance(assignments, dict):
+            raise ValueError(f"{SPLITS_NAME} must contain an assignments object.")
+        if split_data.get("dataset_schema_version") != DATASET_SCHEMA:
+            raise ValueError(f"{SPLITS_NAME} has an unsupported dataset schema version.")
+        current_ids = {item["crop_id"] for item in entries}
+        if set(assignments) != current_ids:
+            raise ValueError("splits.json is stale; regenerate splits after changing the manifest.")
+        allowed_splits = {"train", "validation", "test"}
+        if any(
+            not isinstance(split, str) or split not in allowed_splits
+            for split in assignments.values()
+        ):
+            raise ValueError("splits.json contains an unsupported split name.")
+        if set(assignments.values()) != allowed_splits:
+            raise ValueError(
+                "splits.json must assign at least one sample to train, validation and test."
+            )
+        for component in _connected_group_ids(entries, dataset_dir=dataset_dir):
+            component_splits = {assignments[crop_id] for crop_id in component}
+            if len(component_splits) != 1:
                 raise ValueError(
-                    f"Identical crop image is stored with conflicting transcriptions in "
-                    f"samples {previous_image[1]} and {crop_id}."
+                    "Data leakage: samples sharing a source drawing, writer or identical crop image "
+                    "appear in multiple splits."
                 )
-            labels_by_image_hash[actual_hash] = (label.strip(), crop_id)
-            if image.shape[0] < 1 or image.shape[1] < 1:
-                raise ValueError(f"Image dimensions are invalid for sample {crop_id}.")
-            styles[style] += 1
 
-        split_path = dataset_dir / SPLITS_NAME
-        if split_path.exists() and validate_splits:
-            try:
-                split_data = json.loads(split_path.read_text(encoding="utf-8"))
-            except json.JSONDecodeError as exc:
-                raise ValueError(f"{SPLITS_NAME} is not valid JSON.") from exc
-            if not isinstance(split_data, dict):
-                raise ValueError(f"{SPLITS_NAME} must contain a JSON object.")
-            assignments = split_data.get("assignments")
-            if not isinstance(assignments, dict):
-                raise ValueError(f"{SPLITS_NAME} must contain an assignments object.")
-            if split_data.get("dataset_schema_version") != DATASET_SCHEMA:
-                raise ValueError(f"{SPLITS_NAME} has an unsupported dataset schema version.")
-            current_ids = {item["crop_id"] for item in entries}
-            if set(assignments) != current_ids:
-                raise ValueError("splits.json is stale; regenerate splits after changing the manifest.")
-            allowed_splits = {"train", "validation", "test"}
-            if any(
-                not isinstance(split, str) or split not in allowed_splits
-                for split in assignments.values()
-            ):
-                raise ValueError("splits.json contains an unsupported split name.")
-            if set(assignments.values()) != allowed_splits:
-                raise ValueError(
-                    "splits.json must assign at least one sample to train, validation and test."
-                )
-            for component in _connected_group_ids(entries, dataset_dir=dataset_dir):
-                component_splits = {assignments[crop_id] for crop_id in component}
-                if len(component_splits) != 1:
-                    raise ValueError(
-                        "Data leakage: samples sharing a source drawing, writer or identical crop image "
-                        "appear in multiple splits."
-                    )
-
-        return {
-            "samples": len(entries),
-            "sources": len(groups),
-            "writers": len(writers),
-            "by_text_style": dict(sorted(styles.items())),
-            "dataset_dir": str(dataset_dir),
-            "splits_present": split_path.exists(),
-        }
+    return {
+        "samples": len(entries),
+        "sources": len(groups),
+        "writers": len(writers),
+        "by_text_style": dict(sorted(styles.items())),
+        "dataset_dir": str(dataset_dir),
+        "splits_present": split_path.exists(),
+    }
 
 
 def _connected_group_ids(
@@ -668,52 +679,52 @@ def _connected_group_ids(
     return list(components.values())
 
 
+@_serialize_dataset_mutation
 def create_grouped_splits(dataset_dir: Path, *, seed: int = 42, force: bool = False) -> dict[str, Any]:
     """Create deterministic 80/10/10 splits grouped by source drawing and writer."""
-    with _dataset_mutation_lock(dataset_dir):
-        # A forced rebuild is the recovery path for stale or malformed split
-        # metadata. Validate the samples and images independently of that file.
-        validate_dataset(dataset_dir, validate_splits=not force)
-        existing_path = dataset_dir / SPLITS_NAME
-        if existing_path.exists() and not force:
-            raise ValueError(f"{SPLITS_NAME} already exists. Use --force to deliberately rebuild it.")
-        entries = _read_manifest(dataset_dir)
-        components = _connected_group_ids(entries, dataset_dir=dataset_dir)
-        if len(components) < 3:
-            raise ValueError(
-                f"Need at least 3 independent source/writer/image groups for train, validation and test; "
-                f"found {len(components)}. Keep collecting distinct drawings, writers and crop images rather than splitting related samples."
-            )
-
-        rng = random.Random(seed)
-        rng.shuffle(components)
-        components.sort(key=len, reverse=True)
-        ratios = {"train": 0.8, "validation": 0.1, "test": 0.1}
-        counts = {name: 0 for name in ratios}
-        assignments: dict[str, str] = {}
-        group_counts = {name: 0 for name in ratios}
-        for component in components:
-            selected = min(ratios, key=lambda name: counts[name] / ratios[name])
-            group_counts[selected] += 1
-            counts[selected] += len(component)
-            for crop_id in component:
-                assignments[crop_id] = selected
-
-        result = {
-            "dataset_schema_version": DATASET_SCHEMA,
-            "seed": seed,
-            "grouping_policy": "connected components: samples sharing source_id, writer_id or identical crop_sha256 stay in the same split",
-            "target_ratios": ratios,
-            "sample_counts": counts,
-            "group_counts": group_counts,
-            "assignments": assignments,
-        }
-        _atomic_write_text(
-            existing_path,
-            json.dumps(result, indent=2, sort_keys=True) + "\n",
+    # A forced rebuild is the recovery path for stale or malformed split
+    # metadata. Validate the samples and images independently of that file.
+    validate_dataset(dataset_dir, validate_splits=not force)
+    existing_path = dataset_dir / SPLITS_NAME
+    if existing_path.exists() and not force:
+        raise ValueError(f"{SPLITS_NAME} already exists. Use --force to deliberately rebuild it.")
+    entries = _read_manifest(dataset_dir)
+    components = _connected_group_ids(entries, dataset_dir=dataset_dir)
+    if len(components) < 3:
+        raise ValueError(
+            f"Need at least 3 independent source/writer/image groups for train, validation and test; "
+            f"found {len(components)}. Keep collecting distinct drawings, writers and crop images rather than splitting related samples."
         )
-        validate_dataset(dataset_dir)
-        return result
+
+    rng = random.Random(seed)
+    rng.shuffle(components)
+    components.sort(key=len, reverse=True)
+    ratios = {"train": 0.8, "validation": 0.1, "test": 0.1}
+    counts = {name: 0 for name in ratios}
+    assignments: dict[str, str] = {}
+    group_counts = {name: 0 for name in ratios}
+    for component in components:
+        selected = min(ratios, key=lambda name: counts[name] / ratios[name])
+        group_counts[selected] += 1
+        counts[selected] += len(component)
+        for crop_id in component:
+            assignments[crop_id] = selected
+
+    result = {
+        "dataset_schema_version": DATASET_SCHEMA,
+        "seed": seed,
+        "grouping_policy": "connected components: samples sharing source_id, writer_id or identical crop_sha256 stay in the same split",
+        "target_ratios": ratios,
+        "sample_counts": counts,
+        "group_counts": group_counts,
+        "assignments": assignments,
+    }
+    _atomic_write_text(
+        existing_path,
+        json.dumps(result, indent=2, sort_keys=True) + "\n",
+    )
+    validate_dataset(dataset_dir)
+    return result
 
 
 
@@ -811,6 +822,7 @@ def add_crop_sample(
     return result
 
 
+@_serialize_dataset_mutation
 def update_crop_sample(
     dataset_dir: Path,
     crop_id: str,
@@ -821,112 +833,111 @@ def update_crop_sample(
     text_style: str = "handwritten",
 ) -> dict[str, Any]:
     """Correct a sample label or grouping metadata and invalidate old splits."""
-    with _dataset_mutation_lock(dataset_dir):
-        label, stable_source_id, stable_writer_id, style = _validate_annotation_fields(
-            text, source_id, writer_id, text_style
-        )
-        entries = _read_manifest(dataset_dir)
-        target = next((item for item in entries if item.get("crop_id") == crop_id), None)
-        if target is None:
-            raise ValueError(f"Unknown crop_id: {crop_id}")
-        target["text"] = label
-        target["source_id"] = stable_source_id
-        target["writer_id"] = stable_writer_id
-        target["text_style"] = style
-        target["verified"] = True
+    label, stable_source_id, stable_writer_id, style = _validate_annotation_fields(
+        text, source_id, writer_id, text_style
+    )
+    entries = _read_manifest(dataset_dir)
+    target = next((item for item in entries if item.get("crop_id") == crop_id), None)
+    if target is None:
+        raise ValueError(f"Unknown crop_id: {crop_id}")
+    target["text"] = label
+    target["source_id"] = stable_source_id
+    target["writer_id"] = stable_writer_id
+    target["text_style"] = style
+    target["verified"] = True
 
-        # A manual correction must not create a contradictory label for another
-        # crop with identical pixels. Validate before writing the modified manifest.
-        _existing_crop_image_labels(dataset_dir, entries)
+    # A manual correction must not create a contradictory label for another
+    # crop with identical pixels. Validate before writing the modified manifest.
+    _existing_crop_image_labels(dataset_dir, entries)
 
-        source_hashes: dict[str, set[str]] = {};
-        for item in entries:
-            source_sha = item.get("source_sha256")
-            if source_sha:
-                source_hashes.setdefault(item["source_id"], set()).add(source_sha)
-        for stable_id, hashes in source_hashes.items():
-            if len(hashes) > 1:
-                raise ValueError(
-                    f"source_id {stable_id!r} maps to multiple source images; choose a different source_id."
-                )
+    source_hashes: dict[str, set[str]] = {};
+    for item in entries:
+        source_sha = item.get("source_sha256")
+        if source_sha:
+            source_hashes.setdefault(item["source_id"], set()).add(source_sha)
+    for stable_id, hashes in source_hashes.items():
+        if len(hashes) > 1:
+            raise ValueError(
+                f"source_id {stable_id!r} maps to multiple source images; choose a different source_id."
+            )
 
-        _write_manifest_atomic(dataset_dir, entries)
-        return {"crop_id": crop_id, "updated": True, "samples": len(entries)}
+    _write_manifest_atomic(dataset_dir, entries)
+    return {"crop_id": crop_id, "updated": True, "samples": len(entries)}
 
 
+@_serialize_dataset_mutation
 def delete_crop_sample(dataset_dir: Path, crop_id: str) -> dict[str, Any]:
     """Remove a sample and invalidate any split plan built from the prior manifest."""
-    with _dataset_mutation_lock(dataset_dir):
-        entries = _read_manifest(dataset_dir)
-        target = next((item for item in entries if item.get("crop_id") == crop_id), None)
-        if target is None:
-            raise ValueError(f"Unknown crop_id: {crop_id}")
-        image_rel = target.get("image_path")
-        if not isinstance(image_rel, str):
-            raise ValueError("Sample has an invalid image_path.")
-        pure = PurePosixPath(image_rel)
-        if pure.is_absolute() or ".." in pure.parts:
-            raise ValueError("Sample has an unsafe image_path.")
-        image_path = (dataset_dir / Path(*pure.parts)).resolve()
-        if not image_path.is_relative_to(dataset_dir.resolve()):
-            raise ValueError("Sample image path escapes the dataset directory.")
-        remaining = [item for item in entries if item.get("crop_id") != crop_id]
-        _write_manifest_atomic(dataset_dir, remaining)
-        if not any(item.get("image_path") == image_rel for item in remaining):
-            image_path.unlink(missing_ok=True)
-        return {"deleted": crop_id, "samples": len(remaining)}
+    entries = _read_manifest(dataset_dir)
+    target = next((item for item in entries if item.get("crop_id") == crop_id), None)
+    if target is None:
+        raise ValueError(f"Unknown crop_id: {crop_id}")
+    image_rel = target.get("image_path")
+    if not isinstance(image_rel, str):
+        raise ValueError("Sample has an invalid image_path.")
+    pure = PurePosixPath(image_rel)
+    if pure.is_absolute() or ".." in pure.parts:
+        raise ValueError("Sample has an unsafe image_path.")
+    image_path = (dataset_dir / Path(*pure.parts)).resolve()
+    if not image_path.is_relative_to(dataset_dir.resolve()):
+        raise ValueError("Sample image path escapes the dataset directory.")
+    remaining = [item for item in entries if item.get("crop_id") != crop_id]
+    _write_manifest_atomic(dataset_dir, remaining)
+    if not any(item.get("image_path") == image_rel for item in remaining):
+        image_path.unlink(missing_ok=True)
+    return {"deleted": crop_id, "samples": len(remaining)}
 
 
+@_serialize_dataset_mutation
 def export_paddle_rec_dataset(dataset_dir: Path, output_dir: Path) -> dict[str, Any]:
     """Export train/validation crops in PaddleOCR's tab-separated recognition format."""
-    with _dataset_mutation_lock(dataset_dir):
-        validate_dataset(dataset_dir)
-        split_path = dataset_dir / SPLITS_NAME
-        if not split_path.is_file():
-            raise ValueError("Create source/writer-grouped train, validation and test splits first.")
-        split_data = json.loads(split_path.read_text(encoding="utf-8"))
-        assignments = split_data.get("assignments", {})
-        entries = _read_manifest(dataset_dir)
-        selected = {
-            name: [item for item in entries if assignments.get(item["crop_id"]) == name]
-            for name in ("train", "validation")
-        }
-        if not selected["train"] or not selected["validation"]:
-            raise ValueError("The split plan must contain both training and validation samples.")
+    validate_dataset(dataset_dir)
+    split_path = dataset_dir / SPLITS_NAME
+    if not split_path.is_file():
+        raise ValueError("Create source/writer-grouped train, validation and test splits first.")
+    split_data = json.loads(split_path.read_text(encoding="utf-8"))
+    assignments = split_data.get("assignments", {})
+    entries = _read_manifest(dataset_dir)
+    selected = {
+        name: [item for item in entries if assignments.get(item["crop_id"]) == name]
+        for name in ("train", "validation")
+    }
+    if not selected["train"] or not selected["validation"]:
+        raise ValueError("The split plan must contain both training and validation samples.")
 
-        output_dir.mkdir(parents=True, exist_ok=True)
-        images_dir = output_dir / "images"
-        images_dir.mkdir(parents=True, exist_ok=True)
-        counts: dict[str, int] = {}
-        for split_name, samples in selected.items():
-            label_path = output_dir / ("train_list.txt" if split_name == "train" else "val_list.txt")
-            lines: list[str] = []
-            for item in samples:
-                label = item["text"]
-                if any(character in label for character in "\r\n\t"):
-                    raise ValueError(
-                        f"Sample {item['crop_id']} contains a tab or line break and cannot be exported to PaddleOCR."
-                    )
-                pure = PurePosixPath(item["image_path"])
-                if pure.is_absolute() or ".." in pure.parts:
-                    raise ValueError(f"Unsafe crop image path for {item['crop_id']}.")
-                source = (dataset_dir / Path(*pure.parts)).resolve()
-                if not source.is_relative_to(dataset_dir.resolve()) or not source.is_file():
-                    raise ValueError(f"Missing or unsafe crop image for {item['crop_id']}.")
-                destination_name = f"{item['crop_id']}.png"
-                shutil.copyfile(source, images_dir / destination_name)
-                lines.append(f"images/{destination_name}\t{label}")
-            label_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-            counts[split_name] = len(samples)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    images_dir = output_dir / "images"
+    images_dir.mkdir(parents=True, exist_ok=True)
+    counts: dict[str, int] = {}
+    for split_name, samples in selected.items():
+        label_path = output_dir / ("train_list.txt" if split_name == "train" else "val_list.txt")
+        lines: list[str] = []
+        for item in samples:
+            label = item["text"]
+            if any(character in label for character in "\r\n\t"):
+                raise ValueError(
+                    f"Sample {item['crop_id']} contains a tab or line break and cannot be exported to PaddleOCR."
+                )
+            pure = PurePosixPath(item["image_path"])
+            if pure.is_absolute() or ".." in pure.parts:
+                raise ValueError(f"Unsafe crop image path for {item['crop_id']}.")
+            source = (dataset_dir / Path(*pure.parts)).resolve()
+            if not source.is_relative_to(dataset_dir.resolve()) or not source.is_file():
+                raise ValueError(f"Missing or unsafe crop image for {item['crop_id']}.")
+            destination_name = f"{item['crop_id']}.png"
+            shutil.copyfile(source, images_dir / destination_name)
+            lines.append(f"images/{destination_name}\t{label}")
+        label_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        counts[split_name] = len(samples)
 
-        return {
-            "output_dir": str(output_dir.resolve()),
-            "training_samples": counts["train"],
-            "validation_samples": counts["validation"],
-            "test_samples": sum(1 for item in entries if assignments.get(item["crop_id"]) == "test"),
-            "train_list": str((output_dir / "train_list.txt").resolve()),
-            "validation_list": str((output_dir / "val_list.txt").resolve()),
-        }
+    return {
+        "output_dir": str(output_dir.resolve()),
+        "training_samples": counts["train"],
+        "validation_samples": counts["validation"],
+        "test_samples": sum(1 for item in entries if assignments.get(item["crop_id"]) == "test"),
+        "train_list": str((output_dir / "train_list.txt").resolve()),
+        "validation_list": str((output_dir / "val_list.txt").resolve()),
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
