@@ -79,7 +79,7 @@ def _atomic_write_text(destination: Path, content: str) -> None:
             try:
                 # Exclusive creation gives a unique path. Path.open applies the
                 # platform's normal file-creation permissions and process umask.
-                output = candidate.open("x", encoding="utf-8", newline="\\n")
+                output = candidate.open("x", encoding="utf-8", newline="\n")
             except FileExistsError:
                 continue
             temporary = candidate
