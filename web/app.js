@@ -1304,12 +1304,18 @@ function addOpeningCandidate(candidateId, openingType) {
   if (PREVIEW_MODE) return;
   const candidate = state.reconstruction?.opening_candidates?.find((item) => item.id === candidateId);
   if (!candidate || state.geometry.openings.some((item) => item.candidate_id === candidateId)) return;
-  let nextId = Math.max(1, state.geometry.nextOpeningId || 1);
-  let id = "manual-opening-" + String(nextId).padStart(3, "0");
-  while (state.geometry.openings.some((item) => item.id === id)) {
-    nextId += 1;
-    id = "manual-opening-" + String(nextId).padStart(3, "0");
+  const allocation = allocateProjectId(
+    "manual-opening", state.geometry.openings, state.geometry.nextOpeningId
+  );
+  if (!allocation) {
+    showNotice(
+      "Geometry ID limit reached",
+      "Planline cannot safely allocate another opening marker ID for this project. Save or export the existing work, then start a new project before adding more."
+    );
+    return;
   }
+  const id = allocation.id;
+  state.geometry.nextOpeningId = allocation.nextCounter;
   state.geometry.openings.push({
     id,
     type: "opening_marker",
@@ -1324,7 +1330,6 @@ function addOpeningCandidate(candidateId, openingType) {
     created_by_user: true
   });
   candidate.review_status = "added";
-  state.geometry.nextOpeningId = nextId + 1;
   renderGeometryControls();
   if (state.previewUrl) drawDetections(state.previewUrl, state.detections, state.result.image);
   showNotice("Opening marker added", "The heuristic gap was added as a user-classified CAD marker. Check its position and classification before exporting.");
@@ -1484,6 +1489,38 @@ function snapPointToGeometry(point) {
   return { x: nearest.point.x, y: nearest.point.y };
 }
 
+function nextProjectIdCounter(savedCounter, items, prefix) {
+  const exhausted = Number.MAX_SAFE_INTEGER;
+  let next = Number.isSafeInteger(savedCounter) && savedCounter >= 1
+    ? savedCounter
+    : 1;
+  const pattern = new RegExp("^" + prefix + "-([0-9]+)$");
+  for (const item of Array.isArray(items) ? items : []) {
+    const match = pattern.exec(item?.id || "");
+    if (!match) continue;
+    const existing = Number(match[1]);
+    if (!Number.isSafeInteger(existing) || existing < 1 || existing >= exhausted - 1) {
+      next = exhausted;
+      continue;
+    }
+    next = Math.max(next, existing + 1);
+  }
+  return Number.isSafeInteger(next) ? next : exhausted;
+}
+
+function allocateProjectId(prefix, items, savedCounter) {
+  const next = nextProjectIdCounter(savedCounter, items, prefix);
+  // Reserve Number.MAX_SAFE_INTEGER as an exhausted sentinel. This ensures
+  // the saved next-counter remains safe and no future allocation can wrap.
+  if (!Number.isSafeInteger(next) || next < 1 || next >= Number.MAX_SAFE_INTEGER) {
+    return null;
+  }
+  return {
+    id: prefix + "-" + String(next).padStart(3, "0"),
+    nextCounter: next + 1
+  };
+}
+
 function addManualWallPoint(point) {
   if (!point) return;
   point = snapPointToGeometry(point);
@@ -1496,7 +1533,18 @@ function addManualWallPoint(point) {
       $("#geometryStatus").textContent = "That segment is too short. Choose a more distant end point.";
       return;
     }
-    const id = "manual-wall-" + String(state.geometry.nextId++).padStart(3, "0");
+    const allocation = allocateProjectId(
+      "manual-wall", state.geometry.segments, state.geometry.nextId
+    );
+    if (!allocation) {
+      showNotice(
+        "Geometry ID limit reached",
+        "Planline cannot safely allocate another manual wall ID for this project. Save or export the existing work, then start a new project before adding more."
+      );
+      return;
+    }
+    const id = allocation.id;
+    state.geometry.nextId = allocation.nextCounter;
     state.geometry.segments.push({
       id,
       type: "wall_segment",
@@ -1584,7 +1632,18 @@ function finishManualRoom() {
     $("#geometryStatus").textContent = "That room outline is too small. Add more widely spaced corners.";
     return;
   }
-  const id = "manual-room-" + String(state.geometry.nextRoomId++).padStart(3, "0");
+  const allocation = allocateProjectId(
+    "manual-room", state.geometry.rooms, state.geometry.nextRoomId
+  );
+  if (!allocation) {
+    showNotice(
+      "Geometry ID limit reached",
+      "Planline cannot safely allocate another room ID for this project. Save or export the existing work, then start a new project before adding more."
+    );
+    return;
+  }
+  const id = allocation.id;
+  state.geometry.nextRoomId = allocation.nextCounter;
   state.geometry.rooms.push({
     id,
     type: "room_polygon",
@@ -3774,11 +3833,17 @@ function isValidProjectGeometry(project) {
   const openings = project.openings ?? [];
   if (!Array.isArray(segments) || !Array.isArray(rooms) || !Array.isArray(openings)) return false;
   if (project.geometry_next_id !== undefined &&
-      (!Number.isInteger(project.geometry_next_id) || project.geometry_next_id < 1)) return false;
+      (!Number.isSafeInteger(project.geometry_next_id) || project.geometry_next_id < 1)) return false;
   if (project.room_next_id !== undefined &&
-      (!Number.isInteger(project.room_next_id) || project.room_next_id < 1)) return false;
+      (!Number.isSafeInteger(project.room_next_id) || project.room_next_id < 1)) return false;
   if (project.opening_next_id !== undefined &&
-      (!Number.isInteger(project.opening_next_id) || project.opening_next_id < 1)) return false;
+      (!Number.isSafeInteger(project.opening_next_id) || project.opening_next_id < 1)) return false;
+  const hasSafeNumericSuffix = (id, prefix) => {
+    const match = new RegExp("^" + prefix + "-([0-9]+)$").exec(id || "");
+    if (!match) return false;
+    const suffix = Number(match[1]);
+    return Number.isSafeInteger(suffix) && suffix >= 1;
+  };
   const ids = new Set();
   const pageIndex = project.analysis_result.source?.page_index ?? 0;
   const inBounds = (point) => point && Number.isFinite(point.x) && Number.isFinite(point.y) &&
@@ -3786,7 +3851,7 @@ function isValidProjectGeometry(project) {
     point.x <= project.analysis_result.image.width &&
     point.y <= project.analysis_result.image.height;
   const validSegments = segments.every((segment) => {
-    const manual = segment?.created_by_user === true && /^manual-wall-[0-9]{3,}$/.test(segment.id || "");
+    const manual = segment?.created_by_user === true && hasSafeNumericSuffix(segment.id, "manual-wall");
     const reconstructed = segment?.created_by_reconstruction === true &&
       /^reconstructed-wall-[0-9]{4,}$/.test(segment.id || "") &&
       typeof segment.source_detection_id === "string" &&
@@ -3802,7 +3867,7 @@ function isValidProjectGeometry(project) {
   });
   if (!validSegments) return false;
   const validRooms = rooms.every((room) => {
-    if (!room || typeof room.id !== "string" || !/^manual-room-[0-9]{3,}$/.test(room.id) ||
+    if (!room || typeof room.id !== "string" || !hasSafeNumericSuffix(room.id, "manual-room") ||
         ids.has(room.id) || room.type !== "room_polygon" || room.created_by_user !== true ||
         !Number.isInteger(room.source_page_index) || room.source_page_index !== pageIndex ||
         !Array.isArray(room.vertices_px) || room.vertices_px.length < 3 ||
@@ -3812,7 +3877,7 @@ function isValidProjectGeometry(project) {
   });
   if (!validRooms) return false;
   return openings.every((opening) => {
-    if (!opening || typeof opening.id !== "string" || !/^manual-opening-[0-9]{3,}$/.test(opening.id) ||
+    if (!opening || typeof opening.id !== "string" || !hasSafeNumericSuffix(opening.id, "manual-opening") ||
         ids.has(opening.id) || opening.type !== "opening_marker" || opening.created_by_user !== true ||
         !["door", "window", "unknown"].includes(opening.opening_type) ||
         !["x", "y"].includes(opening.axis) ||
@@ -3890,11 +3955,17 @@ async function openProjectFile(file, requestId = ++projectOpenGeneration, preser
         " generated wall-face edges. Inspect them before exporting."
       : "Analyse a drawing, verify horizontal and vertical dimensions, and confirm their wall pairs.";
     $("#reconstructionStatus").dataset.state = state.reconstruction ? "warning" : "";
-    state.geometry.nextId = Number.isInteger(project.geometry_next_id) ? project.geometry_next_id : state.geometry.segments.length + 1;
+    state.geometry.nextId = nextProjectIdCounter(
+      project.geometry_next_id, state.geometry.segments, "manual-wall"
+    );
     state.geometry.rooms = Array.isArray(project.rooms) ? project.rooms : [];
-    state.geometry.nextRoomId = Number.isInteger(project.room_next_id) ? project.room_next_id : state.geometry.rooms.length + 1;
+    state.geometry.nextRoomId = nextProjectIdCounter(
+      project.room_next_id, state.geometry.rooms, "manual-room"
+    );
     state.geometry.openings = Array.isArray(project.openings) ? project.openings : [];
-    state.geometry.nextOpeningId = Number.isInteger(project.opening_next_id) ? project.opening_next_id : state.geometry.openings.length + 1;
+    state.geometry.nextOpeningId = nextProjectIdCounter(
+      project.opening_next_id, state.geometry.openings, "manual-opening"
+    );
     restoreDimensionGraphForm(project.dimension_constraint_graph || { nodes: [], constraints: [] });
     if (project.dimension_network_adjustment) {
       const adjustment = project.dimension_network_adjustment;
