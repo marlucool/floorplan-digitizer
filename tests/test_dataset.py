@@ -567,7 +567,7 @@ def test_atomic_text_writer_preserves_destination_and_cleans_up_on_failure(
     failure_point: str,
 ) -> None:
     destination = tmp_path / "manifest.jsonl"
-    destination.write_text("original\\n", encoding="utf-8")
+    destination.write_text("original\n", encoding="utf-8")
     original_fsync = os.fsync
     original_replace = os.replace
 
@@ -586,27 +586,27 @@ def test_atomic_text_writer_preserves_destination_and_cleans_up_on_failure(
             )
 
         with pytest.raises(OSError, match="simulated"):
-            _atomic_write_text(destination, "replacement\\n")
+            _atomic_write_text(destination, "replacement\n")
 
-    assert destination.read_text(encoding="utf-8") == "original\\n"
+    assert destination.read_text(encoding="utf-8") == "original\n"
     assert not list(tmp_path.glob(".manifest.jsonl.*.tmp"))
 
     # The failed write must not poison later writes.
     assert os.fsync is original_fsync
     assert os.replace is original_replace
-    _atomic_write_text(destination, "recovered\\n")
-    assert destination.read_text(encoding="utf-8") == "recovered\\n"
+    _atomic_write_text(destination, "recovered\n")
+    assert destination.read_text(encoding="utf-8") == "recovered\n"
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits are not portable to Windows.")
 def test_atomic_text_writer_preserves_existing_shared_read_permissions(tmp_path: Path) -> None:
     destination = tmp_path / "manifest.jsonl"
-    destination.write_text("original\\n", encoding="utf-8")
+    destination.write_text("original\n", encoding="utf-8")
     destination.chmod(0o640)
 
-    _atomic_write_text(destination, "updated\\n")
+    _atomic_write_text(destination, "updated\n")
 
-    assert destination.read_text(encoding="utf-8") == "updated\\n"
+    assert destination.read_text(encoding="utf-8") == "updated\n"
     assert stat.S_IMODE(destination.stat().st_mode) == 0o640
 
 
