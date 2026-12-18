@@ -599,6 +599,21 @@ def test_atomic_text_writer_preserves_destination_and_cleans_up_on_failure(
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits are not portable to Windows.")
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits are not portable to Windows.")
+def test_atomic_text_writer_derives_new_file_read_access_from_dataset_directory(
+    tmp_path: Path,
+) -> None:
+    destination = tmp_path / "manifest.jsonl"
+    tmp_path.chmod(0o750)
+
+    _atomic_write_text(destination, "new manifest\\n")
+
+    assert destination.read_text(encoding="utf-8") == "new manifest\\n"
+    assert stat.S_IMODE(destination.stat().st_mode) == 0o640
+
+
 def test_atomic_text_writer_preserves_existing_shared_read_permissions(tmp_path: Path) -> None:
     destination = tmp_path / "manifest.jsonl"
     destination.write_text("original\n", encoding="utf-8")
