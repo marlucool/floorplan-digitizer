@@ -15,10 +15,14 @@ import json
 import os
 import random
 import re
+import secrets
+import stat
 import shutil
 import sys
+import threading
 import warnings
 from collections import Counter
+from functools import wraps
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -33,6 +37,91 @@ SPLITS_NAME = "splits.json"
 MAX_IMAGE_PIXELS = 25_000_000
 MAX_IMAGE_BYTES = 25 * 1024 * 1024
 VALID_STYLES = {"handwritten", "printed", "unclear", "unknown"}
+
+
+# Dataset manifests are read-modify-write state shared by API worker threads.
+# Keep one re-entrant lock per resolved dataset directory so nested helpers can
+# safely participate in the same transaction.
+_DATASET_LOCKS: dict[str, threading.RLock] = {}
+_DATASET_LOCKS_GUARD = threading.Lock()
+
+
+def _dataset_mutation_lock(dataset_dir: Path) -> threading.RLock:
+    key = os.fspath(dataset_dir.resolve())
+    with _DATASET_LOCKS_GUARD:
+        return _DATASET_LOCKS.setdefault(key, threading.RLock())
+
+
+def _serialize_dataset_mutation(function: Any) -> Any:
+    """Serialize a dataset operation across worker threads in this process."""
+    @wraps(function)
+    def wrapped(dataset_dir: Path, *args: Any, **kwargs: Any) -> Any:
+        with _dataset_mutation_lock(dataset_dir):
+            return function(dataset_dir, *args, **kwargs)
+
+    return wrapped
+
+
+def _atomic_write_text(destination: Path, content: str) -> None:
+    """Atomically replace text while respecting umask and existing permissions."""
+    try:
+        existing_mode = stat.S_IMODE(destination.stat().st_mode)
+    except FileNotFoundError:
+        existing_mode = None
+
+    temporary: Path | None = None
+    output = None
+    descriptor: int | None = None
+    try:
+        for _ in range(100):
+            candidate = destination.parent / (
+                f".{destination.name}.{secrets.token_hex(8)}.tmp"
+            )
+            try:
+                # Replacements of existing files stay private while their new
+                # contents are written. New files use normal OS creation mode
+                # filtered by the process umask.
+                if existing_mode is not None and os.name == "posix":
+                    descriptor = os.open(
+                        candidate,
+                        os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                        0o600,
+                    )
+                    temporary = candidate
+                    output = os.fdopen(
+                        descriptor,
+                        "w",
+                        encoding="utf-8",
+                        newline="\n",
+                    )
+                    descriptor = None
+                else:
+                    output = candidate.open("x", encoding="utf-8", newline="\n")
+                    temporary = candidate
+            except FileExistsError:
+                continue
+            break
+        if output is None or temporary is None:
+            raise FileExistsError("Could not allocate a unique dataset temporary file.")
+
+        with output:
+            output.write(content)
+            output.flush()
+            os.fsync(output.fileno())
+
+        if os.name == "posix" and existing_mode is not None:
+            os.chmod(temporary, existing_mode)
+
+        os.replace(temporary, destination)
+        temporary = None
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+        if output is not None and not output.closed:
+            output.close()
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -108,7 +197,7 @@ def _crop_id(
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
 
 
-def _read_manifest(dataset_dir: Path) -> list[dict[str, Any]]:
+def _read_manifest_unlocked(dataset_dir: Path) -> list[dict[str, Any]]:
     manifest = dataset_dir / MANIFEST_NAME
     if not manifest.exists():
         return []
@@ -125,6 +214,11 @@ def _read_manifest(dataset_dir: Path) -> list[dict[str, Any]]:
                 raise ValueError(f"Manifest line {line_number} must be a JSON object.")
             entries.append(item)
     return entries
+
+
+def _read_manifest(dataset_dir: Path) -> list[dict[str, Any]]:
+    with _dataset_mutation_lock(dataset_dir):
+        return _read_manifest_unlocked(dataset_dir)
 
 
 def _existing_crop_image_labels(
@@ -166,6 +260,7 @@ def _existing_crop_image_labels(
     return labels_by_image
 
 
+@_serialize_dataset_mutation
 def _write_entries(dataset_dir: Path, new_entries: list[tuple[dict[str, Any], bytes]]) -> dict[str, int]:
     dataset_dir.mkdir(parents=True, exist_ok=True)
     images_dir = dataset_dir / "images"
@@ -211,11 +306,11 @@ def _write_entries(dataset_dir: Path, new_entries: list[tuple[dict[str, Any], by
 
     if added:
         manifest_path = dataset_dir / MANIFEST_NAME
-        temporary = manifest_path.with_suffix(".jsonl.tmp")
-        with temporary.open("w", encoding="utf-8", newline="\n") as handle:
-            for item in existing:
-                handle.write(json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n")
-        os.replace(temporary, manifest_path)
+        manifest_content = "".join(
+            json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n"
+            for item in existing
+        )
+        _atomic_write_text(manifest_path, manifest_content)
         # Any previous split no longer describes the complete dataset.
         (dataset_dir / SPLITS_NAME).unlink(missing_ok=True)
 
@@ -423,6 +518,7 @@ def import_crop_csv(
     return result
 
 
+@_serialize_dataset_mutation
 def validate_dataset(dataset_dir: Path, *, validate_splits: bool = True) -> dict[str, Any]:
     entries = _read_manifest(dataset_dir)
     if not entries:
@@ -596,6 +692,7 @@ def _connected_group_ids(
     return list(components.values())
 
 
+@_serialize_dataset_mutation
 def create_grouped_splits(dataset_dir: Path, *, seed: int = 42, force: bool = False) -> dict[str, Any]:
     """Create deterministic 80/10/10 splits grouped by source drawing and writer."""
     # A forced rebuild is the recovery path for stale or malformed split
@@ -635,9 +732,10 @@ def create_grouped_splits(dataset_dir: Path, *, seed: int = 42, force: bool = Fa
         "group_counts": group_counts,
         "assignments": assignments,
     }
-    temporary = existing_path.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(temporary, existing_path)
+    _atomic_write_text(
+        existing_path,
+        json.dumps(result, indent=2, sort_keys=True) + "\n",
+    )
     validate_dataset(dataset_dir)
     return result
 
@@ -645,11 +743,11 @@ def create_grouped_splits(dataset_dir: Path, *, seed: int = 42, force: bool = Fa
 
 def _write_manifest_atomic(dataset_dir: Path, entries: list[dict[str, Any]]) -> None:
     manifest_path = dataset_dir / MANIFEST_NAME
-    temporary = manifest_path.with_suffix(".jsonl.tmp")
-    with temporary.open("w", encoding="utf-8", newline="\n") as handle:
-        for item in entries:
-            handle.write(json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n")
-    os.replace(temporary, manifest_path)
+    content = "".join(
+        json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n"
+        for item in entries
+    )
+    _atomic_write_text(manifest_path, content)
     (dataset_dir / SPLITS_NAME).unlink(missing_ok=True)
 
 
@@ -737,6 +835,7 @@ def add_crop_sample(
     return result
 
 
+@_serialize_dataset_mutation
 def update_crop_sample(
     dataset_dir: Path,
     crop_id: str,
@@ -779,6 +878,7 @@ def update_crop_sample(
     return {"crop_id": crop_id, "updated": True, "samples": len(entries)}
 
 
+@_serialize_dataset_mutation
 def delete_crop_sample(dataset_dir: Path, crop_id: str) -> dict[str, Any]:
     """Remove a sample and invalidate any split plan built from the prior manifest."""
     entries = _read_manifest(dataset_dir)
@@ -796,10 +896,12 @@ def delete_crop_sample(dataset_dir: Path, crop_id: str) -> dict[str, Any]:
         raise ValueError("Sample image path escapes the dataset directory.")
     remaining = [item for item in entries if item.get("crop_id") != crop_id]
     _write_manifest_atomic(dataset_dir, remaining)
-    image_path.unlink(missing_ok=True)
+    if not any(item.get("image_path") == image_rel for item in remaining):
+        image_path.unlink(missing_ok=True)
     return {"deleted": crop_id, "samples": len(remaining)}
 
 
+@_serialize_dataset_mutation
 def export_paddle_rec_dataset(dataset_dir: Path, output_dir: Path) -> dict[str, Any]:
     """Export train/validation crops in PaddleOCR's tab-separated recognition format."""
     validate_dataset(dataset_dir)
