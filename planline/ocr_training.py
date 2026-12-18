@@ -21,7 +21,7 @@ from typing import Any
 
 from .dataset import export_paddle_rec_dataset
 from .ocr_training_assets import (
-    _paths as _managed_training_asset_paths,
+    classify_managed_training_asset_pair,
     ensure_training_assets,
     training_assets_root,
     training_assets_usage_lock,
@@ -454,10 +454,11 @@ def start_training_job(
             "Fine-tuning starts from the selected pretrained recogniser; a small dataset can overfit.",
         ],
     }
-    managed_paths = _managed_training_asset_paths(training_assets_root(), model_variant)
-    managed_assets = (
-        source_dir == managed_paths["source_dir"].resolve()
-        and checkpoint == managed_paths["weights_path"].resolve()
+    managed_assets = classify_managed_training_asset_pair(
+        source_dir,
+        checkpoint,
+        model_variant,
+        root=training_assets_root(),
     )
     return _start_thread(
         job,
@@ -489,12 +490,25 @@ def _training_worker_with_asset_lock(
 ) -> None:
     """Keep managed assets stable for the full training and export lifecycle."""
     try:
+        with _JOB_LOCK:
+            job = _JOBS.get(job_id)
+            cancel_event = job.get("cancel_event") if job is not None else None
+        if cancel_event is not None and cancel_event.is_set():
+            _finish(job_id, "cancelled")
+            return
+
         if managed_assets:
-            with training_assets_usage_lock():
+            with training_assets_usage_lock(cancel_event) as acquired:
+                if not acquired or (cancel_event is not None and cancel_event.is_set()):
+                    _finish(job_id, "cancelled")
+                    return
                 # The API provisions before queueing, but another repair could
                 # win the race before this worker starts. Reverify after taking
                 # the usage lock, then hold it until both training and export end.
                 assets = ensure_training_assets(model_variant)
+                if cancel_event is not None and cancel_event.is_set():
+                    _finish(job_id, "cancelled")
+                    return
                 if (
                     Path(assets["paddleocr_dir"]).resolve() != paddleocr_dir.resolve()
                     or Path(assets["pretrained_model"]).resolve() != pretrained_model.resolve()
