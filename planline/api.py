@@ -39,10 +39,13 @@ from . import __version__, updater
 from .association import associate_dimensions
 from .constraints import DimensionChainRequest, validate_dimension_chain
 from .constraint_solver import DimensionConstraintGraphRequest, solve_dimension_constraints
+from .dewarp import assess_skew
+from .dewarp import correct_skew as correct_skew_image
 from .dxf_export import ManualGeometryDXFRequest, export_manual_geometry_dxf
 from .dimensions import interpret_dimension_text
 from .detection import detect_regions
 from .dimension_constraints import WallDimensionCheckRequest, compare_wall_dimension
+from .geometry_qa import assess_geometry_quality
 from .documentation import (
     discover_documents,
     render_documentation_index,
@@ -459,6 +462,14 @@ def reconstruct_wall_draft_endpoint(request: WallReconstructionRequest) -> dict[
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@app.post("/api/geometry-qa")
+def geometry_qa_endpoint(
+    request: ManualGeometryDXFRequest,
+) -> dict[str, Any]:
+    """Report export readiness for reviewed geometry without exporting anything."""
+    return assess_geometry_quality(request)
+
+
 @app.post("/api/export-dxf")
 def export_manual_geometry_dxf_endpoint(
     request: ManualGeometryDXFRequest,
@@ -553,8 +564,16 @@ async def analyze_drawing(
     page_index: int = Form(0),
     brightness: float = Form(0.0),
     contrast: float = Form(1.0),
+    correct_skew: bool = Form(False),
 ) -> dict[str, Any]:
-    """Detect candidate regions after multipart parsing and bounded in-memory decoding."""
+    """Detect candidate regions after multipart parsing and bounded in-memory decoding.
+
+    When correct_skew is requested, the dominant line direction of the uploaded
+    drawing is estimated first and a bounded rotation undoes small near-axis
+    skews before detection. Skews beyond the correction limit are reported, not
+    applied: detection always runs on the original pixels otherwise, so this
+    opt-in never silently alters a scan the reviewer did not ask to straighten.
+    """
     if not math.isfinite(confidence_threshold) or not 0.0 < confidence_threshold <= 1.0:
         raise HTTPException(
             status_code=422,
@@ -591,7 +610,23 @@ async def analyze_drawing(
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
-    processed_image = apply_image_adjustments(image, brightness=brightness, contrast=contrast)
+    skew_info: dict[str, Any] | None = None
+    detection_source = image
+    if correct_skew:
+        skew_info = assess_skew(image)
+        if skew_info["correction_available"]:
+            try:
+                detection_source = correct_skew_image(image, skew_info["skew_degrees"])
+            except ValueError as exc:
+                # The estimate was inside the limit but the warp still failed;
+                # fall back to the original pixels rather than failing the run.
+                skew_info["correction_available"] = False
+                skew_info["note"] = f"Skew correction was not applied: {exc}"
+        # The rotation keeps the image dimensions, so detection coordinates stay
+        # in the same pixel space; the preview below is generated from whatever
+        # image detection actually used.
+
+    processed_image = apply_image_adjustments(detection_source, brightness=brightness, contrast=contrast)
 
     try:
         # Serialize lazy model construction as well as inference. lru_cache
@@ -667,12 +702,24 @@ async def analyze_drawing(
         )
     if source_info.get("note"):
         notes.append(source_info["note"])
+    if skew_info is not None:
+        if skew_info["correction_available"]:
+            notes.append(
+                f"The drawing was estimated skewed by {skew_info['skew_degrees']:.2f}° and was "
+                "straightened before detection. Review the straightened preview; the correction is unverified."
+            )
+        else:
+            notes.append(
+                f"Skew estimation reported {skew_info['skew_degrees']:.2f}° with no correction applied "
+                f"(limit {skew_info['correction_limit_degrees']:g}°). Detection used the original pixels."
+            )
 
     return {
         "filename": Path(filename).name,
         "source": source_info,
         "image": {"width": width, "height": height},
         "preprocessing": {"brightness": brightness, "contrast": contrast, "method": "linear_intensity_only"},
+        "skew": skew_info,
         "preview_data_url": make_preview_data_url(processed_image),
         "counts": counts,
         "confidence_threshold": confidence_threshold,
