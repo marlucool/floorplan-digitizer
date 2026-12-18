@@ -77,6 +77,8 @@ _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 _DEFAULT_REQUEST_BODY_LIMIT = 16 * 1024 * 1024
 _MULTIPART_BODY_OVERHEAD_BYTES = 2 * 1024 * 1024
 _MAX_OCR_ARCHIVE_UPLOAD_BYTES = 100 * 1024 * 1024
+_MAX_OCR_REVIEW_SOURCE_BYTES = 25 * 1024 * 1024
+_MAX_OCR_REVIEW_METADATA_BYTES = 2 * 1024 * 1024
 
 
 class LocalApiRequestGuardMiddleware:
@@ -192,7 +194,9 @@ class LocalApiRequestGuardMiddleware:
         except CookieError:
             return 403, "The local Planline session is missing or invalid."
         session_cookie = cookies.get("planline_local_session")
-        if session_cookie is None or not hmac.compare_digest(session_cookie.value, token):
+        if session_cookie is None or not hmac.compare_digest(
+            session_cookie.value.encode("utf-8"), token.encode("utf-8")
+        ):
             return 403, "The local Planline session is missing or invalid."
         return None
 
@@ -200,6 +204,12 @@ class LocalApiRequestGuardMiddleware:
     def _body_limit(method: str, path: str) -> int:
         if method not in {"POST", "PUT", "PATCH"}:
             return _DEFAULT_REQUEST_BODY_LIMIT
+        if path == "/api/ocr/recognize-review":
+            return (
+                _MAX_OCR_REVIEW_SOURCE_BYTES
+                + _MAX_OCR_REVIEW_METADATA_BYTES
+                + _MULTIPART_BODY_OVERHEAD_BYTES
+            )
         if path == "/api/analyze" or path.endswith("/import-review") or path.endswith("/samples"):
             return MAX_UPLOAD_BYTES + _MULTIPART_BODY_OVERHEAD_BYTES
         if path.endswith("/import-archive"):
