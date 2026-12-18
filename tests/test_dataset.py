@@ -598,30 +598,33 @@ def test_atomic_text_writer_preserves_destination_and_cleans_up_on_failure(
     assert destination.read_text(encoding="utf-8") == "recovered\n"
 
 
-@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits are not portable to Windows.")
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits are not portable to Windows.")
-def test_atomic_text_writer_derives_new_file_read_access_from_dataset_directory(
+def test_new_dataset_manifest_and_splits_respect_restrictive_process_umask(
     tmp_path: Path,
 ) -> None:
-    destination = tmp_path / "manifest.jsonl"
-    tmp_path.chmod(0o750)
+    original_umask = os.umask(0o077)
+    try:
+        dataset_dir = _three_group_dataset(tmp_path)
+    finally:
+        os.umask(original_umask)
 
-    _atomic_write_text(destination, "new manifest\\n")
+    manifest_mode = stat.S_IMODE((dataset_dir / "manifest.jsonl").stat().st_mode)
+    splits_mode = stat.S_IMODE((dataset_dir / "splits.json").stat().st_mode)
+    assert manifest_mode == 0o600
+    assert splits_mode == 0o600
 
-    assert destination.read_text(encoding="utf-8") == "new manifest\\n"
-    assert stat.S_IMODE(destination.stat().st_mode) == 0o640
 
-
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits are not portable to Windows.")
 def test_atomic_text_writer_preserves_existing_shared_read_permissions(tmp_path: Path) -> None:
     destination = tmp_path / "manifest.jsonl"
-    destination.write_text("original\n", encoding="utf-8")
+    destination.write_text("original\\n", encoding="utf-8")
     destination.chmod(0o640)
 
-    _atomic_write_text(destination, "updated\n")
+    _atomic_write_text(destination, "updated\\n")
 
-    assert destination.read_text(encoding="utf-8") == "updated\n"
+    assert destination.read_text(encoding="utf-8") == "updated\\n"
     assert stat.S_IMODE(destination.stat().st_mode) == 0o640
 
 
