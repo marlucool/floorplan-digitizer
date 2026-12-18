@@ -73,8 +73,8 @@ def test_ensure_training_assets_downloads_pinned_source_and_variant_weights(
     (fixture_source / "tools" / "train.py").write_text("print('train')", encoding="utf-8")
     config = fixture_source / "configs" / "rec" / "PP-OCRv5"
     config.mkdir(parents=True)
-    (config / "PP-OCRv5_server_rec.yml").write_text(
-        "Global:\n  use_gpu: true\n", encoding="utf-8"
+    (config / "PP-OCRv5_server_rec.yml").write_bytes(
+        b"Global:\\n  use_gpu: true\\n"
     )
     (fixture_source / "README.md").write_bytes(b"x" * ocr_training_assets._MIN_ASSET_BYTES)
     monkeypatch.setattr(
@@ -144,14 +144,27 @@ def test_ensure_training_assets_downloads_pinned_source_and_variant_weights(
     assert train_entry.read_text(encoding="utf-8") == "print('train')"
     assert len(downloads) == 2
 
-    # A changed cached ZIP must be discarded and fetched again from the immutable
-    # source commit before extraction.
+    # A verified extracted tree remains usable when the optional ZIP cache is
+    # removed, including when the machine is offline.
     archive_path = ocr_training_assets._paths(tmp_path, "server")["archive_path"]
-    archive_path.write_bytes(archive_path.read_bytes() + b"tampered")
+    archive_path.unlink()
+    offline = ocr_training_assets.ensure_training_assets("server", root=tmp_path)
+    assert offline["ready"] is True
+    assert len(downloads) == 2
+    offline_manifest = __import__("json").loads(
+        (tmp_path / "asset_manifest.json").read_text(encoding="utf-8")
+    )
+    assert "source_archive_sha256" not in offline_manifest
+
+    # If both the extracted tree and archive cache are damaged, redownload from
+    # the immutable commit and verify the staged source before replacing the cache.
+    train_entry.write_text("raise RuntimeError('tampered again')", encoding="utf-8")
+    archive_path.write_bytes(b"broken cached archive")
     repaired = ocr_training_assets.ensure_training_assets("server", root=tmp_path)
     assert repaired["ready"] is True
-    assert len(downloads) == 3
+    assert len(downloads) == 4
     assert train_entry.read_text(encoding="utf-8") == "print('train')"
+
 
 
 def test_source_extraction_rejects_too_many_archive_entries(tmp_path: Path, monkeypatch) -> None:
@@ -190,6 +203,36 @@ def test_source_extraction_rejects_excessive_expanded_size_before_reading_entrie
         ocr_training_assets._extract_paddleocr_source(archive_path, destination)
 
     assert not destination.exists()
+
+
+def test_cached_asset_manifest_with_invalid_utf8_is_a_cache_miss(tmp_path: Path) -> None:
+    paths = ocr_training_assets._paths(tmp_path, "mobile")
+    paths["root"].mkdir(parents=True)
+    (paths["root"] / "asset_manifest.json").write_bytes(b"\\xff")
+    assert ocr_training_assets._cached_source_manifest_value(
+        paths, "source_archive_sha256"
+    ) is None
+
+
+def test_source_extraction_rejects_unpinned_tree_without_replacing_existing_cache(
+    tmp_path: Path,
+) -> None:
+    archive_path = tmp_path / "source.zip"
+    destination = tmp_path / "PaddleOCR"
+    (destination / "tools").mkdir(parents=True)
+    (destination / "tools" / "train.py").write_text("known-good", encoding="utf-8")
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        archive.writestr("PaddleOCR/tools/train.py", "untrusted")
+        archive.writestr("PaddleOCR/README.md", "not the pinned tree")
+
+    with pytest.raises(zipfile.BadZipFile, match="pinned upstream content manifest"):
+        ocr_training_assets._extract_paddleocr_source(
+            archive_path,
+            destination,
+            expected_tree_sha256="0" * 64,
+        )
+
+    assert (destination / "tools" / "train.py").read_text(encoding="utf-8") == "known-good"
 
 
 def test_source_tree_manifest_uses_canonical_git_blob_object_encoding(tmp_path: Path) -> None:
