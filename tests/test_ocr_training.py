@@ -315,4 +315,9 @@ def test_managed_training_worker_holds_asset_usage_lock_and_reverifies(
         "ensure",
         "worker",
     ]
-    assert all(locked is False for name, locked in calls if name.endswith("_probe")) is False
+    assert calls == [
+        ("ensure_probe", False),
+        ("ensure", True),
+        ("worker_probe", False),
+        ("worker", True),
+    ]
