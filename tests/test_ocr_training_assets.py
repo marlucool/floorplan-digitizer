@@ -207,7 +207,7 @@ def test_source_extraction_rejects_excessive_expanded_size_before_reading_entrie
 
 def test_cached_asset_manifest_with_invalid_utf8_is_a_cache_miss(tmp_path: Path) -> None:
     paths = ocr_training_assets._paths(tmp_path, "mobile")
-    paths["root"].mkdir(parents=True)
+    paths["root"].mkdir(parents=True, exist_ok=True)
     (paths["root"] / "asset_manifest.json").write_bytes(b"\xff")
     assert ocr_training_assets._cached_source_manifest_value(
         paths, "source_archive_sha256"
