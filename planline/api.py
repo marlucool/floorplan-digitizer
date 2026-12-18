@@ -204,13 +204,13 @@ class LocalApiRequestGuardMiddleware:
     def _body_limit(method: str, path: str) -> int:
         if method not in {"POST", "PUT", "PATCH"}:
             return _DEFAULT_REQUEST_BODY_LIMIT
-        if path == "/api/ocr/recognize-review":
+        if path == "/api/ocr/recognize-review" or path.endswith("/import-review"):
             return (
                 _MAX_OCR_REVIEW_SOURCE_BYTES
                 + _MAX_OCR_REVIEW_METADATA_BYTES
                 + _MULTIPART_BODY_OVERHEAD_BYTES
             )
-        if path == "/api/analyze" or path.endswith("/import-review") or path.endswith("/samples"):
+        if path == "/api/analyze" or path.endswith("/samples"):
             return MAX_UPLOAD_BYTES + _MULTIPART_BODY_OVERHEAD_BYTES
         if path.endswith("/import-archive"):
             return _MAX_OCR_ARCHIVE_UPLOAD_BYTES + _MULTIPART_BODY_OVERHEAD_BYTES
