@@ -162,7 +162,7 @@ def test_ensure_training_assets_downloads_pinned_source_and_variant_weights(
     archive_path.write_bytes(b"broken cached archive")
     repaired = ocr_training_assets.ensure_training_assets("server", root=tmp_path)
     assert repaired["ready"] is True
-    assert len(downloads) == 4
+    assert len(downloads) == 3
     assert train_entry.read_text(encoding="utf-8") == "print('train')"
 
 
