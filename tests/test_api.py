@@ -568,6 +568,8 @@ def test_analyse_offloads_blocking_detection_from_the_event_loop(monkeypatch) ->
     import time
     from io import BytesIO
 
+    import httpx
+
     from fastapi import UploadFile
 
     started = threading.Event()
@@ -614,7 +616,15 @@ def test_analyse_offloads_blocking_detection_from_the_event_loop(monkeypatch) ->
         )
         try:
             await asyncio.wait_for(asyncio.to_thread(started.wait, 1.5), timeout=2.0)
-            responsive_after = time.monotonic() - start
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=api.app),
+                base_url="http://testserver",
+            ) as client:
+                health_started = time.monotonic()
+                health = await client.get("/api/health")
+                responsive_after = time.monotonic() - health_started
+                assert health.status_code == 200
+                assert health.json()["status"] == "ok"
         finally:
             release.set()
             timer.cancel()
