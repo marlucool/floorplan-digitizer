@@ -122,7 +122,7 @@ jobs:
           ref: main
 
       - name: Download the Windows installer
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: Planline-Setup-windows-x64
           path: release-assets
