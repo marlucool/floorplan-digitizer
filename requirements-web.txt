@@ -7,4 +7,4 @@ Pillow>=13.0.0,<14.0
 uvicorn[standard]>=0.55.0,<1.0
 python-multipart>=0.0.34,<1.0
 PyMuPDF>=2.2,<3.0
-Markdown>=3.7,<4.0
+Markdown>=3.11.4,<4.0
