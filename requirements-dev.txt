@@ -10,6 +10,6 @@ python-multipart>=0.0.34,<1.0
 # Starlette TestClient now prefers httpx2; the legacy httpx adapter is deprecated.
 httpx2>=2.17.0,<3.0
 pytest>=9.2.0,<10.0
-Markdown>=3.7,<4.0
+Markdown>=3.11.4,<4.0
 jsonschema>=4.26.0,<5.0
 ezdxf>=1.4.5,<2.0
