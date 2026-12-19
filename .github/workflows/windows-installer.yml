@@ -101,7 +101,7 @@ jobs:
           Get-FileHash "dist/Planline-Setup.exe" -Algorithm SHA256
 
       - name: Upload the installer
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: Planline-Setup-windows-x64
           path: dist/Planline-Setup.exe
