@@ -1,4 +1,4 @@
-opencv-python==4.13.0.92
+opencv-python==5.1.0.95
 # PyTorch/torchvision are selected and verified by the Windows installer.
 # Do not pin them here: doing so would replace its CUDA 12.6 or CPU wheel.
 numpy==2.5.5; python_version >= "3.12"
