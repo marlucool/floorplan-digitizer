@@ -59,7 +59,7 @@ jobs:
       # transfer screenshots when the separate Argos upload job is enabled.
       - name: Upload Argos snapshots as a short-lived workflow artifact
         if: ${{ success() && vars.ARGOS_ENABLED == 'true' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: argos-snapshots
           path: artifacts/ui-review/
